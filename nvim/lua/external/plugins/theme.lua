@@ -8,9 +8,10 @@ return {
     { src = 'https://github.com/rose-pine/neovim', name = 'rose-pine' },
     -- Dracula: both opaque and transparent were tried and kept.
     'https://github.com/Mofiqul/dracula.nvim',
-    -- Atom One Dark: opaque only. Its transparent mode was tried and rejected --
-    -- One Dark over the rose-pine base reads badly, unlike Dracula. The reader
-    -- does not enforce that; it is a taste the TUI should encode, not a rule.
+    -- Atom One Dark. `theme` kept it opaque until 2026-11-28, because One Dark's
+    -- text over the rose-pine base reads badly. It is offered transparent now
+    -- like the rest: a transparent lane shows whatever `shell.colors` paints,
+    -- so it looks like One Dark where the shell palette is One Dark too.
     'https://github.com/navarasu/onedark.nvim',
   },
   setup = function()
