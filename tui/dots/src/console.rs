@@ -439,10 +439,11 @@ impl Screen for Console {
                 lines.push("theme".into());
                 lines.push(String::new());
                 lines.push("The four wezterm lanes — shell, nvim.ui, nvim.editor".into());
-                lines.push("and claude — and the font and colors each is set to.".into());
+                lines.push("and claude — and the font and colors each is set to,".into());
+                lines.push("and the icon set files are drawn with.".into());
                 lines.push(String::new());
                 lines.push("This is `theme`'s own screen, not a copy of it: the".into());
-                lines.push("same two tabs its binary runs, pushed here.".into());
+                lines.push("same three tabs its binary runs, pushed here.".into());
             }
             At::TargetsHeader => {
                 lines.push("Every target `make help` lists, with the comment".into());
