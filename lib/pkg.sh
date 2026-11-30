@@ -28,9 +28,18 @@
 # server is n/a rather than MISSING -- roslyn.nvim cannot attach there either
 # way, and MISSING would send `make install nvim` to fetch something it has no
 # runtime for.
+#
+# rust-analyzer applies exactly where cargo does, and here the cost of getting
+# it wrong was measured. dnf's rust-analyzer requires dnf's rust, so `pkg` on a
+# machine with no Rust installed a 376 MB toolchain to serve a language server,
+# minutes before [tui] installed rustup: two toolchains, and rustup's proxy
+# running the other one's analyzer. A machine where cargo is missing because
+# rustup has not arrived YET loses nothing: ensure_cargo brings the component
+# with the toolchain.
 tool_applies_here() {
   case "$1" in
     roslyn-language-server) command -v dotnet >/dev/null 2>&1 ;;
+    rust-analyzer) command -v cargo >/dev/null 2>&1 ;;
     *) true ;;
   esac
 }
@@ -39,6 +48,7 @@ tool_applies_here() {
 tool_na_reason() {
   case "$1" in
     roslyn-language-server) echo "no dotnet on this machine" ;;
+    rust-analyzer) echo "no Rust toolchain on this machine" ;;
     *) echo "not applicable here" ;;
   esac
 }
@@ -136,9 +146,20 @@ dnf_pkg_name() {
 
 # ─── Installers ──────────────────────────────────────────────────────────────
 
-# Install a system package. Usage: pkg_install <command_name>
+# Install a system package. Usage: pkg_install <command_name> [package_name]
+#
+# The package name is the manifest's own column when the caller has one, which
+# provider_install does, and dnf_pkg_name's table when it does not, which is a
+# deps.sh asking for `wl-paste`. Until 2026-11-30 it was the table alone and
+# nothing on this path read the manifest's column: `tool pkg clangd
+# clang-tools-extra` ran `dnf install clangd`, which dnf resolved through a
+# Provides to clang-devel, 900 MB of LLVM headers and static libraries around
+# the one binary that was asked for.
+#
+# manifest_lines fills an absent column with the command, so a package equal to
+# the command means "none given" and still goes through the table.
 pkg_install() {
-  local cmd="$1"
+  local cmd="$1" pkg="${2:-}"
 
   if command -v "$cmd" >/dev/null 2>&1; then
     echo "  ✅ $cmd"
@@ -155,8 +176,7 @@ pkg_install() {
     # reader" there while the password prompt goes to /dev/tty, so suppressing
     # stderr turns fingerprint auth into a silent 30-second stall.
     dnf)
-      local pkg
-      pkg=$(dnf_pkg_name "$cmd")
+      [[ -n "$pkg" && "$pkg" != "$cmd" ]] || pkg=$(dnf_pkg_name "$cmd")
       sudo dnf install -y "$pkg" || { echo "  ⚠️  dnf install $pkg failed"; return 1; }
       ;;
     *)
@@ -186,12 +206,24 @@ ensure_cargo() {
   command -v cargo >/dev/null 2>&1 && return 0
 
   echo "  ⚠️  cargo not found — installing rustup..."
-  curl https://sh.rustup.rs -sSf | sh -s -- -y || {
+  # --no-modify-path, because the installer otherwise appends a line to
+  # ~/.bash_profile, and that is a symlink into this repo: the first install on
+  # a new machine left a tracked file modified. bashrc already sources
+  # ~/.cargo/env and adds ~/.cargo/bin, and the installer writes that env file
+  # with or without the flag.
+  #
+  # rust-analyzer and rust-src come with the toolchain because that is where
+  # rust-analyzer's docs say to take it from, and because no later moment is
+  # early enough. On a new machine rustup arrives here from [tui]'s deps.sh,
+  # AFTER [nvim]'s deps.sh has looked for a rustup to add them to. nvim/deps.sh
+  # still adds them to a rustup that was on the machine first.
+  curl https://sh.rustup.rs -sSf \
+    | sh -s -- -y --no-modify-path --component rust-analyzer,rust-src || {
     echo "  ❌ rustup install failed. Install it manually: https://rustup.rs"
     return 1
   }
-  # The installer only edits shell rc files, which this shell has already read.
-  # Without this the very next `command -v cargo` still fails.
+  # Nothing has put ~/.cargo/bin on THIS shell's PATH: it read its rc files
+  # before rustup existed. Without this the very next `command -v cargo` fails.
   # shellcheck disable=SC1091
   source "$HOME/.cargo/env" 2>/dev/null || export PATH="$HOME/.cargo/bin:$PATH"
 

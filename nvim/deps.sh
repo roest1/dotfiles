@@ -209,16 +209,28 @@ install_roslyn
 #
 # rust-analyzer's docs recommend the rustup component, which always matches the
 # toolchain. rustup puts a `rust-analyzer` proxy in ~/.cargo/bin whether or not
-# the component is installed, and the bare proxy exits with "Unknown binary", so
-# the test here is whether it runs, not whether it is on PATH. rust-src is what
-# lets it resolve the standard library. Without rustup this does nothing: deps.conf
-# has already taken the distro's package.
+# the component is installed, so being on PATH proves nothing. Neither does
+# running it, which was the test here until 2026-11-30: without the component
+# the proxy falls back to another rust-analyzer on PATH and exits 0, so a
+# machine with dnf's copy behind the proxy read ✅ and never got the component.
+# rustup is asked what it has instead. rust-src is what lets the analyzer
+# resolve the standard library.
+#
+# A rustup that ensure_cargo (lib/pkg.sh) installs arrives with both, so this is
+# for one that was on the machine first. Without rustup it does nothing: a
+# machine with the distro's cargo got the distro's rust-analyzer from deps.conf,
+# and one with no Rust is n/a (tool_applies_here).
 install_rust_analyzer() {
   if ! command -v rustup >/dev/null 2>&1; then
-    echo "  ↷  no rustup here — rust-analyzer is the distro's, if deps.conf found one"
+    echo "  ↷  no rustup here — nothing to add (rustup brings its own; a distro cargo gets the distro's)"
     return 0
   fi
-  rust-analyzer --version >/dev/null 2>&1 && { echo "  ✅ rust-analyzer"; return 0; }
+  local have
+  have="$(rustup component list --installed 2>/dev/null || true)"
+  if grep -q '^rust-analyzer' <<<"$have" && grep -q '^rust-src' <<<"$have"; then
+    echo "  ✅ rust-analyzer"
+    return 0
+  fi
   echo "  ➡️  rustup component add rust-analyzer rust-src"
   rustup component add rust-analyzer rust-src >/dev/null 2>&1 \
     || { echo "  ⚠️  rust-analyzer: rustup could not add the component"; return 0; }
