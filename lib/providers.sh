@@ -53,7 +53,7 @@ _provider_try() {
   local provider="$1" cmd="$2" pkg="$3"
 
   case "$provider" in
-    pkg)   pkg_install   "$cmd" ;;
+    pkg)   pkg_install   "$cmd" "$pkg" ;;
     uv)    uv_install    "$cmd" "$pkg" ;;
     cargo) cargo_install "$cmd" "$pkg" ;;
     mise)  mise_install  "$cmd" "$pkg" ;;

@@ -447,7 +447,7 @@ jobs:
           echo "ok: destination untouched"
 
       # A wrong "not here" silently stops a tool installing.
-      - name: tool_applies_here suppresses nothing but a dotnet-less roslyn
+      - name: tool_applies_here suppresses only a server whose toolchain is absent
         run: |
           set -euo pipefail
           source lib/pkg.sh
@@ -455,6 +455,46 @@ jobs:
             tool_applies_here "$t" || { echo "$t must apply"; exit 1; }
           done
           echo "ok: every ordinary tool applies"
+          # rust-analyzer follows cargo, both ways. PATH is replaced, not extended:
+          # the runner has a cargo of its own.
+          with=$(mktemp -d); none=$(mktemp -d)
+          printf '#!/bin/sh\n' > "$with/cargo"; chmod +x "$with/cargo"
+          ( PATH="$none"; ! tool_applies_here rust-analyzer ) \
+            || { echo "rust-analyzer applies on a machine with no cargo"; exit 1; }
+          ( PATH="$with"; tool_applies_here rust-analyzer ) \
+            || { echo "rust-analyzer does not apply on a machine with cargo"; exit 1; }
+          echo "ok: rust-analyzer applies exactly where cargo does"
+
+      # `tool pkg clangd clang-tools-extra` once ran `dnf install clangd`, which dnf
+      # resolved through a Provides to clang-devel: 900 MB around one binary.
+      - name: The pkg provider asks dnf for the package the manifest names
+        run: |
+          set -euo pipefail
+          source lib/manifest.sh
+          source lib/providers.sh
+          stub=$(mktemp -d)
+          printf '#!/bin/sh\nexec "$@"\n' > "$stub/sudo"
+          printf '#!/bin/sh\necho "$*" >> "%s/asked"\n' "$stub" > "$stub/dnf"
+          chmod +x "$stub"/*
+          # What dnf is asked for. PATH is replaced so the command is never found
+          # already installed, which would end the run before dnf is reached.
+          asked() {
+            : > "$stub/asked"
+            ( PATH="$stub"; PM=dnf; provider_install pkg "$1" "$2" >/dev/null 2>&1 ) || true
+            cat "$stub/asked"
+          }
+          fail=0
+          want=$(manifest_lines tool nvim | awk -F'\t' '$3=="clangd" {print $4}')
+          [ "$want" = clang-tools-extra ] || { echo "the manifest names '$want' for clangd"; fail=1; }
+          got=$(asked clangd "$want")
+          [ "$got" = "install -y $want" ] || { echo "clangd: dnf was asked '$got'"; fail=1; }
+          # No column: manifest_lines repeats the command, and the table still maps it.
+          got=$(asked wl-paste wl-paste)
+          [ "$got" = "install -y wl-clipboard" ] || { echo "wl-paste: dnf was asked '$got'"; fail=1; }
+          got=$(asked jq jq)
+          [ "$got" = "install -y jq" ] || { echo "jq: dnf was asked '$got'"; fail=1; }
+          [ $fail -eq 0 ] && echo "ok: the manifest's column, else the table, else the command"
+          exit $fail
 
       # \b matches before a hyphen, so git-filter-repo once claimed /usr/bin/git.
       - name: A uv tool claims only its own name
@@ -575,10 +615,15 @@ jobs:
           export LOG="$stub/log" KEY="$stub/key-accepted"
           # git and make do nothing but say they were called; ssh is GitHub, accepting
           # the key or not; gh "logs in" by making GitHub accept it.
+          #
+          # make and ssh also read their stdin to the end unless it is a terminal,
+          # which is what the real ssh does and what any child of make may do. Under
+          # `curl | bash` that stdin is the script: see the piped runs below.
           printf '#!/bin/sh\nexit 0\n' > "$stub/git"
-          printf '#!/bin/sh\necho "make $*" >> "$LOG"\n' > "$stub/make"
+          printf '#!/bin/sh\n[ -t 0 ] || cat >/dev/null\necho "make $*" >> "$LOG"\n' > "$stub/make"
           cat > "$stub/ssh" <<'SH'
           #!/bin/sh
+          [ -t 0 ] || cat >/dev/null
           # GitHub's real answers, and its real exit status: 1 when it accepts the key.
           if [ -e "$KEY" ]; then
             echo "Hi someone! You've successfully authenticated, but GitHub does not provide shell access."
@@ -649,6 +694,29 @@ jobs:
           check "and asks for nothing after the login" bash -c '! grep -q "gh auth refresh" "$LOG"'
           check "and then installs, once" test "$(tail -n1 "$LOG")" = "make install"
           check "and says GitHub accepts the key" grep -q "GitHub accepts this machine's key" <<<"$out"
+
+          # The way the README says to run it: `curl ... | bash`. The script is then
+          # bash's stdin, and a child that reads stdin reads the script. On 2026-11-30
+          # the ssh probe did, and the bootstrap ended after the clone with status 0.
+          # A pipe on purpose: `bash bootstrap.sh`, as above, can never show this.
+          piped() {
+            local home; home=$(mktemp -d)
+            mkdir -p "$home/dotfiles/.git" "$home/.config/dotfiles"
+            echo "$1" > "$home/.config/dotfiles/plugins"
+            : > "$LOG"
+            out=$(cat bootstrap.sh | setsid -w env HOME="$home" XDG_CONFIG_HOME="$home/.config" \
+              PATH="$stub:$PATH" bash 2>&1) || true
+          }
+          : > "$KEY"
+          piped "$SSH_PLUGIN"
+          check "piped in: the key probe does not eat the script" only_install
+          check "and the bootstrap runs to its last line" grep -q "Bootstrap complete" <<<"$out"
+
+          rm -f "$KEY"
+          piped "$SSH_PLUGIN"
+          check "piped in: neither does the first make" \
+            test "$(cat "$LOG")" = "$(printf 'make install bash\nmake install')"
+          check "and the bootstrap runs to its last line" grep -q "Bootstrap complete" <<<"$out"
           exit $fail
 
   # ── Links only: the locked-down-machine path ───────────────────────────────
@@ -1692,6 +1760,10 @@ jobs:
             echo "tui/deps.sh has its own rustup bootstrap; use ensure_cargo"
             fail=1
           fi
+          # rustup's installer appends to ~/.bash_profile, which is a symlink into
+          # this repo, so a new machine's first install left a tracked file modified.
+          grep -q -- 'sh -s -- .*--no-modify-path' lib/pkg.sh \
+            || { echo "ensure_cargo lets rustup's installer edit shell rc files"; fail=1; }
           source lib/manifest.sh
           manifest_lines tool tui | cut -f3 | grep -qx cargo \
             || { echo "[tui] does not declare cargo"; fail=1; }

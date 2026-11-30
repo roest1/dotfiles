@@ -23,6 +23,20 @@ set -euo pipefail
 # Already cloned? Just use make directly — see `make help`.
 #####################################################################
 
+# Everything below is ONE brace group, closed on the last line, and it is not
+# decoration. Under `curl | bash` this script is bash's stdin, read one command
+# at a time, so a child that reads stdin reads the rest of the script, and bash
+# then stops at what it takes for the end of the file: no error, exit status 0.
+# That happened on 2026-11-30. The ssh probe below took everything after the
+# clone, and a new machine got a checkout and no install.
+#
+# A compound command is parsed whole before any of it runs, so by the first
+# `echo` there is nothing left on stdin for a child to take. For the same reason
+# a download that is cut off half way runs nothing, not half.
+#
+# Not indented, so that adding it was a two-line change.
+{
+
 REPO_URL="${DOTFILES_REPO:-https://github.com/roest1/dotfiles.git}"
 DOTFILES_DIR="${DOTFILES_DIR:-$HOME/dotfiles}"
 TARGET="${DOTFILES_TARGET:-install}"
@@ -90,10 +104,14 @@ PLUGINS_FILE="${DOTFILES_PLUGINS_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfile
 #
 # accept-new records GitHub's host key on first contact. That is what lets the
 # plugin clone, which has no terminal to ask "are you sure" on, go through.
+#
+# -n because this asks a question and opens no session. Without it ssh forwards
+# its stdin to GitHub, and under `curl | bash` that stdin is this script. The
+# brace group at the top covers every child; this is the one that did it.
 github_accepts_key() {
   command -v ssh >/dev/null 2>&1 || return 1
   local said
-  said=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 \
+  said=$(ssh -n -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 \
     -T git@github.com 2>&1) || true
   [[ $said == *"successfully authenticated"* ]]
 }
@@ -156,3 +174,6 @@ echo ""
 echo "-------------------------------------------"
 echo "Bootstrap complete. Restart your shell."
 echo ""
+
+# The end of the brace group that starts under the header. Nothing goes after it.
+}
