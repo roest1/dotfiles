@@ -575,10 +575,15 @@ jobs:
           export LOG="$stub/log" KEY="$stub/key-accepted"
           # git and make do nothing but say they were called; ssh is GitHub, accepting
           # the key or not; gh "logs in" by making GitHub accept it.
+          #
+          # make and ssh also read their stdin to the end unless it is a terminal,
+          # which is what the real ssh does and what any child of make may do. Under
+          # `curl | bash` that stdin is the script: see the piped runs below.
           printf '#!/bin/sh\nexit 0\n' > "$stub/git"
-          printf '#!/bin/sh\necho "make $*" >> "$LOG"\n' > "$stub/make"
+          printf '#!/bin/sh\n[ -t 0 ] || cat >/dev/null\necho "make $*" >> "$LOG"\n' > "$stub/make"
           cat > "$stub/ssh" <<'SH'
           #!/bin/sh
+          [ -t 0 ] || cat >/dev/null
           # GitHub's real answers, and its real exit status: 1 when it accepts the key.
           if [ -e "$KEY" ]; then
             echo "Hi someone! You've successfully authenticated, but GitHub does not provide shell access."
@@ -649,6 +654,29 @@ jobs:
           check "and asks for nothing after the login" bash -c '! grep -q "gh auth refresh" "$LOG"'
           check "and then installs, once" test "$(tail -n1 "$LOG")" = "make install"
           check "and says GitHub accepts the key" grep -q "GitHub accepts this machine's key" <<<"$out"
+
+          # The way the README says to run it: `curl ... | bash`. The script is then
+          # bash's stdin, and a child that reads stdin reads the script. On 2026-11-30
+          # the ssh probe did, and the bootstrap ended after the clone with status 0.
+          # A pipe on purpose: `bash bootstrap.sh`, as above, can never show this.
+          piped() {
+            local home; home=$(mktemp -d)
+            mkdir -p "$home/dotfiles/.git" "$home/.config/dotfiles"
+            echo "$1" > "$home/.config/dotfiles/plugins"
+            : > "$LOG"
+            out=$(cat bootstrap.sh | setsid -w env HOME="$home" XDG_CONFIG_HOME="$home/.config" \
+              PATH="$stub:$PATH" bash 2>&1) || true
+          }
+          : > "$KEY"
+          piped "$SSH_PLUGIN"
+          check "piped in: the key probe does not eat the script" only_install
+          check "and the bootstrap runs to its last line" grep -q "Bootstrap complete" <<<"$out"
+
+          rm -f "$KEY"
+          piped "$SSH_PLUGIN"
+          check "piped in: neither does the first make" \
+            test "$(cat "$LOG")" = "$(printf 'make install bash\nmake install')"
+          check "and the bootstrap runs to its last line" grep -q "Bootstrap complete" <<<"$out"
           exit $fail
 
   # ── Links only: the locked-down-machine path ───────────────────────────────
