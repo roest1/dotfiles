@@ -99,6 +99,15 @@
   "sandbox": {
     "allowUnsandboxedCommands": true,
     "enabled": true,
+    "excludedCommands": [
+      "git push *",
+      "git fetch *",
+      "git pull *",
+      "gh *",
+      "tailscale status *",
+      "systemctl --user status *",
+      "journalctl --user *"
+    ],
     "failIfUnavailable": false,
     "network": {
       "allowedDomains": [
