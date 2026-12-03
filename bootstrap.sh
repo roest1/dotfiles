@@ -2,7 +2,7 @@
 set -euo pipefail
 
 #####################################################################
-# ~/dotfiles/bootstrap.sh — one-line entry point for a fresh machine
+# bootstrap.sh — one-line entry point for a fresh machine
 #
 #   curl -fsSL https://raw.githubusercontent.com/roest1/dotfiles/main/bootstrap.sh | bash
 #
@@ -14,6 +14,11 @@ set -euo pipefail
 # does not accept a key from this machine yet, it runs `gh auth login` first:
 # that one login generates the key and uploads it, so the plugin clones in the
 # same `make install`. Without such a line, no login is asked for.
+#
+# It clones to ~/dotfiles. To put the clone elsewhere, say so once, on the
+# first run; later runs find it through ~/.bashrc's link:
+#   curl ... | DOTFILES_DIR=~/src/dotfiles bash
+# The clone can also be moved later: mv it, then `make install` from it.
 #
 # Pick a scope with DOTFILES_TARGET:
 #   DOTFILES_TARGET=install ... | bash   # default — everything in deps.conf
@@ -38,8 +43,36 @@ set -euo pipefail
 {
 
 REPO_URL="${DOTFILES_REPO:-https://github.com/roest1/dotfiles.git}"
-DOTFILES_DIR="${DOTFILES_DIR:-$HOME/dotfiles}"
 TARGET="${DOTFILES_TARGET:-install}"
+
+# Where the clone goes, first match wins:
+#   1. DOTFILES_DIR, when given.
+#   2. The clone this machine already runs, found through ~/.bashrc's link.
+#   3. ~/dotfiles.
+# Without 2, re-running the one-liner on a machine whose clone was moved made
+# a second clone at ~/dotfiles and pointed every link at it, leaving the clone
+# its owner edits out of the loop without a word.
+installed_clone() {
+  local link dir
+  link="$(readlink "$HOME/.bashrc" 2>/dev/null)" || return 1
+  [[ "$link" == */bash/bashrc ]] || return 1
+  dir="${link%/bash/bashrc}"
+  [[ -f "$dir/deps.conf" && -e "$dir/.git" ]] || return 1
+  printf '%s\n' "$dir"
+}
+
+INSTALLED="$(installed_clone || true)"
+if [[ -n "${DOTFILES_DIR:-}" ]]; then
+  WHY="DOTFILES_DIR"
+elif [[ -n "$INSTALLED" ]]; then
+  DOTFILES_DIR="$INSTALLED"
+  WHY="the clone ~/.bashrc already links into"
+else
+  DOTFILES_DIR="$HOME/dotfiles"
+  WHY="the default; set DOTFILES_DIR to choose another"
+fi
+DOTFILES_DIR="${DOTFILES_DIR/#\~/$HOME}"
+DOTFILES_DIR="${DOTFILES_DIR%/}"
 
 # TARGET is validated AFTER cloning, not here: on the fresh machine this script
 # exists for, deps.conf doesn't exist yet, so a section name couldn't be checked.
@@ -48,9 +81,14 @@ echo ""
 echo "dotfiles bootstrap"
 echo "-------------------------------------------"
 echo "  repo:   $REPO_URL"
-echo "  dest:   $DOTFILES_DIR"
+echo "  dest:   $DOTFILES_DIR ($WHY)"
 echo "  target: make $TARGET"
 echo ""
+if [[ -n "$INSTALLED" && "$INSTALLED" != "$DOTFILES_DIR" ]]; then
+  echo "  note: this machine's links point into $INSTALLED."
+  echo "        This run points them at $DOTFILES_DIR instead; $INSTALLED is left as it is."
+  echo ""
+fi
 
 # --- git -----------------------------------------------------------
 

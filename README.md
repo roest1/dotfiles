@@ -12,7 +12,21 @@ One line on a fresh machine — installs git if needed, clones, and runs `make i
 curl -fsSL https://raw.githubusercontent.com/roest1/dotfiles/main/bootstrap.sh | bash
 ```
 
-Already cloned? `cd ~/dotfiles && make install`, then `exec bash`.
+It clones to `~/dotfiles`. To put it somewhere else, say so on the first run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/roest1/dotfiles/main/bootstrap.sh | DOTFILES_DIR=~/src/dotfiles bash
+```
+
+Later runs of the one-liner find that clone on their own. Already cloned, anywhere?
+`make install` from inside it, then `exec bash`. To move the clone, do both in one go,
+because a new shell in between finds `~/.bashrc` pointing at nothing:
+
+```sh
+mv ~/dotfiles ~/src/ && make -C ~/src/dotfiles install
+```
+
+The links are replaced in place; nothing is backed up for a move.
 
 That needs no login: the repo is public and clones over HTTPS, and a clone that follows
 this config pushes over SSH. Two things stay manual, because they are sign-ins:
@@ -142,7 +156,9 @@ roest    git@github.com:roest1/roest.git    ~/roest
 
 `make install` clones what is missing and installs it; `make link`, `check` and `status`
 include plugins; naming a section (`make install bash`) leaves them alone. No file means no
-plugins, and one you cannot clone is skipped — the core never needs any. A plugin adds shell
+plugins, and one you cannot clone is skipped — the core never needs any. To move a plugin,
+`mv` its clone, change its clone dir here, then `make install`; leave the line unchanged
+and `make install` clones a fresh copy at the old path. A plugin adds shell
 code by linking a `*.bash` file into `~/.config/dotfiles/bashrc.d/`, which `~/.bashrc`
 sources last.
 
