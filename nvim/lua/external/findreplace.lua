@@ -1,7 +1,7 @@
 -- lua/external/findreplace.lua
 --
 -- :Find <keyword>          Find files by content, filename, or directory name
--- :FindReplace <old> <new> Replace across project with confirmation
+-- :FindReplace <old> <new> Replace literal text across project, with confirmation
 --
 -- :Find searches three ways and combines results:
 --   1. File contents  — files containing the keyword (via rg)
@@ -87,6 +87,32 @@ local function merge_file_lists(...)
   return result
 end
 
+--- Split on whitespace. A word wrapped whole in "double" or 'single' quotes
+--- keeps its spaces and loses the quotes; a quote anywhere else is literal,
+--- so don't and it's need none. nil when a quote is never closed.
+local function split_quoted(s)
+  local args, i, n = {}, 1, #s
+  while i <= n do
+    local ch = s:sub(i, i)
+    if ch:match '%s' then
+      i = i + 1
+    elseif ch == '"' or ch == "'" then
+      -- The closing quote is the first one followed by whitespace or the end.
+      local close = s:find(ch .. '%f[%s%z]', i + 1)
+      if not close then
+        return nil
+      end
+      table.insert(args, s:sub(i + 1, close - 1))
+      i = close + 1
+    else
+      local stop = (s:find('%s', i) or n + 1) - 1
+      table.insert(args, s:sub(i, stop))
+      i = stop + 1
+    end
+  end
+  return args
+end
+
 function M.setup()
   -- :Find <keyword>
   -- Searches file contents, filenames, and directory names
@@ -135,20 +161,44 @@ function M.setup()
   })
 
   -- :FindReplace <find> <replace>
+  -- Both are literal text, matched case-sensitively; quote one that has spaces.
   vim.api.nvim_create_user_command('FindReplace', function(opts)
-    local args = vim.split(opts.args, ' ')
-    if #args ~= 2 then
+    local args = split_quoted(opts.args)
+    if not args or #args ~= 2 or args[1] == '' then
       vim.notify('Usage: :FindReplace <find> <replace>', vim.log.levels.WARN)
       return
     end
 
     local find, replace = unpack(args)
 
-    -- For replacement, only search file contents (not filenames)
-    local files = files_by_content(find)
+    -- For replacement, only search file contents (not filenames).
+    -- -F: literal, so rg and :s agree on what matches.
+    local rg = vim.system({ 'rg', '-l', '-F', '--hidden', '--glob', '!.git', '--', find }, { text = true }):wait()
+    local files = vim.split(rg.stdout or '', '\n', { trimempty = true })
+    -- rg exits 2 on any error, matches or not: an unreadable file must not hide the rest.
+    if rg.code == 2 and #files > 0 then
+      vim.notify('rg skipped some files: ' .. vim.split(rg.stderr, '\n')[1], vim.log.levels.WARN)
+    elseif rg.code ~= 0 then
+      files = {}
+    end
 
     if #files == 0 then
       vim.notify('No files contain: ' .. find, vim.log.levels.INFO)
+      return
+    end
+
+    -- `| update` writes each file, so unsaved edits there would be written too.
+    local modified = {}
+    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.bo[buf].modified then
+        modified[vim.api.nvim_buf_get_name(buf)] = true
+      end
+    end
+    local unsaved = vim.tbl_filter(function(f)
+      return modified[vim.fn.fnamemodify(f, ':p')]
+    end, files)
+    if #unsaved > 0 then
+      vim.notify('Save or undo these first: ' .. table.concat(unsaved, ', '), vim.log.levels.WARN)
       return
     end
 
@@ -158,9 +208,13 @@ function M.setup()
 
     vim.cmd('args ' .. table.concat(escaped, ' '))
 
+    -- \V: only backslash is special, so ~ . * [ match themselves.
+    -- \C: ignore 'ignorecase', as rg does.
+    -- In the replacement, & ~ and \ are special whatever the pattern's mode.
+    -- e: a file with no match must not stop :argdo.
     local escaped_find = vim.fn.escape(find, '/\\')
-    local escaped_replace = vim.fn.escape(replace, '/\\')
-    vim.cmd(string.format('argdo %%s/%s/%s/gc | update', escaped_find, escaped_replace))
+    local escaped_replace = vim.fn.escape(replace, '/\\&~')
+    vim.cmd(string.format('argdo %%s/\\V\\C%s/%s/gce | update', escaped_find, escaped_replace))
   end, {
     nargs = '*',
     desc = 'Find and replace across project using ripgrep',

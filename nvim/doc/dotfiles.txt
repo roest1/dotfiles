@@ -77,9 +77,12 @@ Respects .gitignore and skips binary files.
 :Find {word}        Load every file containing {word} into the argument
                     list; :next and :prev walk it.
 :FindReplace {old} {new}
-                    Replace across those files, asking at each match
-                    (y yes, n no, a all in this file, q quit). No spaces in
-                    either argument; {old} is a Vim regex.
+                    Its own search, not :Find's: every file whose text
+                    contains {old}, literal and case-sensitive, so
+                    `~/src` means that path. Asks at each match (y yes,
+                    n no, a rest of this file, q next file); CTRL-C stops.
+                    Quote an argument that has spaces: "old text" "".
+                    Refuses while a matching file has unsaved changes.
 
                                                                   *:PasteImage*
 :PasteImage         Save the image on the clipboard as a PNG in the directory
