@@ -82,6 +82,8 @@ Respects .gitignore and skips binary files.
                     `~/src` means that path. Asks at each match (y yes,
                     n no, a rest of this file, q next file); CTRL-C stops.
                     Quote an argument that has spaces: "old text" "".
+                    Those quotes are removed, so 'x' finds x; to find the
+                    quotes too, wrap in the other kind: "'x'".
                     Refuses while a matching file has unsaved changes.
 
                                                                   *:PasteImage*

@@ -173,11 +173,20 @@ function M.setup()
 
     -- For replacement, only search file contents (not filenames).
     -- -F: literal, so rg and :s agree on what matches.
+    if vim.fn.executable 'rg' ~= 1 then
+      vim.notify(':FindReplace needs rg (ripgrep)', vim.log.levels.ERROR)
+      return
+    end
     local rg = vim.system({ 'rg', '-l', '-F', '--hidden', '--glob', '!.git', '--', find }, { text = true }):wait()
     local files = vim.split(rg.stdout or '', '\n', { trimempty = true })
-    -- rg exits 2 on any error, matches or not: an unreadable file must not hide the rest.
-    if rg.code == 2 and #files > 0 then
-      vim.notify('rg skipped some files: ' .. vim.split(rg.stderr, '\n')[1], vim.log.levels.WARN)
+    -- rg exits 2 on any error, matches or not: an unreadable file must not hide
+    -- the rest, and an rg that found nothing because it failed is not "no match".
+    local rg_error = vim.split(rg.stderr or '', '\n')[1]
+    if rg.code == 2 and #files == 0 then
+      vim.notify('rg failed: ' .. rg_error, vim.log.levels.ERROR)
+      return
+    elseif rg.code == 2 then
+      vim.notify('rg skipped some files: ' .. rg_error, vim.log.levels.WARN)
     elseif rg.code ~= 0 then
       files = {}
     end
@@ -188,14 +197,19 @@ function M.setup()
     end
 
     -- `| update` writes each file, so unsaved edits there would be written too.
+    -- Compared by real path: a buffer opened through a file symlink (~/.bashrc)
+    -- is named after the link, and :argdo still lands in it.
+    local function real(path)
+      return vim.uv.fs_realpath(path) or path
+    end
     local modified = {}
     for _, buf in ipairs(vim.api.nvim_list_bufs()) do
       if vim.bo[buf].modified then
-        modified[vim.api.nvim_buf_get_name(buf)] = true
+        modified[real(vim.api.nvim_buf_get_name(buf))] = true
       end
     end
     local unsaved = vim.tbl_filter(function(f)
-      return modified[vim.fn.fnamemodify(f, ':p')]
+      return modified[real(vim.fn.fnamemodify(f, ':p'))]
     end, files)
     if #unsaved > 0 then
       vim.notify('Save or undo these first: ' .. table.concat(unsaved, ', '), vim.log.levels.WARN)
