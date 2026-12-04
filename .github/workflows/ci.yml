@@ -1733,8 +1733,11 @@ jobs:
         run: cargo test --locked && cargo build --release --locked
 
       # theme-tui stands alone, so it spells the defaults itself (lanes.rs) and
-      # cannot read them from here. A bump that changes one side without the
-      # other would have `theme` show one scheme while nvim draws another.
+      # cannot read them from here. Drifted, `theme` labels the wrong default,
+      # and its "same as nvim.ui" writes its own idea of the ui default into
+      # theme.conf, which changes what nvim draws. The icon rule and the fonts
+      # are not compared: each repo's tests cover the first, and the second is
+      # kept by hand.
       - name: The theme defaults agree with the pinned theme-tui
         run: |
           fail=0
@@ -1750,13 +1753,6 @@ jobs:
           # holds to one themes/<name>.conf: that name is the default.
           same "the shell's default palette" "$(rs DEFAULT_PALETTE)" \
             "$(sed -nE "s|.*read_theme\(here \.\. '/themes/([^']+)\.conf'\).*|\1|p" wezterm/tests/theme_spec.lua)"
-          # Icons: Material unless the key says `nerd`, in the picker and all three readers.
-          for at in 'tui/theme/src/icons.rs:Some("nerd") => Set::Nerd' \
-                    "nvim/lua/external/icons.lua:if asked ~= 'nerd' then" \
-                    'bash/bash_productivity:[[ $picked == nerd ]] || material=1'; do
-            if grep -qF -- "${at#*:}" "${at%%:*}"; then echo "ok: ${at%%:*} turns Material off only for nerd"
-            else echo "FAIL: ${at%%:*} no longer says '${at#*:}'"; fail=1; fi
-          done
           exit $fail
 
       # The same three-condition guard as lib/sgr.sh: off a linked wezterm tty,
