@@ -89,6 +89,13 @@ Respects .gitignore and skips binary files.
                                                                   *:YankBuffer*
 :YankBuffer         What :%y runs.
 
+                                                                      *:Render*
+:Render             Turn markdown reader mode on or off for this buffer,
+                    styled after GitHub: headings at GitHub's sizes, lists,
+                    tables, alerts and code blocks rendered in place. The
+                    cursor's line shows its source. Images show as their alt
+                    text.
+
                                                                       *:OilGit*
 :OilGit             Turn the +N -N column in oil off or on.
 
