@@ -157,7 +157,8 @@ tools safe. `mise_install` is the exception: it reinstalls when the global mise 
 ## Conventions
 
 - **Fedora and RHEL only, both dnf, bash 5.** There is no `_OS` variable and no WSL
-  detection. Test on Fedora 45 and RHEL 9.
+  detection. Test on Fedora 45, RHEL 9 (the floor: oldest glibc and neovim; the work
+  box) and RHEL 10 (the home server). CI runs all three.
 - **Optional tools are guarded with `command -v`** (`zoxide`, `fzf`, `bat`, `eza`, `fd`,
   `ripgrep`, `gh`, `jq`, all in `[bash]`); features degrade, never fail.
 - **`install.sh` hard-codes no filenames** and **prunes orphans**: a symlink into this repo
