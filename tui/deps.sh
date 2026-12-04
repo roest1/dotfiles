@@ -20,7 +20,8 @@
 # pretends the install worked.
 #
 # Failing here is loud but not fatal: lib/run.sh reports a failed hook and
-# carries on with the other sections, the same as every other deps.sh.
+# carries on with the other sections, the same as every other deps.sh, then
+# repeats it at the end of `make install` and exits non-zero.
 #
 # --locked so a fresh machine builds the tree Cargo.lock describes rather than
 # whatever resolves today, the same argument bun.lock gets in [nvim].
@@ -44,6 +45,8 @@ cargo_can_link || exit 1
 # the next two, and this is the line they get added to.
 crates=(theme dots github)
 failed=0
+log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
 
 # `theme` was `font` until 2026-11. Left behind, the old binary still opens and
 # still writes picks, under a name nothing here mentions any more. cargo
@@ -59,10 +62,13 @@ for crate in "${crates[@]}"; do
     failed=1
     continue
   fi
-  if cargo install --locked --path "$HERE/$crate" >/dev/null 2>&1; then
+  # Quiet on success, but never discarded: a failure prints cargo's own error,
+  # because a rerun can succeed and take the only copy of the cause with it.
+  if cargo install --locked --path "$HERE/$crate" >"$log" 2>&1; then
     echo "  ✅ $crate"
   else
-    echo "  ⚠️  cargo install --path $HERE/$crate failed"
+    echo "  ❌ cargo install --path $HERE/$crate failed:"
+    tail -n 20 "$log" | sed 's/^/       /'
     failed=1
   fi
 done

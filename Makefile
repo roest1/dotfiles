@@ -105,12 +105,17 @@ sections: ## List sections declared in deps.conf
 # cloned but never clones one -- it promises no network.
 PLUGINS := source "$(DOTFILES_DIR)/lib/plugins.sh" &&
 
+# A step that fails does not stop the others. Every failed step is listed again
+# at the very end, with its cause printed where it happened, and the install
+# exits non-zero. (One shell for the whole recipe, so every step shares the
+# DOTFILES_FAILURES list; see run_failures in lib/run.sh.)
 install: ## Link config + install tools (optionally: make install <section>...)
-	@DOTFILES_FETCH_SUBMODULES=1 bash "$(DOTFILES_DIR)/install.sh" $(ARGS)
-	@source "$(DOTFILES_DIR)/lib/run.sh" && run_tools $(ARGS)
-	@source "$(DOTFILES_DIR)/lib/run.sh" && run_post $(ARGS)
-	@$(if $(ARGS),:,$(PLUGINS) plugins_fetch && plugins_run install || true)
-	@$(MAKE) --no-print-directory check $(ARGS)
+	@export DOTFILES_FAILURES="$$(mktemp)"; trap 'rm -f "$$DOTFILES_FAILURES"' EXIT; \
+	DOTFILES_FETCH_SUBMODULES=1 bash "$(DOTFILES_DIR)/install.sh" $(ARGS) || exit; \
+	source "$(DOTFILES_DIR)/lib/run.sh" && run_tools $(ARGS) && run_post $(ARGS) || exit; \
+	$(if $(ARGS),:,( $(PLUGINS) plugins_fetch && plugins_run install ) || true); \
+	$(MAKE) --no-print-directory check $(ARGS); \
+	run_failures
 
 link: ## Symlink config only — no sudo, no network, nothing installed
 	@bash "$(DOTFILES_DIR)/install.sh" $(ARGS)
