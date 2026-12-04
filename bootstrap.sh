@@ -2,7 +2,7 @@
 set -euo pipefail
 
 #####################################################################
-# ~/dotfiles/bootstrap.sh — one-line entry point for a fresh machine
+# bootstrap.sh — one-line entry point for a fresh machine
 #
 #   curl -fsSL https://raw.githubusercontent.com/roest1/dotfiles/main/bootstrap.sh | bash
 #
@@ -14,6 +14,13 @@ set -euo pipefail
 # does not accept a key from this machine yet, it runs `gh auth login` first:
 # that one login generates the key and uploads it, so the plugin clones in the
 # same `make install`. Without such a line, no login is asked for.
+#
+# On a first run at a terminal it asks where to clone; Enter keeps ~/dotfiles.
+# With no terminal it clones there without asking. To skip the question, or
+# choose with no terminal, say where up front; later runs find the clone
+# through ~/.bashrc's link and ask nothing:
+#   curl ... | DOTFILES_DIR=~/src/dotfiles bash
+# The clone can also be moved later: mv it, then `make install` from it.
 #
 # Pick a scope with DOTFILES_TARGET:
 #   DOTFILES_TARGET=install ... | bash   # default — everything in deps.conf
@@ -38,19 +45,111 @@ set -euo pipefail
 {
 
 REPO_URL="${DOTFILES_REPO:-https://github.com/roest1/dotfiles.git}"
-DOTFILES_DIR="${DOTFILES_DIR:-$HOME/dotfiles}"
 TARGET="${DOTFILES_TARGET:-install}"
 
-# TARGET is validated AFTER cloning, not here: on the fresh machine this script
-# exists for, deps.conf doesn't exist yet, so a section name couldn't be checked.
+# Where the clone goes, first match wins:
+#   1. DOTFILES_DIR, when given.
+#   2. The clone this machine already runs, found through ~/.bashrc's link.
+#   3. ~/dotfiles, when a clone is there already.
+#   4. The answer to a question, when there is a terminal to ask on.
+#   5. ~/dotfiles.
+# Without 2, re-running the one-liner on a machine whose clone was moved made
+# a second clone at ~/dotfiles and pointed every link at it, leaving the clone
+# its owner edits out of the loop without a word.
+installed_clone() {
+  local link dir
+  link="$(readlink "$HOME/.bashrc" 2>/dev/null)" || return 1
+  [[ "$link" == */bash/bashrc ]] || return 1
+  dir="${link%/bash/bashrc}"
+  [[ -f "$dir/deps.conf" && -e "$dir/.git" ]] || return 1
+  printf '%s\n' "$dir"
+}
+
+# Under `curl | bash` stdin is the script, so a question is asked on the
+# terminal, and gh is given it too. Opened, not tested with -r: /dev/tty is
+# readable by its permissions on a machine with no terminal at all, and fails
+# only when opened.
+has_terminal() { { : </dev/tty; } 2>/dev/null; }
+
+# A typed path as a full one: ~ and $HOME expanded, no trailing slash.
+full_path() {
+  local p="$1"
+  p="${p/#\~/$HOME}"
+  p="${p/#\$HOME/$HOME}"
+  [[ "$p" == / ]] || p="${p%/}"
+  printf '%s\n' "$p"
+}
+
+# A place the clone can go: nothing there yet, or a clone of this repo already.
+clone_can_go() { [[ ! -e "$1" || (-e "$1/.git" && -f "$1/deps.conf") ]]; }
+
+# Asked only when nothing above decided, and only with someone at a terminal.
+# The question and its answers go to and from /dev/tty, never stdin, which is
+# the script. Enter keeps ~/dotfiles, so a run where no one reads the question
+# ends where one without it did.
+ask_where() {
+  local answer
+  {
+    echo "  Where should dotfiles be cloned? Enter keeps ~/dotfiles."
+    echo "  Your shell, editor and terminal settings will be links into it."
+  } >/dev/tty
+  while :; do
+    printf '  clone to [~/dotfiles]: ' >/dev/tty
+    if ! IFS= read -r answer </dev/tty; then
+      echo "" >/dev/tty
+      echo "No answer; nothing was cloned. Run it again, or set DOTFILES_DIR." >&2
+      exit 1
+    fi
+    answer="${answer#"${answer%%[![:space:]]*}"}"
+    answer="${answer%"${answer##*[![:space:]]}"}"
+    answer="$(full_path "${answer:-$HOME/dotfiles}")"
+    if [[ "$answer" != /* ]]; then
+      echo "  Give the whole path, starting with ~ or /." >/dev/tty
+    elif ! clone_can_go "$answer"; then
+      echo "  ${answer/#$HOME/\~} is already there and is not a dotfiles clone. Pick another." >/dev/tty
+    else
+      echo "" >/dev/tty
+      printf '%s\n' "$answer"
+      return
+    fi
+  done
+}
 
 echo ""
 echo "dotfiles bootstrap"
 echo "-------------------------------------------"
+
+INSTALLED="$(installed_clone || true)"
+if [[ -n "${DOTFILES_DIR:-}" ]]; then
+  WHY="DOTFILES_DIR"
+elif [[ -n "$INSTALLED" ]]; then
+  DOTFILES_DIR="$INSTALLED"
+  WHY="the clone ~/.bashrc already links into"
+elif [[ -e "$HOME/dotfiles/.git" ]]; then
+  # A run that cloned and stopped before linking: carry on with that clone.
+  DOTFILES_DIR="$HOME/dotfiles"
+  WHY="already cloned there"
+elif has_terminal; then
+  DOTFILES_DIR="$(ask_where)"
+  WHY="your answer"
+else
+  DOTFILES_DIR="$HOME/dotfiles"
+  WHY="the default; no terminal to ask on, so set DOTFILES_DIR to choose another"
+fi
+DOTFILES_DIR="$(full_path "$DOTFILES_DIR")"
+
+# TARGET is validated AFTER cloning, not here: on the fresh machine this script
+# exists for, deps.conf doesn't exist yet, so a section name couldn't be checked.
+
 echo "  repo:   $REPO_URL"
-echo "  dest:   $DOTFILES_DIR"
+echo "  dest:   $DOTFILES_DIR ($WHY)"
 echo "  target: make $TARGET"
 echo ""
+if [[ -n "$INSTALLED" && "$INSTALLED" != "$DOTFILES_DIR" ]]; then
+  echo "  note: this machine's links point into $INSTALLED."
+  echo "        This run points them at $DOTFILES_DIR instead; $INSTALLED is left as it is."
+  echo ""
+fi
 
 # --- git -----------------------------------------------------------
 
@@ -115,11 +214,6 @@ github_accepts_key() {
     -T git@github.com 2>&1) || true
   [[ $said == *"successfully authenticated"* ]]
 }
-
-# Under `curl | bash` stdin is the script, so gh has to be given the terminal.
-# Opened, not tested with -r: /dev/tty is readable by its permissions on a
-# machine with no terminal at all, and fails only when opened.
-has_terminal() { { : </dev/tty; } 2>/dev/null; }
 
 if [[ "$TARGET" == install && -f "$PLUGINS_FILE" ]] &&
   grep -qE '^[^#]*git@github\.com' "$PLUGINS_FILE" && ! github_accepts_key; then

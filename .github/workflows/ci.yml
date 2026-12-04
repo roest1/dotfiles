@@ -446,6 +446,30 @@ jobs:
           grep -q 'does not exist' <<<"$out" || { echo "no warning printed"; echo "$out"; exit 1; }
           echo "ok: destination untouched"
 
+      # Moving the clone leaves every link pointing at the old path. Those are
+      # replaced with no backup; a real file is still backed up, under its own
+      # path, because two files named "config" once shared one backup slot.
+      - name: A dead link is replaced, and a backup keeps its folder
+        run: |
+          set -euo pipefail
+          unset XDG_CONFIG_HOME XDG_DATA_HOME
+          t=$(mktemp -d); export HOME="$t/home"; mkdir -p "$HOME/.x" "$HOME/.y"
+          m="$t/m"; mkdir -p "$m/a" "$m/b" "$m/c"
+          echo new-a > "$m/a/config"; echo new-b > "$m/b/config"; echo new-c > "$m/c/rc"
+          printf '[demo]\nlink  a/config  ~/.x/config\nlink  b/config  ~/.y/config\nlink  c/rc  ~/.democ\n' > "$m/deps.conf"
+          echo old-x > "$HOME/.x/config"; echo old-y > "$HOME/.y/config"
+          ln -s "$t/moved-away/c/rc" "$HOME/.democ"
+          out=$(MANIFEST_FILE="$m/deps.conf" DOTFILES_SECTIONS_FILE="" bash install.sh)
+          fail=0
+          [ "$(readlink "$HOME/.democ")" = "$m/c/rc" ] || { echo "FAIL the dead link was not relinked"; fail=1; }
+          grep -q "relinked $HOME/.democ" <<<"$out" || { echo "FAIL the relink was not reported"; fail=1; }
+          b=$(echo "$HOME"/.dotfiles_backup/*)
+          [ "$(cat "$b/.x/config")" = old-x ] || { echo "FAIL ~/.x/config's backup is missing or wrong"; fail=1; }
+          [ "$(cat "$b/.y/config")" = old-y ] || { echo "FAIL ~/.y/config's backup is missing or wrong"; fail=1; }
+          [ ! -e "$b/.democ" ] && [ ! -L "$b/.democ" ] || { echo "FAIL the dead link was backed up"; fail=1; }
+          [ $fail -eq 0 ] || { echo "$out"; exit 1; }
+          echo "ok: dead link relinked in place; both configs backed up under their own folders"
+
       # A wrong "not here" silently stops a tool installing.
       - name: tool_applies_here suppresses only a server whose toolchain is absent
         run: |
@@ -619,7 +643,13 @@ jobs:
           # make and ssh also read their stdin to the end unless it is a terminal,
           # which is what the real ssh does and what any child of make may do. Under
           # `curl | bash` that stdin is the script: see the piped runs below.
-          printf '#!/bin/sh\nexit 0\n' > "$stub/git"
+          # `git clone URL DIR` makes DIR, so a run that clones can go on into it.
+          cat > "$stub/git" <<'SH'
+          #!/bin/sh
+          [ "$1" = clone ] || exit 0
+          for a; do d=$a; done
+          mkdir -p "$d/.git"
+          SH
           printf '#!/bin/sh\n[ -t 0 ] || cat >/dev/null\necho "make $*" >> "$LOG"\n' > "$stub/make"
           cat > "$stub/ssh" <<'SH'
           #!/bin/sh
@@ -717,6 +747,64 @@ jobs:
           check "piped in: neither does the first make" \
             test "$(cat "$LOG")" = "$(printf 'make install bash\nmake install')"
           check "and the bootstrap runs to its last line" grep -q "Bootstrap complete" <<<"$out"
+
+          # Where it clones. A machine whose clone was moved once got a second
+          # clone at ~/dotfiles, and every link went to that one.
+          # $1: where ~/.bashrc's link points ("" for no link). Then extra environment.
+          placed() {
+            local home; home=$(mktemp -d)
+            mkdir -p "$home/dotfiles/.git" "$home/src/dots/.git" "$home/src/dots/bash"
+            : > "$home/src/dots/deps.conf"
+            [ -z "$1" ] || ln -s "$home/$1" "$home/.bashrc"
+            : > "$LOG"
+            out=$(setsid -w env "${@:2}" HOME="$home" XDG_CONFIG_HOME="$home/.config" \
+              PATH="$stub:$PATH" bash "$PWD/bootstrap.sh" 2>&1 </dev/null) || true
+            dest=$(sed -n 's/^  dest:   \([^ ]*\) .*/\1/p' <<<"$out"); dest=${dest#"$home"}
+          }
+          placed ""
+          check "a fresh machine clones to ~/dotfiles" test "$dest" = /dotfiles
+          placed src/dots/bash/bashrc
+          check "a machine whose ~/.bashrc links into a moved clone uses that clone" test "$dest" = /src/dots
+          check "and installs from it" only_install
+          placed .elsewhere/bash/bashrc
+          check "a ~/.bashrc link to something that is no clone is ignored" test "$dest" = /dotfiles
+          placed src/dots/bash/bashrc DOTFILES_DIR=/tmp/given
+          check "DOTFILES_DIR wins over the installed clone" test "$dest" = /tmp/given
+          check "and says the links move" grep -q "This run points them at /tmp/given" <<<"$out"
+
+          # A machine with no clone anywhere asks where to put one, but only at a
+          # terminal; Enter keeps ~/dotfiles. $1: what is typed (printf format).
+          # "" with $2 = none: no terminal at all.
+          asked() {
+            local home; home=$(mktemp -d)
+            mkdir -p "$home/taken"
+            : > "$LOG"
+            local cmd="env HOME=$home XDG_CONFIG_HOME=$home/.config PATH=$stub:$PATH bash $PWD/bootstrap.sh"
+            if [ "${2-}" = none ]; then
+              out=$(setsid -w $cmd 2>&1 </dev/null) || true
+            else
+              # shellcheck disable=SC2059
+              out=$(printf "$1" | script -qec "$cmd" /dev/null 2>&1) || true
+            fi
+            out=${out//$'\r'/}
+            dest=$(sed -n 's/^  dest:   \([^ ]*\) .*/\1/p' <<<"$out"); dest=${dest#"$home"}
+          }
+          asked "" none
+          check "no terminal: no question, and the clone goes to ~/dotfiles" test "$dest" = /dotfiles
+          check "and it says how to choose another" grep -q "no terminal to ask on" <<<"$out"
+          check "and installs" only_install
+          asked '\n'
+          check "at a terminal, Enter keeps ~/dotfiles" test "$dest" = /dotfiles
+          check "and the question was asked" grep -q "Where should dotfiles be cloned" <<<"$out"
+          asked 'src/x\n~/taken\n$HOME/picked/\n'
+          check "a relative path is asked again" grep -q "Give the whole path" <<<"$out"
+          check "so is a folder that is no clone" grep -q "taken is already there" <<<"$out"
+          check 'and the answer that fits is used, $HOME and all' test "$dest" = /picked
+          check "and installed from" only_install
+          asked ''
+          check "no answer at all: nothing is cloned" test -z "$dest"
+          check "and it says so" grep -q "No answer; nothing was cloned" <<<"$out"
+          check "and nothing is installed" test ! -s "$LOG"
           exit $fail
 
   # ── Links only: the locked-down-machine path ───────────────────────────────

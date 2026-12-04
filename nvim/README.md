@@ -13,7 +13,7 @@ so the config is version-controlled in place — don't clone into it.
 | Step               | Command                                                           |
 | ------------------ | ----------------------------------------------------------------- |
 | 1. Clone dotfiles  | `git clone https://github.com/roest1/dotfiles.git ~/dotfiles`      |
-| 2. Install + sync  | `cd ~/dotfiles && make install nvim`                               |
+| 2. Install + sync  | `make install nvim` from the clone                                 |
 | 3. Build help docs | `:helptags ~/.config/nvim/doc` &nbsp;→&nbsp; `:help dotfiles`         |
 
 `make install nvim` links the config and installs the `[nvim]` section of

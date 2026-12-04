@@ -2,11 +2,12 @@
 set -euo pipefail
 
 #####################################################################
-# ~/dotfiles/install.sh
+# install.sh
 #
 # Symlinks config into place, driven entirely by the `link` lines in
-# deps.conf. Safe to re-run — skips correct links, backs up anything
-# it would overwrite to ~/.dotfiles_backup/<timestamp>/.
+# deps.conf. Safe to re-run — skips correct links, replaces dead ones,
+# and backs up anything else it would overwrite to
+# ~/.dotfiles_backup/<timestamp>/<its path under $HOME>.
 #
 # Symlinks ONLY. No packages, no sudo, no network — which makes this
 # the right entry point on a locked-down machine where you can't
@@ -67,10 +68,32 @@ link_file() {
     return
   fi
 
+  # A link to nothing holds nothing, so it is replaced, not backed up. Moving
+  # this clone is the ordinary way to get here: every link then points at the
+  # old path, and backing each one up buried the move under a backup folder
+  # of dead links that looked like lost files.
+  if [[ -L "$dest" && ! -e "$dest" ]]; then
+    local old
+    old="$(readlink "$dest")"
+    rm -f "$dest"
+    ln -s "$src" "$dest"
+    echo "  relinked $dest -> $src (it pointed at $old, which is gone)"
+    return
+  fi
+
+  # The backup keeps the path under $HOME (or under / for a destination
+  # outside it). Flattened to the file name, ~/.config/git/config and
+  # ~/.ssh/config both became "config", and the second overwrote the first.
   if [[ -e "$dest" || -L "$dest" ]]; then
-    mkdir -p "$BACKUP_DIR"
-    mv "$dest" "$BACKUP_DIR/"
-    echo "  backed up $dest -> $BACKUP_DIR/"
+    local saved
+    if [[ "$dest" == "$HOME"/* ]]; then
+      saved="$BACKUP_DIR/${dest#"$HOME"/}"
+    else
+      saved="$BACKUP_DIR/${dest#/}"
+    fi
+    mkdir -p "$(dirname "$saved")"
+    mv "$dest" "$saved"
+    echo "  backed up $dest -> $saved"
   fi
 
   mkdir -p "$(dirname "$dest")"
