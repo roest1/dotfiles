@@ -159,7 +159,7 @@ rule makes on purpose: the distro's security stream is tier 1's screen.
 | GitHub Actions | Dependabot | working |
 | `mise.toml` / `mise.lock` | Renovate (`renovate.json`), version bumps only | configured; needs the Renovate GitHub app on the repo. No advisory database covers these as CLI tools |
 | distro packages | the distro | `dnf updateinfo --security` / `apt list --upgradable` |
-| `nvim/nvim-pack-lock.json` | the `nvim-plugin-update` skill (`.claude/skills/`): an agent reads every plugin diff and opens one PR | decided 2026-12-03 to run weekly; not scheduled until the skill is on `main`, since the scheduled run clones the repo. No advisory database exists; pinned commits plus that reading are the mitigation. Real only since 2026-11: the lazy.nvim lockfile before it was untracked, and every install updated to the newest commits |
+| `nvim/nvim-pack-lock.json` | the `nvim-plugin-update` skill (`.claude/skills/`): an agent reads every plugin diff and opens one PR | runs weekly, Mondays 9am America/New_York, as a cloud scheduled task (`trig_01TZVRuojNLhdHrLjWtF9Wp2`, Opus 5.5) since 2026-12-03. It clones `main`, so the skill it follows is the one merged there. No advisory database exists; pinned commits plus that reading are the mitigation. Real only since 2026-11: the lazy.nvim lockfile before it was untracked, and every install updated to the newest commits |
 
 Every version PR, from either bot or the plugin skill, waits for a release to
 be 7 days old (`COOLDOWN_DAYS` in the skill's `candidates.lua` lists the one
