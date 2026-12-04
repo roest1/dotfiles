@@ -34,9 +34,10 @@ pub struct Section {
 
 /// Walk up for the repo root, so `dots` works from anywhere inside it.
 ///
-/// Falls back to `$DOTFILES_DIR` and then `~/dotfiles`, in that order, because
-/// the console is also a thing you run from `$HOME` when something has gone
-/// wrong and you are not standing in the repo.
+/// `$DOTFILES_DIR` first, when it names a clone. Outside the repo it falls back
+/// to `$DOTFILES_ROOT` (bashrc exports the clone ~/.bashrc links into, wherever
+/// that is) and then `~/dotfiles`, because the console is also a thing you run
+/// from `$HOME` when something has gone wrong and you are not standing in it.
 pub fn root() -> Option<PathBuf> {
     if let Ok(d) = std::env::var("DOTFILES_DIR") {
         let p = PathBuf::from(d);
@@ -51,6 +52,12 @@ pub fn root() -> Option<PathBuf> {
         }
         if !here.pop() {
             break;
+        }
+    }
+    if let Ok(d) = std::env::var("DOTFILES_ROOT") {
+        let p = PathBuf::from(d);
+        if p.join("deps.conf").is_file() {
+            return Some(p);
         }
     }
     let home = PathBuf::from(std::env::var("HOME").ok()?).join("dotfiles");
