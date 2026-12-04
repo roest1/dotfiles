@@ -159,10 +159,12 @@ rule makes on purpose: the distro's security stream is tier 1's screen.
 | GitHub Actions | Dependabot | working |
 | `mise.toml` / `mise.lock` | Renovate (`renovate.json`), version bumps only | configured; needs the Renovate GitHub app on the repo. No advisory database covers these as CLI tools |
 | distro packages | the distro | `dnf updateinfo --security` / `apt list --upgradable` |
-| `nvim/nvim-pack-lock.json` | nothing; `:lua vim.pack.update()` by hand | no advisory database exists; pinned commits are the mitigation. Real only since 2026-11: the lazy.nvim lockfile before it was untracked, and every install updated to the newest commits |
+| `nvim/nvim-pack-lock.json` | the `nvim-plugin-update` skill (`.claude/skills/`): an agent reads every plugin diff and opens one PR | decided 2026-12-03 to run weekly; not scheduled until the skill is on `main`, since the scheduled run clones the repo. No advisory database exists; pinned commits plus that reading are the mitigation. Real only since 2026-11: the lazy.nvim lockfile before it was untracked, and every install updated to the newest commits |
 
-Every version PR, from either bot, waits for a release to be 7 days old
-(`cooldown` in `dependabot.yml`, `minimumReleaseAge` in `renovate.json`, and
+Every version PR, from either bot or the plugin skill, waits for a release to
+be 7 days old (`COOLDOWN_DAYS` in the skill's `candidates.lua` lists the one
+exemption so far, scaled_markdown.nvim, and why;
+`cooldown` in `dependabot.yml`, `minimumReleaseAge` in `renovate.json`, and
 `SERVER_COOLDOWN` for `make -C nvim servers`). Security updates are exempt from
 Dependabot's cooldown. Renovate touches only `mise.toml`, so the two bots never
 propose the same bump. A Renovate PR that bumps `mise.toml` without

@@ -33,6 +33,7 @@ M.modules = {
   -- line, start nvim, and commit the lockfile entry it adds.
   -- 'roslyn',
   'telescope',
+  'markdown',
 }
 
 local function load_modules()
