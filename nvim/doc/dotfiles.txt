@@ -92,8 +92,9 @@ Respects .gitignore and skips binary files.
                                                                       *:Render*
 :Render             Turn markdown reader mode on or off for this buffer,
                     styled after GitHub: headings at GitHub's sizes, lists,
-                    tables, alerts and code blocks rendered in place. The
-                    cursor's line shows its source. Images show as their alt
+                    tables, alerts and code blocks rendered in place, at
+                    most 90 columns wide. The cursor's line stays rendered;
+                    insert mode shows its source. Images show as their alt
                     text.
 
                                                                       *:OilGit*

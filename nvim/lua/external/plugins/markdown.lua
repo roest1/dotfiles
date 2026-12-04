@@ -2,7 +2,8 @@
 --
 -- scaled_markdown.nvim draws headings as images, so they come out at
 -- GitHub's sizes, and renders the rest (lists, tables, code blocks, alerts) in
--- place with extmarks and conceal. The line under the cursor shows its source.
+-- place with extmarks and conceal. The cursor's line stays rendered in normal
+-- mode; insert mode shows its source.
 --
 -- Why this plugin and not md-render.nvim: in WezTerm, md-render cannot scale
 -- headings. Its OSC 66 text sizing only runs on Kitty (WezTerm drops the
