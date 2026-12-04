@@ -87,6 +87,9 @@
     }
   },
   "permissions": {
+    "ask": [
+      "Bash(dangerouslyDisableSandbox:true)"
+    ],
     "deny": [
       "Read(~/.bash_local)",
       "Read(~/.bash_password_commands)",

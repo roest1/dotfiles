@@ -849,7 +849,9 @@ jobs:
             || { echo "FAIL: sandbox.excludedCommands is set; git, make and gh each run arbitrary code"; fail=1; }
           jq -e '(.sandbox.filesystem.allowWrite // []) == []' "$f" >/dev/null \
             || { echo "FAIL: sandbox.filesystem.allowWrite is set; a writable cache is a way out"; fail=1; }
-          [ $fail -eq 0 ] && echo "ok: sandbox on, nothing excluded, nothing extra writable"
+          jq -e '(.sandbox.allowUnsandboxedCommands == false) or ((.permissions.ask // []) | index("Bash(dangerouslyDisableSandbox:true)"))' "$f" >/dev/null \
+            || { echo "FAIL: the escape hatch is open with no ask rule; auto mode would approve escapes without you"; fail=1; }
+          [ $fail -eq 0 ] && echo "ok: sandbox on, nothing excluded, nothing extra writable, every escape asks"
           exit $fail
 
       # Under .claude/ this repo would also load it as project settings, and every hook would fire twice.
