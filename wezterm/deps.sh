@@ -4,12 +4,19 @@ set -euo pipefail
 # ─── [wezterm] platform fixups ───────────────────────────────────────────────
 #
 # The manifest declares `pkg||manual wezterm`. Neither Fedora nor RHEL
-# packages wezterm in their default repos, so `pkg` rarely serves it and this
-# fills the gap with the fonts and the install advice.
+# packages wezterm in their default repos; `pkg` serves it once upstream's
+# nightly COPR is enabled, which is the install this prints and the one the
+# machines run. This fills the gap with the fonts and the install advice.
 #
-# Deliberately does NOT guess at a COPR name or a release-asset URL. A fabricated
-# URL that 404s a year from now is worse than a clear instruction, and `make
-# check` will honestly report wezterm as MISSING until it's installed.
+# Prints the COPR command but never runs it: enabling a third-party repo with
+# root is the owner's call, not a side effect of `make install`. Until then
+# `make check` reports wezterm as MISSING.
+#
+# The COPR, not a release asset, because only a package gets updates. An RPM
+# unpacked into ~/.local is owned by nothing, so `dnf upgrade` never sees it
+# and every provider short-circuits on `command -v`: one build sat for five
+# months that way. The GitHub `nightly` release also stopped at fedora41
+# assets, while the COPR builds every current Fedora and RHEL 8/9.
 #
 # Run automatically after the [wezterm] section's tools by lib/run.sh.
 
@@ -66,20 +73,26 @@ echo ""
 echo "  wezterm is not installed and isn't in this platform's default repos."
 echo ""
 cat <<'EOF'
-    Fedora and RHEL don't package wezterm. Options:
+    Fedora and RHEL don't package wezterm. Upstream's nightly COPR does, and
+    `dnf upgrade` keeps it current (https://wezterm.org/install/linux.html):
 
-      1. Official instructions:  https://wezterm.org/installation.html
+      sudo dnf copr enable wezfurlong/wezterm-nightly
+      sudo dnf install wezterm
 
-      2. Rootless install (no sudo) — the pattern this machine uses:
+    No sudo? Unpack the COPR's RPM into $HOME instead. Nothing updates this
+    copy: repeat it to upgrade, and `make status` shows it as `manual`.
 
-           mkdir -p ~/.local/wezterm-root
-           # download the .rpm for your distro from
-           #   https://github.com/wezterm/wezterm/releases
-           rpm2cpio wezterm-*.rpm | (cd ~/.local/wezterm-root && cpio -idmv)
-           ln -sf ~/.local/wezterm-root/usr/bin/wezterm{,-gui,-mux-server} ~/.local/bin/
+      # download wezterm-*.rpm for your release from
+      #   https://copr.fedorainfracloud.org/coprs/wezfurlong/wezterm-nightly/
+      mkdir -p ~/.local/wezterm-root
+      rpm2cpio wezterm-*.rpm | (cd ~/.local/wezterm-root && cpio -idmv)
+      ln -sf ~/.local/wezterm-root/usr/bin/wezterm{,-gui,-mux-server} ~/.local/bin/
 
-         Useful on a machine where you can't install packages but can write
-         to $HOME — the same constraint the section toggles exist for.
+    Moving from that copy to the COPR, delete it: ~/.local/bin comes first on
+    PATH, so it would keep running.
+
+      rm ~/.local/bin/wezterm{,-gui,-mux-server}
+      rm -rf ~/.local/wezterm-root
 EOF
 
 echo ""
