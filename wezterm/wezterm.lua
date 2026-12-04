@@ -336,6 +336,15 @@ local function apply(config)
 	-- would set an entire source file flashing. nvim checks before it emits.
 	config.text_blink_rate = 0
 	config.text_blink_rate_rapid = 0
+
+	-- Underlines sit lower than the font asks, near the bottom of the cell.
+	-- The font's own position (about 2px under the baseline at 25px cells)
+	-- left the row lines in nvim's :Render tables touching the text, with
+	-- 10px of air above the next row and none below this one. A quarter cell
+	-- down splits that gap about evenly. It moves every underline in wezterm,
+	-- links, spelling and diagnostics included; more negative is lower.
+	config.underline_position = "-0.24cell"
+
 	config.font_rules = {
 		{
 			blink = "Rapid",
