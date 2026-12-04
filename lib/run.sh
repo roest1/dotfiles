@@ -65,7 +65,7 @@ run_hooks() {
       echo "[$s] platform fixups"
       echo "-------------------------------------------"
       # shellcheck disable=SC1090
-      bash "$hook" || echo "  ⚠️  $s/deps.sh failed"
+      bash "$hook" || note_failure "${hook/#"$HOME"/\~} failed"
     fi
   done
 }
@@ -79,8 +79,28 @@ run_post() {
     echo ""
     echo "[$section] post: $cmdline"
     echo "-------------------------------------------"
-    ( cd "$MANIFEST_ROOT" && eval "$cmdline" ) || echo "  ⚠️  post step failed: $cmdline"
+    ( cd "$MANIFEST_ROOT" && eval "$cmdline" ) || note_failure "post step failed: $cmdline"
   done < <(manifest_lines post ${MANIFEST_SCOPE[@]+"${MANIFEST_SCOPE[@]}"})
+}
+
+# A failed hook or post step does not stop the run: the other sections still
+# install. But one ⚠️ line in four hundred is a failure nobody sees, and the
+# old binary it left behind still passes `make check`. So `make install` sets
+# DOTFILES_FAILURES to a file, every failure is also written there (plugins
+# included, since they inherit the variable), and run_failures repeats them
+# as the last thing on screen and makes the exit status non-zero.
+note_failure() {
+  echo "  ⚠️  $1"
+  [[ -n "${DOTFILES_FAILURES:-}" ]] && printf '%s\n' "$1" >>"$DOTFILES_FAILURES"
+  return 0
+}
+
+run_failures() {
+  [[ -s "${DOTFILES_FAILURES:-}" ]] || return 0
+  echo ""
+  echo "❌ $(wc -l <"$DOTFILES_FAILURES") step(s) failed; the cause is printed under each above:"
+  sed 's/^/   /' "$DOTFILES_FAILURES"
+  return 1
 }
 
 # Verify every enabled tool resolves. Commented-out lines are absent from the

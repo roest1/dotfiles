@@ -5,8 +5,8 @@
 --   nvim.editor  windows showing a file you write (external/filebuf.lua),
 --                through a per-window highlight namespace
 --
--- The repo default is rose-pine-moon, transparent, in both lanes. A machine
--- overrides it in ~/.config/dotfiles/theme.conf -- NOT under ~/.config/nvim,
+-- The repo default is dracula in the ui lane and onedark in the editor lane,
+-- both transparent. A machine overrides it in ~/.config/dotfiles/theme.conf -- NOT under ~/.config/nvim,
 -- which is a symlink into the work tree, so a pick saved there would become a
 -- diff. Outside the tree, git cannot see it and a pull cannot touch it: same
 -- footing as ~/.config/dotfiles/sections and ~/.bash_local.
@@ -16,7 +16,11 @@
 --   nvim.editor.colors       = onedark
 --   nvim.editor.transparent  = false
 --
--- An editor key left out follows the ui lane, so one line moves both.
+-- An editor key left out follows a ui key, so one line moves both. With no ui
+-- key either, each lane has its own default.
+--
+-- The defaults are also spelled in roest1/theme-tui's lanes.rs (tui/theme),
+-- which stands alone and so cannot read them from here. CI compares the two.
 --
 -- The file is every lane's: `theme` writes it, wezterm/wezterm.lua reads the
 -- fonts and the terminal's own colors from it, and this reads the four keys
@@ -46,7 +50,11 @@ local M = {}
 
 local THEME_STATE = (vim.env.XDG_CONFIG_HOME or (vim.env.HOME .. '/.config')) .. '/dotfiles/theme.conf'
 
-local DEFAULT = 'rose-pine-moon'
+local DEFAULT_UI = 'dracula'
+local DEFAULT_EDITOR = 'onedark'
+-- What a scheme that will not load is swapped for: rose-pine is the one
+-- plugins/theme.lua says must always be there.
+local FALLBACK = 'rose-pine-moon'
 
 -- The editor lane's namespace. A new one for each time the lanes are applied:
 -- a group cannot be taken back out of a namespace, only emptied, and an empty
@@ -106,9 +114,10 @@ function M.read(path)
     end
     fh:close()
   end
-  local ui = set['nvim.ui.colors'] or set['nvim.ui'] or DEFAULT
+  local ui_key = set['nvim.ui.colors'] or set['nvim.ui']
+  local ui = ui_key or DEFAULT_UI
   local ui_t = (set['nvim.ui.transparent'] or 'true') ~= 'false'
-  local ed = set['nvim.editor.colors'] or set['nvim.editor'] or ui
+  local ed = set['nvim.editor.colors'] or set['nvim.editor'] or ui_key or DEFAULT_EDITOR
   local ed_t = set['nvim.editor.transparent']
   if ed_t == nil then
     ed_t = ui_t
@@ -124,7 +133,7 @@ end
 -- two lanes it can be transparent in one and opaque in the other.
 --
 -- A pick naming a scheme a later pull removed must not leave the editor
--- unthemed: fall back to the repo default and say so. Returns what loaded.
+-- unthemed: fall back to rose-pine and say so. Returns what loaded.
 --
 -- Public because `theme` draws its color preview by calling this in a headless
 -- nvim and reading the highlights back: the preview is then what the lane will
@@ -146,8 +155,8 @@ function M.load(color, transparent)
     return pcall(vim.cmd.colorscheme, name)
   end
   if not apply(color) then
-    vim.notify(('theme.conf: colorscheme %q not found, using %s'):format(color, DEFAULT), vim.log.levels.WARN)
-    color = DEFAULT
+    vim.notify(('theme.conf: colorscheme %q not found, using %s'):format(color, FALLBACK), vim.log.levels.WARN)
+    color = FALLBACK
     apply(color)
   end
   if transparent then
@@ -310,7 +319,7 @@ function ColorMyPencils(color, transparent)
   if transparent == nil then
     transparent = true
   end
-  load(color or DEFAULT, transparent)
+  load(color or DEFAULT_UI, transparent)
 end
 
 return M

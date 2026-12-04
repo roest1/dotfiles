@@ -1732,6 +1732,29 @@ jobs:
         working-directory: tui/github
         run: cargo test --locked && cargo build --release --locked
 
+      # theme-tui stands alone, so it spells the defaults itself (lanes.rs) and
+      # cannot read them from here. Drifted, `theme` labels the wrong default,
+      # and its "same as nvim.ui" writes its own idea of the ui default into
+      # theme.conf, which changes what nvim draws. The icon rule and the fonts
+      # are not compared: each repo's tests cover the first, and the second is
+      # kept by hand.
+      - name: The theme defaults agree with the pinned theme-tui
+        run: |
+          fail=0
+          rs() { sed -nE "s/^pub const $1: &str = \"([^\"]+)\";/\1/p" tui/theme/src/lanes.rs; }
+          lua() { sed -nE "s/^local $1 = '([^']+)'/\1/p" nvim/lua/external/theme.lua; }
+          same() {
+            if [ -n "$2" ] && [ "$2" = "$3" ]; then echo "ok: $1 is $2"
+            else echo "FAIL: $1: theme-tui says '$2', dotfiles says '$3'"; fail=1; fi
+          }
+          same "nvim.ui's default" "$(rs DEFAULT_UI_SCHEME)" "$(lua DEFAULT_UI)"
+          same "nvim.editor's default" "$(rs DEFAULT_EDITOR_SCHEME)" "$(lua DEFAULT_EDITOR)"
+          # wezterm's default palette is a table, which wezterm/tests/theme_spec.lua
+          # holds to one themes/<name>.conf: that name is the default.
+          same "the shell's default palette" "$(rs DEFAULT_PALETTE)" \
+            "$(sed -nE "s|.*read_theme\(here \.\. '/themes/([^']+)\.conf'\).*|\1|p" wezterm/tests/theme_spec.lua)"
+          exit $fail
+
       # The same three-condition guard as lib/sgr.sh: off a linked wezterm tty,
       # SGR 6 and SGR 5 blink, and in a pipe they are garbage.
       - name: theme show carries escapes only on a linked wezterm tty
@@ -1791,9 +1814,10 @@ jobs:
           [ $fail -eq 0 ] && echo "ok: nothing in bash/ is named after a [tui] binary"
           exit $fail
 
-      # `icons = material` in theme.conf is read by the shell for `ls`. The set
-      # is private-use characters, empty boxes wherever the font is not, so
-      # what is checked is mostly where the pick must NOT take.
+      # The `icons` key in theme.conf is read by the shell for `ls`: Material
+      # unless it says `nerd`. The set is private-use characters, empty boxes
+      # wherever the font is not, so what is checked is mostly where it must NOT
+      # take.
       - name: The icon pick reaches ls only where the font is
         run: |
           set -u
@@ -1809,21 +1833,25 @@ jobs:
             if [[ $d == "$2" && $s == "$3" ]]; then echo "ok: $1"; else echo "FAIL: $1 (dir=$d spacing=$s)"; fail=1; fi
           }
           T=$X/wezterm/fonts/eza
-          __eza_icons; want "no file: nothing set" - -
-          printf 'shell.font = Hack\nicons = material\n' > "$X/dotfiles/theme.conf"
-          __eza_icons; want "material points eza at the theme, with two spaces" "$T" 2
-          printf 'icons = material\n  icons =  nerd  \n' > "$X/dotfiles/theme.conf"
-          __eza_icons; want "the last line wins, and what this set is taken back" - -
-          printf 'icons = material' > "$X/dotfiles/theme.conf"
-          __eza_icons; want "a last line with no newline is still read" "$T" 2
+          __eza_icons; want "no file: material, the default, with two spaces" "$T" 2
+          printf 'shell.font = Hack\n' > "$X/dotfiles/theme.conf"
+          __eza_icons; want "no key: material" "$T" 2
+          printf 'shell.font = Hack\nicons = nerd\n' > "$X/dotfiles/theme.conf"
+          __eza_icons; want "nerd: what this set is taken back" - -
+          printf 'icons = material\n' > "$X/dotfiles/theme.conf"
+          __eza_icons; want "material, which older files say: material" "$T" 2
+          printf 'icons = nerd\n  icons =  material  \n' > "$X/dotfiles/theme.conf"
+          __eza_icons; want "the last line wins" "$T" 2
+          printf 'icons = material\nicons = nerd' > "$X/dotfiles/theme.conf"
+          __eza_icons; want "a last line with no newline is still read" - -
+          : > "$X/dotfiles/theme.conf"
           TERM_PROGRAM=xterm __eza_icons; want "another terminal: taken back" - -
           EZA_CONFIG_DIR=/mine EZA_ICON_SPACING=1
           TERM_PROGRAM=xterm __eza_icons; want "someone else's EZA_CONFIG_DIR is left alone" /mine 1
           unset EZA_CONFIG_DIR EZA_ICON_SPACING
-          printf 'icons = material\n' > "$Y/dotfiles/theme.conf"
           XDG_CONFIG_HOME=$Y __eza_icons; want "no theme linked: nothing set" - -
-          printf '# icons = material\nicons.scale = material\nnoticons = material\nicons = Material\n' > "$X/dotfiles/theme.conf"
-          __eza_icons; want "a comment, another key and another case are not the pick" - -
+          printf '# icons = nerd\nicons.scale = nerd\nnoticons = nerd\nicons = Nerd\n' > "$X/dotfiles/theme.conf"
+          __eza_icons; want "a comment, another key and another case are not nerd" "$T" 2
           exit $fail
 
       # `theme` on crates.io is someone else's crate, and cargo installs by name.
