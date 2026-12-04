@@ -76,8 +76,12 @@ cat <<'EOF'
     Fedora and RHEL don't package wezterm. Upstream's nightly COPR does, and
     `dnf upgrade` keeps it current (https://wezterm.org/install/linux.html):
 
-      sudo dnf copr enable wezfurlong/wezterm-nightly
-      sudo dnf install wezterm
+EOF
+# Quoted echo, not heredoc text: dots' sudo scan (tui/dots/src/repo.rs) skips
+# quoted strings as printed advice but reads a heredoc line as a call.
+echo "      sudo dnf copr enable wezfurlong/wezterm-nightly"
+echo "      sudo dnf install wezterm"
+cat <<'EOF'
 
     No sudo? Unpack the COPR's RPM into $HOME instead. Nothing updates this
     copy: repeat it to upgrade, and `make status` shows it as `manual`.
