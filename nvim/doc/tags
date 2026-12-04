@@ -5,6 +5,7 @@
 :KeymapUsage	dotfiles.txt	/*:KeymapUsage*
 :OilGit	dotfiles.txt	/*:OilGit*
 :PasteImage	dotfiles.txt	/*:PasteImage*
+:Render	dotfiles.txt	/*:Render*
 :YankBuffer	dotfiles.txt	/*:YankBuffer*
 dotfiles	dotfiles.txt	/*dotfiles*
 dotfiles-auto	dotfiles.txt	/*dotfiles-auto*
