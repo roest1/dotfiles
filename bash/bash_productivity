@@ -542,33 +542,12 @@ _dotfiles_dir() {
     fi
 }
 
-# edit/reload dotfiles (symlinked by install.sh)
+# cd dotfiles (symlinked by install.sh)
 dotfiles() {
-    local change_dir=0
-
-    # Parse arguments
-    while [[ "$#" -gt 0 ]]; do
-        case "$1" in
-            -c|-cd|--cd)
-                change_dir=1
-                shift
-                ;;
-            *)
-                echo "Unknown option: $1" >&2
-                return 1
-                ;;
-        esac
-    done
-
     local dotdir
     dotdir="$(_dotfiles_dir)"
 
-    # Execute
-    if [[ "$change_dir" -eq 1 ]]; then
-        cd "$dotdir" && ${EDITOR:-nano} .
-    else
-        (cd "$dotdir" && ${EDITOR:-nano} .)
-    fi
+    cd "$dotdir" || { echo "No such file or directory. dotfiles not found, you need to clone: git clone git@github.com:roest1/dotfiles.git" >&2; return 1; }
 }
 
 reload() {
@@ -690,7 +669,7 @@ h() {
                        Reads the Makefile and deps.conf — nothing to keep
                        in sync, and nothing to remember. space picks which
                        sections THIS machine sweeps
-    dotfiles           Open dotfiles dir in nvim
+    dotfiles           cd $(DOTFILES_DIR)
     reload             Re-source ~/.bashrc
 
   Neovim (see :help dotfiles-commands)
