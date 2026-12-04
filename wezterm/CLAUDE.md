@@ -88,9 +88,9 @@ colors. Both skip a line they cannot read and ignore a key they do not know.
 ## The icon font is a fallback, and a window holds its font as an override
 
 Material Icon Theme (`fonts/MaterialIconTheme.ttf`, built in roest1/fonts) is named at the
-end of every fallback chain whenever the file is there. `icons = material` in `theme.conf`
-is NOT what puts it there: that key decides who prints the characters (`ls`, nvim), and
-`theme` has to be able to show the set before it is picked.
+end of every fallback chain whenever the file is there. The `icons` key in `theme.conf`
+(Material unless it says `nerd`) is NOT what puts it there: that key decides who prints the
+characters (`ls`, nvim), and `theme` has to be able to show the set before it is picked.
 
 - **`assume_emoji_presentation = false`, or it is never drawn from.** wezterm takes a color
   font for an emoji font and uses one only for a character with emoji presentation, which a

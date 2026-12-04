@@ -10,9 +10,9 @@ local config = wezterm.config_builder()
 -- rose-pine MAIN's surface ladder. One table, because format-tab-title paints
 -- its own cells and must match the tab_bar block below.
 --
--- nvim deliberately stays on rose-pine-MOON (nvim/lua/external/plugins/theme.lua):
--- theme.lua sets disable_background = true, so nvim paints no background of its
--- own and `base` below IS the editor's background.
+-- nvim's lanes are transparent by default (nvim/lua/external/theme.lua), so nvim
+-- paints no background of its own and `base` below IS the editor's background,
+-- under dracula and onedark alike.
 --
 -- Why main and not moon: moon's base is OKLab L 26.0%, and the ANSI blue this
 -- config deliberately leaves at wezterm's default (#5555cc) scores 2.65:1
@@ -185,10 +185,10 @@ local FONTS_SIG = table.concat({ FONTS.shell, FONTS["nvim.ui"], FONTS["nvim.edit
 
 -- Material Icon Theme (roest1/fonts, mkicons.py): file icons in color, at
 -- U+100000 and up, where no other font has anything. Named in every chain
--- whenever its file is there, and NOT only when theme.conf says
--- `icons = material`. That key decides who prints those characters; the picker
--- has to be able to show the set before it is picked, and a font that answers
--- for nothing else costs a chain nothing.
+-- whenever its file is there, and NOT only when theme.conf's `icons` key leaves
+-- Material in force (any value but `nerd`, or none). That key decides who
+-- prints those characters; the picker has to be able to show the set before it
+-- is picked, and a font that answers for nothing else costs a chain nothing.
 --
 -- assume_emoji_presentation = false is the whole trick. wezterm takes any font
 -- with color tables for an emoji font, and draws from one only for a character
