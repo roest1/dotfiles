@@ -12,7 +12,8 @@ One line on a fresh machine — installs git if needed, clones, and runs `make i
 curl -fsSL https://raw.githubusercontent.com/roest1/dotfiles/main/bootstrap.sh | bash
 ```
 
-It clones to `~/dotfiles`. To put it somewhere else, say so on the first run:
+It asks where to clone; Enter keeps `~/dotfiles`. With no terminal to ask on (cloud-init,
+`ssh host '...'`) it uses `~/dotfiles`, so say where up front:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/roest1/dotfiles/main/bootstrap.sh | DOTFILES_DIR=~/src/dotfiles bash

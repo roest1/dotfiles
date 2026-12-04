@@ -643,7 +643,13 @@ jobs:
           # make and ssh also read their stdin to the end unless it is a terminal,
           # which is what the real ssh does and what any child of make may do. Under
           # `curl | bash` that stdin is the script: see the piped runs below.
-          printf '#!/bin/sh\nexit 0\n' > "$stub/git"
+          # `git clone URL DIR` makes DIR, so a run that clones can go on into it.
+          cat > "$stub/git" <<'SH'
+          #!/bin/sh
+          [ "$1" = clone ] || exit 0
+          for a; do d=$a; done
+          mkdir -p "$d/.git"
+          SH
           printf '#!/bin/sh\n[ -t 0 ] || cat >/dev/null\necho "make $*" >> "$LOG"\n' > "$stub/make"
           cat > "$stub/ssh" <<'SH'
           #!/bin/sh
@@ -765,6 +771,40 @@ jobs:
           placed src/dots/bash/bashrc DOTFILES_DIR=/tmp/given
           check "DOTFILES_DIR wins over the installed clone" test "$dest" = /tmp/given
           check "and says the links move" grep -q "This run points them at /tmp/given" <<<"$out"
+
+          # A machine with no clone anywhere asks where to put one, but only at a
+          # terminal; Enter keeps ~/dotfiles. $1: what is typed (printf format).
+          # "" with $2 = none: no terminal at all.
+          asked() {
+            local home; home=$(mktemp -d)
+            mkdir -p "$home/taken"
+            : > "$LOG"
+            local cmd="env HOME=$home XDG_CONFIG_HOME=$home/.config PATH=$stub:$PATH bash $PWD/bootstrap.sh"
+            if [ "${2-}" = none ]; then
+              out=$(setsid -w $cmd 2>&1 </dev/null) || true
+            else
+              # shellcheck disable=SC2059
+              out=$(printf "$1" | script -qec "$cmd" /dev/null 2>&1) || true
+            fi
+            out=${out//$'\r'/}
+            dest=$(sed -n 's/^  dest:   \([^ ]*\) .*/\1/p' <<<"$out"); dest=${dest#"$home"}
+          }
+          asked "" none
+          check "no terminal: no question, and the clone goes to ~/dotfiles" test "$dest" = /dotfiles
+          check "and it says how to choose another" grep -q "no terminal to ask on" <<<"$out"
+          check "and installs" only_install
+          asked '\n'
+          check "at a terminal, Enter keeps ~/dotfiles" test "$dest" = /dotfiles
+          check "and the question was asked" grep -q "Where should dotfiles be cloned" <<<"$out"
+          asked 'src/x\n~/taken\n$HOME/picked/\n'
+          check "a relative path is asked again" grep -q "Give the whole path" <<<"$out"
+          check "so is a folder that is no clone" grep -q "taken is already there" <<<"$out"
+          check 'and the answer that fits is used, $HOME and all' test "$dest" = /picked
+          check "and installed from" only_install
+          asked ''
+          check "no answer at all: nothing is cloned" test -z "$dest"
+          check "and it says so" grep -q "No answer; nothing was cloned" <<<"$out"
+          check "and nothing is installed" test ! -s "$LOG"
           exit $fail
 
   # ── Links only: the locked-down-machine path ───────────────────────────────
