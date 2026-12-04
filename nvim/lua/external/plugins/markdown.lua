@@ -123,8 +123,10 @@ return {
     -- A paragraph written as one long line is not capped: nvim wraps that at
     -- the window's edge, and nothing can reflow it to this width.
     --
-    -- Internal like the repaint below, for the same reason: the plugin has
-    -- no width option. Every width it uses comes from this one function.
+    -- This reaches into the plugin's internals, hence the pcall: it has no
+    -- width option yet. Every width it uses comes from this one function.
+    -- Replace it with `max_width = READING_WIDTH` in the setup above once
+    -- ETieppo/scaled_markdown.nvim#6 is merged.
     local READING_WIDTH = 90
     local ok_g, geometry = pcall(require, 'scaled_markdown.core.render.window_geometry')
     if ok_g and type(geometry.text_area_width) == 'function' then
@@ -133,34 +135,6 @@ return {
         return math.min(window_width(win), READING_WIDTH)
       end
     end
-
-    -- Repaint the heading pictures when the cursor changes rows.
-    --
-    -- WezTerm gets them as sixel, painted over the cells after nvim draws, and
-    -- anything nvim redraws on those cells erases them. 'cursorline' redraws
-    -- the row the cursor leaves and the row it enters. The plugin repaints
-    -- only when a picture moves on screen, and with cursor_line = false above
-    -- nothing moves, so a heading the cursor passed stayed half erased. With
-    -- the plugin's default it is hidden by the reveal instead.
-    --
-    -- Both modules are the plugin's internals, not its API, hence the pcall:
-    -- if an update renames them this goes quiet rather than erroring, and the
-    -- bug comes back. Drop this once upstream repaints on its own.
-    vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI' }, {
-      group = vim.api.nvim_create_augroup('dotfiles-render-repaint', { clear = true }),
-      callback = function(ev)
-        local row = vim.api.nvim_win_get_cursor(0)[1]
-        if vim.w.render_row == row then
-          return
-        end
-        vim.w.render_row = row
-        local ok_a, attachment = pcall(require, 'scaled_markdown.core.buffer.buffer_attachment')
-        local ok_p, painter = pcall(require, 'scaled_markdown.core.render.positioned_image_painter')
-        if ok_a and ok_p and attachment.is_attached(ev.buf) then
-          painter.request_repaint()
-        end
-      end,
-    })
 
     vim.api.nvim_create_user_command('Render', function()
       vim.cmd 'ScaledMarkdown toggle'
