@@ -184,6 +184,264 @@ if command -v fuser &>/dev/null; then
   alias killport='fuser -k -TERM -n tcp'
 fi
 
+# ─── Network ─────────────────────────────────────────────────────────────────
+#
+# wifi-switch: move the Wi-Fi to another saved NetworkManager profile and show
+# what that changed. It measures the link, runs `nmcli connection up <profile>`
+# (printed first, so the command you learn is the real one), measures again,
+# and prints before / after / change.
+#
+# The case it exists for is two profiles for ONE network: one pinned to a
+# radio by BSSID (steady indoors) and one that is not (works at the edge of
+# coverage). NetworkManager never leaves a connected profile because its
+# signal got weak, so moving between them is a manual step, and this says
+# whether the step was worth it.
+#
+# One sample: about 10 s a side on a good link, up to 30 s on a dead one. Good
+# for "clearly better or worse", not for a few percent.
+#
+# The speed test hits speed.cloudflare.com/__down and /__up, the endpoints
+# Cloudflare's own test page uses. They are undocumented, and __down answered
+# a 100 MB request with 1 byte on 2026-12-03, so the sizes stay small and the
+# time cap does the limiting.
+#
+# Plain TSV when piped, like gha. Borders come from _gha_rule in bash_github.
+
+# _wifi_dev -> the Wi-Fi device, a connected one first
+_wifi_dev() {
+  nmcli -t -f DEVICE,TYPE,STATE device 2>/dev/null | awk -F: '
+    $2 == "wifi" && $3 == "connected" { print $1; found = 1; exit }
+    $2 == "wifi" && first == ""       { first = $1 }
+    END { if (!found && first != "") print first }'
+}
+
+# _wifi_ping <host> -> "<loss %> <avg ms>", avg empty when nothing came back.
+# Ten pings resolve loss in steps of about 10%, which is why the table counts
+# a single lost reply as "same".
+_wifi_ping() {
+  local out loss
+  out=$(ping -n -q -c 10 -i 0.2 -W 1 -w 5 "$1" 2>/dev/null)
+  loss=$(grep -oE '[0-9.]+% packet loss' <<<"$out")
+  loss=${loss%%\%*}
+  printf '%.0f\t%s\n' "${loss:-100}" "$(awk -F/ '/^rtt/ { printf "%.1f", $5 }' <<<"$out")"
+}
+
+# _wifi_speed down|up -> "<Mbps> <ok|partial>", Mbps empty when nothing moved
+_wifi_speed() {
+  local out rc bytes secs want
+  if [[ $1 == down ]]; then
+    want=25000000
+    out=$(curl -s -o /dev/null --max-time 10 -w '%{size_download} %{time_total}' \
+      "https://speed.cloudflare.com/__down?bytes=$want")
+    rc=$?
+  else
+    want=10000000
+    out=$(head -c "$want" /dev/zero | curl -s -o /dev/null --max-time 10 -X POST \
+      --data-binary @- -w '%{size_upload} %{time_total}' https://speed.cloudflare.com/__up)
+    rc=$?
+  fi
+  read -r bytes secs <<<"$out"
+  if [[ -z $bytes || $bytes == 0 ]]; then printf '\t\n'; return; fi
+  local q=ok
+  (( rc != 0 || bytes < want )) && q=partial
+  awk -v b="$bytes" -v s="$secs" -v q="$q" 'BEGIN { printf "%.1f\t%s\n", b * 8 / s / 1e6, q }'
+}
+
+# _wifi_measure <device> <assoc array name>: fills radio signal rx tx
+# gw_loss gw_ms net_loss net_ms down down_q up up_q. Not connected: radio only.
+# shellcheck disable=SC2154  # _w names an associative array; the keys are strings, not variables
+_wifi_measure() {
+  local -n _w=$2
+  local link freq gw
+  link=$(iw dev "$1" link 2>/dev/null)
+  freq=$(awk '/freq:/ { printf "%d", $2 }' <<<"$link")
+  if [[ -z $freq ]]; then _w[radio]="not connected"; return; fi
+  if   (( freq < 2500 )); then _w[radio]="2.4 GHz ch$(( (freq - 2407) / 5 ))"
+  elif (( freq < 5925 )); then _w[radio]="5 GHz ch$(( (freq - 5000) / 5 ))"
+  else                         _w[radio]="6 GHz ch$(( (freq - 5950) / 5 ))"
+  fi
+  _w[signal]=$(awk '/signal:/ { print $2 }' <<<"$link")
+  _w[rx]=$(awk '/rx bitrate:/ { printf "%d", $3 }' <<<"$link")
+  _w[tx]=$(awk '/tx bitrate:/ { printf "%d", $3 }' <<<"$link")
+  gw=$(ip -4 route show default dev "$1" 2>/dev/null | awk '{ print $3; exit }')
+  if [[ -n $gw ]]; then
+    IFS=$'\t' read -r "_w[gw_loss]" "_w[gw_ms]" < <(_wifi_ping "$gw")
+  fi
+  IFS=$'\t' read -r "_w[net_loss]" "_w[net_ms]" < <(_wifi_ping 1.1.1.1)
+  IFS=$'\t' read -r "_w[down]" "_w[down_q]" < <(_wifi_speed down)
+  IFS=$'\t' read -r "_w[up]" "_w[up_q]" < <(_wifi_speed up)
+}
+
+# _wifi_delta <before> <after> <hi|lo> <decimals> <unit> <threshold>
+#   -> "<change text>\t<+|-|=>". hi = bigger is better. A change smaller than
+#   the threshold or 10% of the larger value counts as the same.
+_wifi_delta() {
+  awk -v b="$1" -v a="$2" -v dir="$3" -v dp="$4" -v u="$5" -v t="$6" 'BEGIN {
+    if (b == "" && a == "") { printf "\t\n"; exit }
+    if (b == "") { printf "now works\t+\n"; exit }
+    if (a == "") { printf "now fails\t-\n"; exit }
+    d = a - b; m = (a > b ? a : b) * 0.1; if (m < t) m = t
+    if ((d < 0 ? -d : d) < m) { printf "same\t=\n"; exit }
+    printf "%s%.*f%s\t%s\n", (d > 0 ? "+" : ""), dp, d, u, \
+      ((dir == "hi") == (d > 0) ? "+" : "-")
+  }'
+}
+
+# _wifi_profiles <device> <active profile>: saved Wi-Fi profiles whose network
+# is in range -- what you can switch to from where you are standing.
+_wifi_profiles() {
+  local dev=$1 active=$2 type name ssid how auto mark
+  local -A seen=()
+  while IFS= read -r ssid; do [[ -n $ssid ]] && seen[$ssid]=1; done \
+    < <(nmcli -g SSID device wifi list ifname "$dev" --rescan no 2>/dev/null)
+  echo "Saved Wi-Fi profiles for networks in range ($dev):"
+  echo
+  while IFS=: read -r type name; do
+    [[ $type == 802-11-wireless ]] || continue
+    name=${name//\\:/:}
+    ssid=$(nmcli -g 802-11-wireless.ssid connection show "$name" 2>/dev/null)
+    [[ -n ${seen[$ssid]} ]] || continue
+    how=$(nmcli -g 802-11-wireless.bssid connection show "$name" 2>/dev/null)
+    auto=$(nmcli -g connection.autoconnect connection show "$name" 2>/dev/null)
+    if [[ -n $how ]]; then how="pinned to ${how//\\:/:}"
+    else
+      case $(nmcli -g 802-11-wireless.band connection show "$name") in
+        bg) how="2.4 GHz only" ;;
+        a)  how="5 GHz only" ;;
+        *)  how="any radio" ;;
+      esac
+    fi
+    [[ $auto == yes ]] && auto="connects on its own" || auto="manual"
+    mark=" "; [[ $name == "$active" ]] && mark="●"
+    printf '  %s %-20s %-30s %s\n' "$mark" "$name" "$how" "$auto"
+  done < <(nmcli -t -f TYPE,NAME connection show 2>/dev/null)
+  echo
+  echo "  Switch:        wifi-switch <profile>   (runs nmcli connection up <profile>)"
+  echo "  Every profile: nmcli connection show"
+}
+
+# _wifi_cell <value> <unit> <text when empty> [ok|partial]. Never empty: an
+# empty field between tabs would collapse in `read` and shift the columns.
+_wifi_cell() {
+  if [[ -z $1 ]]; then printf '%s' "$3"
+  else printf '%s%s%s' "$1" "$2" "$([[ $4 == partial ]] && echo '*')"; fi
+}
+
+# _wifi_pad <width> <text> -> the spaces that fill text out to width, counted
+# in characters (printf's %-*s counts bytes)
+_wifi_pad() { printf '%*s' $(( $1 - ${#2} )) ''; }
+
+wifi-switch() { # wifi-switch [profile]: switch Wi-Fi profile, show before / after
+  local c
+  for c in nmcli iw curl ping; do
+    command -v "$c" &>/dev/null || { echo "wifi-switch: needs $c" >&2; return 1; }
+  done
+  local dev from to=$1
+  dev=$(_wifi_dev)
+  [[ -n $dev ]] || { echo "wifi-switch: no Wi-Fi device" >&2; return 1; }
+  from=$(nmcli -g GENERAL.CONNECTION device show "$dev" 2>/dev/null)
+  [[ $from == "--" ]] && from=""
+
+  if [[ -z $to ]]; then _wifi_profiles "$dev" "$from"; return; fi
+  if [[ $(nmcli -g connection.type connection show "$to" 2>/dev/null) != 802-11-wireless ]]; then
+    echo "wifi-switch: no saved Wi-Fi profile named '$to'. Run wifi-switch to list them." >&2
+    return 1
+  fi
+  if [[ $to == "$from" ]]; then echo "Already on $to."; return 0; fi
+
+  local dim="" off=""
+  [[ -t 2 ]] && { dim=$'\033[38;5;240m'; off=$'\033[0m'; }
+  local -A B=() A=()
+  printf '%sMeasuring %s ...%s\n' "$dim" "${from:-the current link}" "$off" >&2
+  _wifi_measure "$dev" B
+
+  printf '%s$ nmcli connection up %q%s\n' "$dim" "$to" "$off" >&2
+  if ! nmcli --wait 45 connection up "$to" >/dev/null; then
+    echo "❌ $to did not come up." >&2
+    if [[ -n $from ]]; then
+      printf '%s$ nmcli connection up %q%s\n' "$dim" "$from" "$off" >&2
+      nmcli --wait 45 connection up "$from" >/dev/null && echo "Back on $from." >&2
+    fi
+    return 1
+  fi
+  sleep 3   # the rate starts low after association, and the first replies drop
+  printf '%sMeasuring %s ...%s\n' "$dim" "$to" "$off" >&2
+  _wifi_measure "$dev" A
+
+  # Rows: label, before, after, change, verdict. Cells are ASCII apart from
+  # profile names, and the padding below counts characters, as gha's does.
+  local rows=() d
+  rows+=("Radio"$'\t'"${B[radio]}"$'\t'"${A[radio]}"$'\t\t')
+  d=$(_wifi_delta "${B[signal]}" "${A[signal]}" hi 0 " dB" 3)
+  rows+=("Signal"$'\t'"$(_wifi_cell "${B[signal]}" " dBm" -)"$'\t'"$(_wifi_cell "${A[signal]}" " dBm" -)"$'\t'"$d")
+  rows+=("Link rx/tx"$'\t'"$(_wifi_cell "${B[rx]:+${B[rx]}/${B[tx]}}" " Mbps" -)"$'\t'"$(_wifi_cell "${A[rx]:+${A[rx]}/${A[tx]}}" " Mbps" -)"$'\t\t')
+  d=$(_wifi_delta "${B[gw_loss]}" "${A[gw_loss]}" lo 0 "%" 10)
+  rows+=("Router loss"$'\t'"$(_wifi_cell "${B[gw_loss]}" "%" -)"$'\t'"$(_wifi_cell "${A[gw_loss]}" "%" -)"$'\t'"$d")
+  d=$(_wifi_delta "${B[gw_ms]}" "${A[gw_ms]}" lo 1 " ms" 2)
+  rows+=("Router ping"$'\t'"$(_wifi_cell "${B[gw_ms]}" " ms" "no reply")"$'\t'"$(_wifi_cell "${A[gw_ms]}" " ms" "no reply")"$'\t'"$d")
+  d=$(_wifi_delta "${B[net_loss]}" "${A[net_loss]}" lo 0 "%" 10)
+  rows+=("Internet loss"$'\t'"$(_wifi_cell "${B[net_loss]}" "%" -)"$'\t'"$(_wifi_cell "${A[net_loss]}" "%" -)"$'\t'"$d")
+  d=$(_wifi_delta "${B[net_ms]}" "${A[net_ms]}" lo 1 " ms" 2)
+  rows+=("Internet ping"$'\t'"$(_wifi_cell "${B[net_ms]}" " ms" "no reply")"$'\t'"$(_wifi_cell "${A[net_ms]}" " ms" "no reply")"$'\t'"$d")
+  d=$(_wifi_delta "${B[down]}" "${A[down]}" hi 1 " Mbps" 2)
+  rows+=("Download"$'\t'"$(_wifi_cell "${B[down]}" " Mbps" failed "${B[down_q]}")"$'\t'"$(_wifi_cell "${A[down]}" " Mbps" failed "${A[down_q]}")"$'\t'"$d")
+  d=$(_wifi_delta "${B[up]}" "${A[up]}" hi 1 " Mbps" 2)
+  rows+=("Upload"$'\t'"$(_wifi_cell "${B[up]}" " Mbps" failed "${B[up_q]}")"$'\t'"$(_wifi_cell "${A[up]}" " Mbps" failed "${A[up_q]}")"$'\t'"$d")
+
+  local r label bv av ch v
+  if [[ ! -t 1 ]]; then
+    printf 'metric\t%s\t%s\tchange\n' "${from:-before}" "$to"
+    for r in "${rows[@]}"; do
+      IFS=$'\t' read -r label bv av ch _ <<<"$r"
+      printf '%s\t%s\t%s\t%s\n' "$label" "$bv" "$av" "$ch"
+    done
+    return
+  fi
+
+  local lw=13 bw=${#from} aw=${#to} cw=6
+  (( bw < 6 )) && bw=6
+  for r in "${rows[@]}"; do
+    IFS=$'\t' read -r label bv av ch _ <<<"$r"
+    (( ${#bv} > bw )) && bw=${#bv}
+    (( ${#av} > aw )) && aw=${#av}
+    (( ${#ch} > cw )) && cw=${#ch}
+  done
+
+  local bold=$'\033[1m' green=$'\033[32m' red=$'\033[31m'
+  dim=$'\033[38;5;240m'; off=$'\033[0m'
+  local better=0 worse=0 same=0 partial=0 tint p1 p2 p3 p4
+
+  printf '%s' "$dim"; _gha_rule '┌' '┬' '┐' $(( lw + 2 )) $(( bw + 2 )) $(( aw + 2 )) $(( cw + 2 ))
+  printf '│ %*s │%s %s%s%s%s %s│%s %s%s%s%s %s│%s %sChange%s%s %s│%s\n' \
+    "$lw" "" "$off" "$bold" "${from:-before}" "$off" "$(_wifi_pad "$bw" "${from:-before}")" "$dim" \
+    "$off" "$bold" "$to" "$off" "$(_wifi_pad "$aw" "$to")" "$dim" \
+    "$off" "$bold" "$off" "$(_wifi_pad "$cw" Change)" "$dim" "$off"
+  printf '%s' "$dim"; _gha_rule '├' '┼' '┤' $(( lw + 2 )) $(( bw + 2 )) $(( aw + 2 )) $(( cw + 2 ))
+  for r in "${rows[@]}"; do
+    IFS=$'\t' read -r label bv av ch v <<<"$r"
+    case $v in
+      +) tint=$green; (( better++ )) ;;
+      -) tint=$red;   (( worse++ )) ;;
+      =) tint=$dim;   (( same++ )) ;;
+      *) tint="" ;;
+    esac
+    [[ $bv == *'*' || $av == *'*' ]] && partial=1
+    p1=$(_wifi_pad "$lw" "$label"); p2=$(_wifi_pad "$bw" "$bv")
+    p3=$(_wifi_pad "$aw" "$av");    p4=$(_wifi_pad "$cw" "$ch")
+    printf '%s│%s %s%s %s│%s %s%s %s│%s %s%s %s│%s %s%s%s%s %s│%s\n' \
+      "$dim" "$off" "$label" "$p1" "$dim" "$off" "$bv" "$p2" "$dim" "$off" "$av" "$p3" \
+      "$dim" "$off" "$tint" "$ch" "$off" "$p4" "$dim" "$off"
+  done
+  printf '%s' "$dim"; _gha_rule '└' '┴' '┘' $(( lw + 2 )) $(( bw + 2 )) $(( aw + 2 )) $(( cw + 2 ))
+  printf '%s' "$off"
+
+  printf '  %s%d better%s   %s%d worse%s   %d same\n' "$green" "$better" "$off" "$red" "$worse" "$off" "$same"
+  (( partial )) && printf '  %s* timed out at 10 s; the number is what got through%s\n' "$dim" "$off"
+  printf '  On %s now.' "$to"
+  [[ -n $from ]] && printf '  Back:  nmcli connection up %q' "$from"
+  echo
+}
+
 # ─── Misc power tools ────────────────────────────────────────────────────────
 
 # findword: rg all occurences
@@ -410,6 +668,7 @@ h() {
   Utilities
     port <num>         What's running on this port?
     killport <num>     Kill the process listening on this port
+    wifi-switch [name] Switch Wi-Fi profile, show what it changed
 
   Better Defaults (aliased)
     ls                 eza with icons + dirs first          [eza]
@@ -746,6 +1005,36 @@ killport - kill the process listening on a port
     sudo fuser -k -TERM -n tcp <num>
 
   Linux only (fuser is psmisc, which reads /proc).
+HELP
+      ;;
+    wifi-switch)
+      cat <<'HELP'
+wifi-switch - move to another saved Wi-Fi profile and see if it helped
+
+  wifi-switch                 Profiles for networks in range; ● is active
+  wifi-switch <profile>       Measure, switch, measure, print the change
+
+  The switch itself is plain NetworkManager, printed before it runs:
+    nmcli connection up <profile>     switch to a saved profile
+    nmcli connection show             every saved profile, active ones
+                                      with a device
+
+  Use it when one network has two profiles: one pinned to a radio
+  (802-11-wireless.bssid, steady indoors) and one that is not, or is
+  held to 2.4 GHz (802-11-wireless.band bg, reaches further). Network-
+  Manager never leaves a connected profile because the signal got
+  weak, so you switch by hand, and this tells you whether it paid off.
+
+  It measures signal, link rate, loss and ping to the router and to
+  1.1.1.1, and a capped download and upload through Cloudflare's speed
+  test. About 10 s a side on a good link, 30 s on a dead one. One
+  sample: trust "clearly better", not a few percent. A * means the
+  transfer hit the 10 s cap and the figure is what got through.
+
+  If the new profile does not come up, it switches back to the old
+  one. Piped, it prints TSV.
+
+  Needs nmcli, iw, curl, ping.
 HELP
       ;;
     dots)
