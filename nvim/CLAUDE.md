@@ -36,7 +36,7 @@ with a real LSP handshake.
 - `lua/external/usage.lua` — `:KeymapUsage`, counts real presses of each mapping into `stdpath('state')`, outside the work tree. See "Pruning is measured" below.
 - `lua/external/oilgit.lua` — `:OilGit`, the diffstat column in oil; loaded from `plugins/oil.lua`, not `init.lua`.
 - `lua/external/theme.lua` — colorscheme lanes (`nvim.ui`, `nvim.editor`) read from machine-local `~/.config/dotfiles/theme.conf`; the editor lane is a per-window highlight namespace. Loaded from `plugins/theme.lua`'s `setup`, not `init.lua`. See "The color lanes" below.
-- `lua/external/icons.lua` — which set draws a file's icon in oil and telescope: `icons = material` in `theme.conf`. Called from `theme.lua`, not `init.lua`. See "The icon set" below.
+- `lua/external/icons.lua` — which set draws a file's icon in oil and telescope: Material unless `theme.conf` says `icons = nerd`. Called from `theme.lua`, not `init.lua`. See "The icon set" below.
 - `lua/external/filebuf.lua` — the one definition of "a file you write", shared by `altfont` and `theme` so the font lane and the color lane cannot disagree about which windows are the editor.
 
 ## The color lanes (`theme.lua`)
@@ -69,8 +69,9 @@ the fonts and the terminal's colors, and `theme.lua` reads `nvim.ui.colors`,
 
 ## The icon set (`icons.lua`)
 
-`icons = material` in `~/.config/dotfiles/theme.conf` swaps the Nerd Font glyphs oil and
-telescope draw for Material Icon Theme, in color. `theme.lua` reads the key with the rest of
+oil and telescope draw Material Icon Theme, in color, in place of nvim-web-devicons' Nerd
+Font glyphs, unless `~/.config/dotfiles/theme.conf` says `icons = nerd` (the default since
+2026-12-04; until then it was Nerd Font, and `icons = material` still means Material). `theme.lua` reads the key with the rest of
 the file and hands it to `external/icons.lua`, at start and on every rewrite, so a pick on
 `theme`'s Icons tab reaches a running nvim.
 
@@ -80,7 +81,7 @@ the file and hands it to `external/icons.lua`, at start and on every rewrite, so
 - **`get_icon` is wrapped; the plugin's override API is not used.** `override_by_filename`
   and `set_icon` are what nvim-web-devicons documents for this, and they only go one way: an
   override is merged into a table the plugin keeps and re-applies, and nothing takes one
-  out. Picking the default again would leave Material on every name the plugin has no icon
+  out. Picking Nerd Font again would leave Material on every name the plugin has no icon
   for. The wrapper asks the table only while the pick says so, and the plugin's tables are
   never touched.
 - **The same guard as `altfont.lua`.** The icons are private-use characters in a font the

@@ -80,10 +80,9 @@ end
 
 print 'no file'
 T.setup()
-check('both lanes are the repo default', T.state.ui == 'rose-pine-moon' and T.state.editor == 'rose-pine-moon')
-check('and transparent', T.state.ui_t == true and normal().bg == nil)
-check('rose-pine is told not to paint its background', vim.g.rose_pine_opts.disable_background == true)
-check('one scheme, so no window gets a namespace of its own', editor_ns() == 0)
+check('each lane is its repo default', T.state.ui == 'dracula' and T.state.editor == 'onedark')
+check('and transparent', T.state.ui_t == true and T.state.editor_t == true and normal().bg == nil)
+check('two schemes, so a file window gets the editor lane\'s namespace', editor_ns() ~= 0)
 check('nothing was warned about', #warned == 0)
 
 print 'valid lanes'
@@ -113,6 +112,9 @@ check('the file window is back in the global namespace', editor_ns() == 0)
 check('opaque means the scheme keeps its background', hex(normal().bg) == '#282c34')
 
 print 'rose-pine, opaque after transparent'
+write { 'nvim.ui.colors = rose-pine-moon' }
+T.reload()
+check('rose-pine is told not to paint its background', vim.g.rose_pine_opts.disable_background == true)
 write { 'nvim.ui.colors = rose-pine-moon', 'nvim.ui.transparent = false' }
 T.reload()
 check('it is told to paint again', vim.g.rose_pine_opts.disable_background == false)
@@ -121,12 +123,12 @@ check('and asked for its base back by name, since the option alone is sticky', v
 print 'a bad name'
 write { 'nvim.ui.colors = solarized-nope' }
 T.reload()
-check('falls back to the repo default', T.state.ui == 'rose-pine-moon' and vim.g.colors_name == 'rose-pine-moon')
+check('falls back to rose-pine, which is always installed', T.state.ui == 'rose-pine-moon' and vim.g.colors_name == 'rose-pine-moon')
 check('and says which name it could not find', #warned == 1 and warned[1]:find('solarized-nope', 1, true) ~= nil)
 write { 'nvim.ui.colors', '= dracula', 'nvim.ui.transparent = maybe', 'not a line at all', '' }
 warned = {}
 T.reload()
-check('mangled lines are skipped without stopping', T.state.ui == 'rose-pine-moon' and #warned == 0)
+check('mangled lines are skipped without stopping', T.state.ui == 'dracula' and #warned == 0)
 
 print 'the spelling from before the fonts moved in'
 write { 'nvim.ui = dracula', 'nvim.editor = onedark', 'nvim.editor.transparent = false' }
@@ -147,12 +149,12 @@ check('a rewrite that changes nothing here loads nothing', #loads == 0)
 -- writes, truncated first and filled in after.
 loads = {}
 write {}
-write { 'nvim.ui.colors = dracula' }
+write { 'nvim.ui.colors = rose-pine-moon' }
 local arrived = vim.wait(3000, function()
-  return T.state.ui == 'dracula'
+  return T.state.ui == 'rose-pine-moon'
 end, 20)
 check('the file changing is enough, with no command', arrived)
-check('the moment it was empty did not flash the default', not vim.tbl_contains(loads, 'rose-pine-moon'))
+check('the moment it was empty did not flash the default', not vim.tbl_contains(loads, 'dracula'))
 
 print ''
 print(ok and 'ALL PASS' or 'FAILURES')

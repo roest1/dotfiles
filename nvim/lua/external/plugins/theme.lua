@@ -1,9 +1,9 @@
 -- The colorschemes on offer. Which one each lane uses is machine-local, read
 -- from ~/.config/dotfiles/theme.conf by external/theme.lua; the repo default
--- is rose-pine-moon, transparent.
+-- is dracula for nvim's chrome and onedark for the file, both transparent.
 return {
   add = {
-    -- The fallback, so it must always be there. Named, because the
+    -- What a scheme that will not load falls back to, so it must always be there. Named, because the
     -- repository is called "neovim".
     { src = 'https://github.com/rose-pine/neovim', name = 'rose-pine' },
     -- Dracula: both opaque and transparent were tried and kept.

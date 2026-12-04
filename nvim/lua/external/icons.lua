@@ -1,7 +1,8 @@
 -- Which set draws a file's icon in nvim: the `icons` key of theme.conf.
 --
---   icons = material      Material Icon Theme, in color
---   (no key, or any other value: the Nerd Font glyphs nvim-web-devicons has)
+--   icons = nerd          the Nerd Font glyphs nvim-web-devicons has
+--   (no key, or any other value: Material Icon Theme, in color, where the
+--   guard below allows it, and the Nerd Font glyphs where it does not)
 --
 -- Read by external/theme.lua with the rest of that file and handed to `apply`
 -- here, at start and again whenever `theme` rewrites it: a pick reaches every
@@ -203,7 +204,7 @@ end
 -- again on every reload, so it does nothing when nothing changed.
 function M.apply(asked)
   local want, why = 'nerd', nil
-  if asked == 'material' then
+  if asked ~= 'nerd' then
     local t
     t, why = available()
     if t and wrap() then
