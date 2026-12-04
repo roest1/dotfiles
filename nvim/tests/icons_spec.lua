@@ -104,10 +104,10 @@ check('a file with no icons in it is no table', I.parse { 'ext\trs\trust' } == n
 
 print 'where the pick must not take'
 I.apply 'material'
-check('no font: the default stays', I.set == 'nerd' and I.why:find('MaterialIconTheme.ttf', 1, true) ~= nil)
+check('no font: nerd stays', I.set == 'nerd' and I.why:find('MaterialIconTheme.ttf', 1, true) ~= nil)
 vim.fn.writefile({}, fonts .. '/MaterialIconTheme.ttf')
 I.apply 'material'
-check('a font with no table beside it: the default stays', I.set == 'nerd' and I.why:find('material-icons.tsv', 1, true) ~= nil)
+check('a font with no table beside it: nerd stays', I.set == 'nerd' and I.why:find('material-icons.tsv', 1, true) ~= nil)
 check('and the plugin still answers for itself', devicons.get_icon 'main.rs' == 'N')
 
 -- The table is read once, so a second module is the only way to a second
@@ -117,7 +117,7 @@ vim.env.TERM_PROGRAM = 'gnome-terminal'
 package.loaded['external.icons'] = nil
 local elsewhere = require 'external.icons'
 elsewhere.apply 'material'
-check('another terminal: the default stays', elsewhere.set == 'nerd' and elsewhere.why:find('not WezTerm', 1, true) ~= nil)
+check('another terminal: nerd stays', elsewhere.set == 'nerd' and elsewhere.why:find('not WezTerm', 1, true) ~= nil)
 vim.env.TERM_PROGRAM = 'WezTerm'
 package.loaded['external.icons'] = nil
 I = require 'external.icons'
@@ -152,7 +152,7 @@ check('after oil has loaded it is too late, and says so', I.wrap_oil() == false)
 package.loaded['oil.columns'] = nil
 
 print 'the default again'
-I.apply(nil)
+I.apply 'nerd'
 asked = {}
 local back, back_hl = devicons.get_icon('main.rs', 'rs', { default = false })
 check('the plugin answers, with everything it was asked', back == 'N' and back_hl == 'DevIconNerd' and asked[1][2] == 'rs' and asked[1][3].default == false)
@@ -162,7 +162,10 @@ local plain, plain_hl = provider('directory', 'src', { directory = 'X' })
 check('and a folder is oil\'s own again', plain == 'X' and plain_hl == 'OilDirIcon')
 I.apply 'nerd'
 I.apply 'something-later'
-check('a value this does not know is the default', I.set == 'nerd')
+check('a value this does not know is the default, material', I.set == 'material')
+I.apply(nil)
+check('and so is no key at all', I.set == 'material')
+I.apply 'nerd'
 columns = nil
 I.apply 'material'
 I.apply 'material'
@@ -170,7 +173,7 @@ local wrapped_once = devicons.get_icon 'main.rs' == at(4) .. ' '
 columns = nil
 I.apply 'material'
 check('applying the same pick again does nothing', wrapped_once and columns == nil)
-I.apply(nil)
+I.apply 'nerd'
 
 print 'through theme.conf'
 vim.fn.writefile({
@@ -182,26 +185,29 @@ vim.opt.runtimepath:append(scratch .. '/rtp')
 package.preload['rose-pine'] = function()
   return { setup = function() end }
 end
-vim.fn.writefile({ 'icons = material' }, conf)
+-- Every file names the one scheme there is here, so the lanes never change
+-- and no load is a lane's.
+local UI = 'nvim.ui.colors = rose-pine-moon'
+vim.fn.writefile({ UI, 'icons = nerd' }, conf)
 local T = require 'external.theme'
 T.setup()
-check('the key is read at start', I.set == 'material')
+check('the key is read at start', I.set == 'nerd')
 local loads = 0
 vim.api.nvim_create_autocmd('ColorScheme', {
   callback = function()
     loads = loads + 1
   end,
 })
-vim.fn.writefile({ 'shell.font = Hack' }, conf)
+vim.fn.writefile({ UI, 'shell.font = Hack' }, conf)
 T.reload()
-check('taking the key out is the default', I.set == 'nerd')
+check('taking the key out is the default, material', I.set == 'material')
 check('and an icon pick reloads no colorscheme', loads == 0)
 vim.fn.writefile({}, conf)
-vim.fn.writefile({ 'icons = material' }, conf)
+vim.fn.writefile({ UI, 'icons = nerd' }, conf)
 check(
   'a pick reaches a running nvim, with no command',
   vim.wait(3000, function()
-    return I.set == 'material'
+    return I.set == 'nerd'
   end, 20)
 )
 

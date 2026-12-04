@@ -50,8 +50,8 @@ fi
 
 # eza: modern ls replacement with git integration and icons.
 #
-# WHICH icons is a pick: `icons = material` in ~/.config/dotfiles/theme.conf,
-# set on the Icons tab of `theme`. eza draws from a list compiled into it, and
+# WHICH icons is a pick, the `icons` key in ~/.config/dotfiles/theme.conf, set
+# on the Icons tab of `theme`: Material unless it says `icons = nerd`. eza draws from a list compiled into it, and
 # from 0.20 a theme.yml can replace the icon for a name or an extension;
 # roest1/fonts builds one from the same table as the icon font (wezterm/fonts,
 # mkicons.py). Pointing eza at it is all "material" means here.
@@ -61,7 +61,7 @@ fi
 # the file; a shell that re-read a file before every `ls` would be paying for
 # a pick that changes about never.
 #
-# Three things have to be true, or the default stays:
+# Three things have to be true, or eza keeps its own Nerd Font glyphs:
 #
 #   TERM_PROGRAM=WezTerm   The icons are private-use characters in a font the
 #                          TERMINAL has. Over ssh from anything else, or in
@@ -69,7 +69,8 @@ fi
 #                          Same guard as lib/sgr.sh, for the same reason.
 #   the theme is linked    ~/.config/wezterm/fonts/eza/theme.yml, which is there
 #                          once the fonts submodule is and `make link` has run.
-#   the pick says so       The LAST `icons =` line wins, as in the Lua readers.
+#   the pick allows it     No file, no key, or the LAST `icons =` line saying
+#                          anything but `nerd`, as in the Lua readers.
 #
 # Two spaces after an icon, because wezterm.lua draws that font at 1.2 times
 # the text's size and an icon covers the one space eza would leave.
@@ -81,14 +82,17 @@ fi
 __eza_icons() {
   local config="${XDG_CONFIG_HOME:-$HOME/.config}"
   local conf="$config/dotfiles/theme.conf" theme="$config/wezterm/fonts/eza"
-  local line picked=""
-  if [[ ${TERM_PROGRAM:-} == WezTerm && -r $theme/theme.yml && -r $conf ]]; then
-    while IFS= read -r line || [[ -n $line ]]; do
-      [[ $line =~ ^[[:space:]]*icons[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$ ]] \
-        && picked=${BASH_REMATCH[1]}
-    done <"$conf"
+  local line picked="" material=""
+  if [[ ${TERM_PROGRAM:-} == WezTerm && -r $theme/theme.yml ]]; then
+    if [[ -r $conf ]]; then
+      while IFS= read -r line || [[ -n $line ]]; do
+        [[ $line =~ ^[[:space:]]*icons[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$ ]] \
+          && picked=${BASH_REMATCH[1]}
+      done <"$conf"
+    fi
+    [[ $picked == nerd ]] || material=1
   fi
-  if [[ $picked == material ]]; then
+  if [[ -n $material ]]; then
     export EZA_CONFIG_DIR="$theme" EZA_ICON_SPACING=2
   elif [[ ${EZA_CONFIG_DIR:-} == "$theme" ]]; then
     # Set by an earlier run of this, in this shell or the one it came from.
