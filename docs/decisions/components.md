@@ -11,7 +11,7 @@ interchangeable, and choosing the wrong one costs either the pin or the privacy.
 | --- | --- | --- |
 | Is | a public repo this one depends on | a repo with its own `deps.conf`, run through this engine |
 | Pinned | yes, to a commit recorded here | no, whatever is cloned |
-| Dependabot | `gitsubmodule` proposes bumps here weekly | never sees it |
+| Dependabot | `gitsubmodule` proposes bumps here daily | never sees it |
 | Listed in | `.gitmodules` and `deps.conf` link lines | `~/.config/dotfiles/plugins`, machine-local |
 | On every machine | yes, unless opted out | only where listed |
 | For | public pieces you want identical everywhere | private things that cannot be in a public tree |
@@ -31,7 +31,7 @@ Do not extract when:
 - **It is engine.** `[git-autofetch]` sources `lib/plugins.sh` and finds the clone from its
   own path. Pulling it out would duplicate the plugins file format in a second repo.
 - **You edit it more often than you would bump it.** Every change becomes two PRs: a commit
-  there, then a pin bump here. Dependabot bumps weekly; anything sooner is a manual bump.
+  there, then a pin bump here. Dependabot bumps daily; anything sooner is a manual bump.
 - **Its tools are installed here.** If a section of this repo installs what it needs (nvim's
   language servers are `[nvim]` tool lines), its README cannot offer an install that works
   alone until it carries its own. Extracting also moves its dependency alerts to the new

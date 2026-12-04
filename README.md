@@ -72,7 +72,7 @@ The prompt's colors and icons are `PS1_COLOR_*` and `PS1_ICON_*` variables
 ([list](https://github.com/roest1/PS1#colors-and-icons)); here they go in
 `~/.bash_local`, which bashrc loads before the prompt.
 
-Dependabot proposes bumps weekly. To bump one now, move its pin to `main` and open the
+Dependabot proposes bumps daily. To bump one now, move its pin to `main` and open the
 same PR it would:
 
 ```bash
