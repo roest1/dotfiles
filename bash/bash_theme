@@ -50,8 +50,6 @@ export EZA_COLORS="$LS_COLORS"
 
 # ─── Grep colors ──────────────────────────────────────────────────
 alias grep='grep --color=auto'
-alias egrep='egrep --color=auto'
-alias fgrep='fgrep --color=auto'
 
 # ─── Man page colors ──────────────────────────────────────────────
 export LESS='-R'
