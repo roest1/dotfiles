@@ -25,7 +25,7 @@ local palette = {
 	-- and the selected tab barely read as selected. Darker than the pane costs a
 	-- faint seam under the tab; the accent stripe below carries the rest.
 	tab_active = "#0c0b13",
-	accent = "#c4a7e7", -- rose-pine iris: the active tab's stripe and index
+	accent = "#c4a7e7", -- rose-pine iris: the active tab's stripe
 	surface = "#1f1d2e", -- the bar itself and idle tabs
 	overlay = "#26233a", -- hover
 	highlight_med = "#403d52", -- selection
@@ -560,6 +560,44 @@ local function is_claude_pane(title, proc)
 		or proc:find(CLAUDE_PROC, 1, true) ~= nil
 end
 
+-- Tabs are found by where they sit, not by reading them, and a full title only
+-- ever showed as a cut-off prefix. So a title the pane reports is cut to its
+-- first two words, skipping filler ("PDF to markdown" -> "PDF markdown"), and a
+-- shell's own user@host:path title to the directory's name. A title set by hand
+-- is left whole: someone chose those words.
+local FILLER = {
+	a = true,
+	an = true,
+	["and"] = true,
+	["for"] = true,
+	["in"] = true,
+	of = true,
+	on = true,
+	the = true,
+	to = true,
+	with = true,
+}
+local function short_title(text)
+	local path = text:match("^[%w._-]+@[%w._-]+:%s*(.-)%s*$")
+	if path then
+		path = path:gsub("/+$", "")
+		return path:match("([^/]+)$") or "/"
+	end
+	local words = {}
+	for w in text:gmatch("%S+") do
+		if not FILLER[w:lower()] then
+			words[#words + 1] = w
+			if #words == 2 then
+				break
+			end
+		end
+	end
+	if #words == 0 then
+		return text
+	end
+	return table.concat(words, " ")
+end
+
 local STATES = {
 	-- Claude is actively running — its spinner is on screen right now.
 	working = { glyph = "🔨", cols = 2, color = "#f6c177" },
@@ -669,7 +707,8 @@ local function claude_tab_titles()
 		-- A tab renamed by hand (or by the Jarvis sidecar's set-tab-title) wins
 		-- over the pane's own title; otherwise fall back to what the pane reports.
 		local text = tab.tab_title
-		if not text or #text == 0 then
+		local by_hand = text and #text > 0
+		if not by_hand then
 			text = pane_title
 		end
 		if #text == 0 then
@@ -690,6 +729,8 @@ local function claude_tab_titles()
 		text = text:gsub("^%s+", "")
 		if #text == 0 then
 			text = "claude"
+		elseif not by_hand then
+			text = short_title(text)
 		end
 
 		-- Cheap reads, no I/O, evaluated fresh on every repaint.
@@ -742,7 +783,7 @@ local function claude_tab_titles()
 			st = STATES.complete
 		end
 
-		-- Budget the index and status column out of max_width BEFORE truncating,
+		-- Budget the lead column and status column out of max_width BEFORE truncating,
 		-- so the glyph can never be the thing that gets cut off. st.cols, not
 		-- #st.glyph — see the note on the STATES table.
 		--
@@ -751,13 +792,14 @@ local function claude_tab_titles()
 		-- added at the print site alone would be taken back out of the title by
 		-- the truncation below, which is the same trap st.cols exists to avoid.
 		local pad = st.pad or 1
-		local index = tostring(tab.tab_index + 1) .. ": "
-		local room = max_width - #index - (st.cols + pad) - 1
+		-- No "N: " index: tabs are known by position, and the number cost three
+		-- columns of every tab. SUPER+1..9 still switch by position.
+		local room = max_width - 1 - (st.cols + pad) - 1
 		if room < 4 then
 			room = 4
 		end
 
-		-- Intensity is reset to Normal on the index run and set from the state on
+		-- Intensity is reset to Normal on the lead run and set from the state on
 		-- the title run, rather than left to inherit: format-tab-title output is
 		-- a stream of attribute changes, so an unset Intensity carries over from
 		-- whatever the previous tab ended on.
@@ -771,14 +813,13 @@ local function claude_tab_titles()
 		}
 
 		-- The active tab trades its leading space for an accent stripe (U+258E,
-		-- one column, so the width budget above is unchanged) and wears its
-		-- index in the same accent; idle tabs keep the space and a muted index.
+		-- one column, so the width budget above is unchanged); idle tabs keep
+		-- the space.
 		if tab.is_active then
 			out[#out + 1] = { Foreground = { Color = palette.accent } }
-			out[#out + 1] = { Text = "\u{258E}" .. index }
+			out[#out + 1] = { Text = "\u{258E}" }
 		else
-			out[#out + 1] = { Foreground = { Color = palette.muted } }
-			out[#out + 1] = { Text = " " .. index }
+			out[#out + 1] = { Text = " " }
 		end
 
 		-- Print the status glyph WITHOUT setting a Foreground color (lets emoji
