@@ -49,7 +49,7 @@
       "src": "https://github.com/rose-pine/neovim"
     },
     "scaled_markdown.nvim": {
-      "rev": "a701e13883a62953e39520dccd53b089e55c6f70",
+      "rev": "848eff7f1d8502aecbdd53aaf2db32bf3b2a8235",
       "src": "https://github.com/ETieppo/scaled_markdown.nvim"
     },
     "telescope-fzf-native.nvim": {
