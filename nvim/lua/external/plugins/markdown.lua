@@ -36,6 +36,9 @@ local gh = {
   danger = '#f85149', -- CAUTION
 }
 
+-- The widest the rendering gets, in columns.
+local READING_WIDTH = 90
+
 -- Octicons, the icon set GitHub draws its alerts with, from the Nerd Font.
 local oct = {
   info = '\u{f449} ',
@@ -51,6 +54,13 @@ return {
   setup = function()
     require('scaled_markdown').setup {
       enabled = false,
+      -- At most READING_WIDTH columns wide, like GitHub's one column: tables
+      -- wrap their cells at it, and headings, code blocks and rules stop at
+      -- it. Without it the plugin takes the whole window, so in a wide
+      -- terminal a table ran far past paragraphs that are wrapped in the file
+      -- at 85-90. A paragraph written as one long line is not capped: nvim
+      -- wraps that at the window's edge, and nothing can reflow it.
+      max_width = READING_WIDTH,
       -- The cursor's line stays rendered in normal mode. Both are needed:
       -- `reveal` is the plugin taking its decorations off that line, and
       -- 'concealcursor' is nvim showing the hidden markup on it. Insert mode
@@ -116,25 +126,6 @@ return {
         thematic_break = { character = '━', fg = gh.border },
       },
     }
-    -- Draw everything at most READING_WIDTH columns wide, like GitHub's one
-    -- column: tables wrap their cells at it, and rules and headings stop at
-    -- it. The plugin otherwise takes the whole window, so in a wide terminal
-    -- a table ran far past paragraphs that are wrapped in the file at 85-90.
-    -- A paragraph written as one long line is not capped: nvim wraps that at
-    -- the window's edge, and nothing can reflow it to this width.
-    --
-    -- This reaches into the plugin's internals, hence the pcall: it has no
-    -- width option yet. Every width it uses comes from this one function.
-    -- Replace it with `max_width = READING_WIDTH` in the setup above once
-    -- ETieppo/scaled_markdown.nvim#6 is merged.
-    local READING_WIDTH = 90
-    local ok_g, geometry = pcall(require, 'scaled_markdown.core.render.window_geometry')
-    if ok_g and type(geometry.text_area_width) == 'function' then
-      local window_width = geometry.text_area_width
-      geometry.text_area_width = function(win)
-        return math.min(window_width(win), READING_WIDTH)
-      end
-    end
 
     vim.api.nvim_create_user_command('Render', function()
       vim.cmd 'ScaledMarkdown toggle'
