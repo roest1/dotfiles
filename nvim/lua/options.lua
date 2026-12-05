@@ -170,6 +170,38 @@ vim.api.nvim_create_autocmd('BufWritePre', {
   end,
 })
 
+-- Reopening a file puts the cursor back where it was when you left.
+--
+-- nvim already remembers that place (the '" mark, saved in shada) but leaves
+-- jumping to it to the config. This is the autocmd from `:help restore-cursor`,
+-- in Lua. Like the original it skips commit and rebase messages (a new message
+-- each time), xxd and diff mode, and it waits for FileType so it can check the
+-- filetype. Files under /tmp are not remembered: nvim's default 'shada' leaves
+-- them out (`r/tmp/`).
+vim.api.nvim_create_autocmd('BufReadPre', {
+  group = vim.api.nvim_create_augroup('RestoreCursor', { clear = true }),
+  callback = function(args)
+    vim.api.nvim_create_autocmd('FileType', {
+      buffer = args.buf,
+      once = true,
+      callback = function()
+        local line = vim.api.nvim_buf_get_mark(args.buf, '"')[1]
+        local filetype = vim.bo[args.buf].filetype
+        if
+          line >= 1
+          and line <= vim.api.nvim_buf_line_count(args.buf)
+          and not filetype:find 'commit'
+          and filetype ~= 'xxd'
+          and filetype ~= 'gitrebase'
+          and not vim.wo.diff
+        then
+          vim.cmd 'normal! g`"'
+        end
+      end,
+    })
+  end,
+})
+
 -- Tree-sitter highlighting
 vim.api.nvim_create_autocmd('FileType', {
   callback = function()

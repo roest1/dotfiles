@@ -123,6 +123,8 @@ WHAT HAPPENS ON ITS OWN                                         *dotfiles-auto*
     Images, PDFs    Opening one launches the desktop viewer instead of
                     loading bytes. `:noautocmd e file.pdf` loads it anyway.
     Symbols         Resting the cursor on a name highlights its other uses.
+    Reopening       The cursor goes back to where you left the file. Not for
+                    commit messages, diffs or files under /tmp.
     Undo            History survives closing the file.
     Quitting        :q with unsaved changes asks instead of failing.
 
