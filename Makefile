@@ -197,6 +197,15 @@ test: ## Run the Lua unit tests (no plugins, no network)
 		-c "luafile $(DOTFILES_DIR)/wezterm/tests/theme_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-wezterm-theme-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-wezterm-theme-test.txt" || { echo "wezterm's theme.conf reader failed"; exit 1; }
+	@# A misspelled setting is silent in daily use (see the top of wezterm.lua). ls-fonts
+	@# is the command that reports one, and it exits 0 either way, so read what it says.
+	@if command -v wezterm >/dev/null 2>&1; then \
+		out=$$(WEZTERM_CONFIG_CHECK=1 wezterm --config-file "$(DOTFILES_DIR)/wezterm/wezterm.lua" ls-fonts 2>&1 >/dev/null); \
+		if grep -q ERROR <<<"$$out"; then echo "$$out"; echo "wezterm rejects wezterm.lua"; exit 1; fi; \
+		echo "wezterm accepts wezterm.lua"; \
+	else \
+		echo "wezterm not installed — skipping the config check"; \
+	fi
 	@# LSP servers: only meaningful once they're installed, so skip rather than fail
 	@if command -v bun >/dev/null 2>&1 && [ -d "$(DOTFILES_DIR)/nvim/lsp-servers/node_modules" ]; then \
 		bun "$(DOTFILES_DIR)/nvim/lsp-servers/verify.ts" | tee "$${TMPDIR:-/tmp}/dotfiles-lsp.txt"; \

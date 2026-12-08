@@ -10,6 +10,10 @@ It declares the `mux` unix domain that the Jarvis sidecar connects to
 (`JARVIS_WEZTERM_DOMAIN` defaults to `'mux'` in `jarvis-ui/server/workerSession.ts`).
 Don't replace it with a stock config.
 
+Its config is a plain table, because `wezterm.config_builder()` adds 80ms to every tab
+switch that changes font. A plain table hides a misspelled key, so run `make test` after
+editing it; that checks it with the builder.
+
 It is one file. `shared.lua` was split out for a Windows entry point and folded back in on
 2026-11-23, once that entry point was gone.
 
