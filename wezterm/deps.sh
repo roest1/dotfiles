@@ -53,6 +53,76 @@ else
   echo "  ⚠️  wezterm/fonts has no install.sh — is the submodule checked out? No fonts installed."
 fi
 
+# ─── RaTeX (math in nvim's :Render) ──────────────────────────────────────────
+#
+# deps.conf declares `manual ratex-render`: no package manager has RaTeX, so
+# this takes the CLI archive from its GitHub release. The version and the
+# sha256 of each archive are pinned here, because a download that is run has to
+# be one that was looked at. The hashes are the ones GitHub records for the
+# release's assets:
+#
+#   gh api repos/erweixin/RaTeX/releases/tags/v<version> \
+#     --jq '.assets[] | "\(.name) \(.digest)"'
+#
+# To update: change RATEX_VERSION and both hashes, and delete
+# ~/.local/bin/ratex-render so the next install replaces it. Nothing else here
+# notices a new release.
+#
+# The archive holds three binaries. Only `render`, which writes PNGs, is
+# installed, under the name the plugin looks for.
+RATEX_VERSION="0.1.16"
+
+install_ratex() {
+  command -v ratex-render >/dev/null 2>&1 && { echo "  ✅ ratex-render"; return 0; }
+
+  local target want
+  case "$(uname -m)" in
+    x86_64|amd64)
+      target="x86_64-unknown-linux-musl"
+      want="5eac31a091068f51dfafba64ebb1758b2c118c5e6066c0534cbd07775872fa85" ;;
+    arm64|aarch64)
+      target="aarch64-unknown-linux-musl"
+      want="505d963c1ef117f2e557ee8392623fd847b03cf19ae7bc4e8f59e687456de826" ;;
+    *) echo "  ⚠️  ratex-render: unsupported arch $(uname -m) — skipping"; return 0 ;;
+  esac
+
+  command -v curl >/dev/null 2>&1 || { echo "  ⚠️  ratex-render needs curl"; return 0; }
+
+  local name url tmp got
+  name="ratex-cli-v${RATEX_VERSION}-${target}"
+  url="https://github.com/erweixin/RaTeX/releases/download/v${RATEX_VERSION}/${name}.tar.gz"
+  tmp="$(mktemp -d)"
+
+  echo "  ➡️  Installing ratex-render (RaTeX ${RATEX_VERSION})..."
+  if ! curl -fsSL "$url" -o "$tmp/ratex.tar.gz"; then
+    echo "  ⚠️  ratex-render download failed — skipping"
+    rm -rf "$tmp"; return 0
+  fi
+
+  got="$(sha256sum "$tmp/ratex.tar.gz" | awk '{print $1}')"
+  if [[ "$want" != "$got" ]]; then
+    echo "  ❌ ratex-render checksum mismatch — refusing to install"
+    echo "     expected $want"
+    echo "     got      ${got:-<could not hash>}"
+    rm -rf "$tmp"; return 1
+  fi
+
+  if ! tar -xzf "$tmp/ratex.tar.gz" -C "$tmp" "$name/render"; then
+    echo "  ⚠️  ratex-render: the archive has no $name/render"
+    rm -rf "$tmp"; return 0
+  fi
+
+  mkdir -p "$HOME/.local/bin"
+  install -m 0755 "$tmp/$name/render" "$HOME/.local/bin/ratex-render" 2>/dev/null \
+    || { echo "  ⚠️  ratex-render: could not place binary"; rm -rf "$tmp"; return 0; }
+  rm -rf "$tmp"
+  echo "  🔗 ratex-render -> ~/.local/bin/ratex-render"
+}
+
+echo ""
+echo "  ratex-render (math in :Render):"
+install_ratex
+
 # There used to be a version floor here, reading wezterm/MIN_VERSION, and it was
 # the wrong shape. It guessed at the ONE thing no program can prove -- whether
 # this binary applies font_rules on the blink attribute at draw time -- from a

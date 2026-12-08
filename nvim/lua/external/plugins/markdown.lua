@@ -10,7 +10,8 @@
 -- sequence and its text), and the fork's image headings need kitty Unicode
 -- placeholders, which WezTerm does not draw. scaled_markdown sends sixel to
 -- WezTerm, which WezTerm does draw. It draws local images as pictures the
--- same way, and plays GIFs and local videos.
+-- same way, plays GIFs and local videos, and draws display math and Mermaid
+-- blocks as pictures.
 --
 -- The look is GitHub's (GFM, dark theme): its heading scale, its font, no
 -- icons or pills on headings, its bullets, its alert icons and colors.
@@ -42,6 +43,12 @@ local gh = {
 local READING_WIDTH = 90
 
 -- Octicons, the icon set GitHub draws its alerts with, from the Nerd Font.
+-- mermaid-cli, from the tree `make install wezterm` installs (deps.conf). The
+-- path goes through the ~/.config/nvim symlink into the dotfiles clone, like
+-- lsp_servers.lua's. A machine that never installed it has no file here, and
+-- the plugin then leaves a Mermaid block as a code block.
+local mmdc = vim.fs.joinpath(vim.fn.stdpath 'config', 'diagrams', 'node_modules', '.bin', 'mmdc')
+
 local oct = {
   info = '\u{f449} ',
   light_bulb = '\u{f400} ',
@@ -52,18 +59,21 @@ local oct = {
 }
 
 return {
-  -- The fork's feat/video branch, not ETieppo's master: pictures and video are
-  -- ETieppo/scaled_markdown.nvim#9 and #10, which are not merged yet. When #10
-  -- merges, this goes back to 'https://github.com/ETieppo/scaled_markdown.nvim'.
+  -- The fork's feat/mermaid branch, not ETieppo's master. It is the top of a
+  -- stack: pictures and video (ETieppo/scaled_markdown.nvim#9 and #10, not
+  -- merged yet), then feat/generated-pictures, feat/latex-pictures (math) and
+  -- feat/mermaid (diagrams), which have no pull request upstream yet. When all
+  -- of it is merged, this goes back to
+  -- 'https://github.com/ETieppo/scaled_markdown.nvim'.
   --
-  -- The branch is rebased while it is reviewed, and a rebase takes the pinned
-  -- commit off it, so a fresh install could no longer fetch the pin. After
-  -- one: `:lua vim.pack.update { 'scaled_markdown.nvim' }`, then commit the
-  -- lockfile.
+  -- The branches are rebased while they are reviewed, and a rebase takes the
+  -- pinned commit off the branch, so a fresh install could no longer fetch the
+  -- pin. After one: `:lua vim.pack.update { 'scaled_markdown.nvim' }`, then
+  -- commit the lockfile.
   add = {
     {
       src = 'https://github.com/roest1/scaled_markdown.nvim',
-      version = 'feat/video',
+      version = 'feat/mermaid',
     },
   },
   setup = function()
@@ -84,6 +94,27 @@ return {
       -- 7) and, for video, `ffmpeg`: without them an image keeps its icon and
       -- alt text, and `:checkhealth scaled_markdown` says which is missing.
       -- deps.conf installs both with the terminal, under [wezterm].
+      --
+      -- Math takes the defaults too: a formula alone on its line or in `$$` is
+      -- drawn by RaTeX, which the plugin looks for on PATH as `ratex-render`
+      -- (wezterm/deps.sh puts it there). Math inside a sentence, and all math
+      -- on a machine without RaTeX, is laid out in Unicode as before.
+      --
+      -- A ```mermaid block is drawn by mermaid-cli, in the colorscheme's
+      -- colors. One browser start draws every diagram on screen, about two
+      -- seconds, and each picture is cached, so a diagram is drawn once. The
+      -- plugin stops that browser reaching the network, so opening someone
+      -- else's file fetches nothing. A diagram that does not parse stays a
+      -- code block with Mermaid's error as a diagnostic.
+      --
+      -- Off without node: mermaid-cli runs on node and not on bun
+      -- (docs/decisions/bun.md and the [wezterm] block in deps.conf), and
+      -- node is machine state that this repo does not install. With it off, a
+      -- Mermaid block is a code block, and no diagram shows an error for a
+      -- runtime that is not there.
+      diagrams = {
+        mermaid = { enabled = vim.fn.executable 'node' == 1, command = mmdc },
+      },
       -- The cursor's line stays rendered in normal mode. Both are needed:
       -- `reveal` is the plugin taking its decorations off that line, and
       -- 'concealcursor' is nvim showing the hidden markup on it. Insert mode

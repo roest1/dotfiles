@@ -1,0 +1,12 @@
+{
+  "name": "nvim-diagram-tools",
+  "version": "0.0.0",
+  "private": true,
+  "description": "mermaid-cli for nvim's markdown reader (:Render), installed with bun and run with bun. Its own tree, apart from nvim/lsp-servers, because only a machine someone sits at installs it ([wezterm] in deps.conf).",
+  "dependencies": {
+    "@mermaid-js/mermaid-cli": "^12.0.0"
+  },
+  "devDependencies": {
+    "@socketsecurity/bun-security-scanner": "^1.1.3"
+  }
+}
