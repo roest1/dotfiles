@@ -41,6 +41,12 @@ fi
 # Before the first crate, not after its build script has failed to link.
 cargo_can_link || exit 1
 
+# Every crate here depends on roest1/tui-core by https URL, which git/gitconfig
+# rewrites to SSH. Cargo's built-in git client follows the rewrite but can only
+# use a key that ssh-agent holds, so on a machine with no agent it fails where
+# `git pull` works. The git command reads the key file, as ssh does.
+export CARGO_NET_GIT_FETCH_WITH_CLI=true
+
 # An array rather than a literal list: `github` and the make-it console are
 # the next two, and this is the line they get added to.
 crates=(theme dots github)
