@@ -794,15 +794,18 @@ HELP
       cat <<'HELP'
 gprune — clean up stale local branches
 
-  gprune
+  gprune        list them and ask
+  gprune -y     delete without asking
 
   Fetches from origin and prunes remote tracking refs, then finds
   local branches whose upstream remote has been deleted (e.g., after
   a PR merge on GitHub). Shows the list and asks for confirmation
   before deleting.
 
-  Safe: only deletes branches whose remote is already gone.
-  Uses git branch -D (force) since the remote was merged/deleted.
+  Only deletes branches whose remote is already gone. Uses git branch -D
+  (force), so a commit made after the last push goes with the branch.
+  git-autofetch prunes on its own but never deletes a local branch, so
+  check what is listed before answering y or passing -y.
 
   Typical workflow:
     1. Merge PR on GitHub (deletes remote branch)

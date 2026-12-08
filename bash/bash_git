@@ -51,8 +51,17 @@ alias gbd='git branch -d'
 alias gfetcho='git fetch origin'
 alias gpullo='git pull origin'
 
-# gprune: fetch + prune remotes + delete local branches whose remote is gone
+# gprune: fetch + prune remotes + delete local branches whose remote is gone.
+# -y deletes without asking. git-autofetch prunes the remote-tracking refs on
+# its own and never deletes a local branch, so this is the only thing that does.
 gprune() {
+  local yes=0
+  case ${1:-} in
+    -y|--yes) yes=1 ;;
+    "") ;;
+    *) echo "usage: gprune [-y]" >&2; return 2 ;;
+  esac
+
   echo "⏳ Fetching and pruning remote tracking refs..."
   git fetch --prune
 
@@ -69,7 +78,8 @@ gprune() {
   echo "Branches with deleted remotes:"
   echo "$gone_branches" | sed 's/^/  /'
   echo ""
-  read -rp "Delete these local branches? (y/N): " confirm
+  local confirm=y
+  ((yes)) || read -rp "Delete these local branches? (y/N): " confirm
   if [[ "$confirm" =~ ^[yY]$ ]]; then
     echo "$gone_branches" | while IFS= read -r branch; do
       git branch -D "$branch" && echo "  🗑  Deleted: $branch"
