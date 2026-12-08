@@ -639,13 +639,13 @@ wifi-optimize() ( # wifi-optimize: measure each profile of this network here, st
     n=${names[i]}
     if [[ $n != "$on" ]]; then
       printf '%s$ nmcli connection up %q%s\n' "$dim" "$n" "$off"
+      on=$n   # before the switch: NetworkManager finishes it even if Ctrl-C kills nmcli
       if ! nmcli --wait 45 connection up "$n" >/dev/null 2>&1; then
         R[$i,fail]="did not connect"
         echo "  $n did not connect."
         on=$(nmcli -g GENERAL.CONNECTION device show "$dev" 2>/dev/null)
         continue
       fi
-      on=$n
       sleep 3   # the rate starts low after association, and the first replies drop
     fi
     printf '%sMeasuring %s (%s) ...%s\n' "$dim" "$n" "${radios[i]}" "$off"
@@ -669,6 +669,7 @@ wifi-optimize() ( # wifi-optimize: measure each profile of this network here, st
     return 1
   fi
   if [[ ${names[best]} != "$on" ]]; then
+    on=${names[best]}
     printf '%s$ nmcli connection up %q%s\n' "$dim" "${names[best]}" "$off"
     if ! nmcli --wait 45 connection up "${names[best]}" >/dev/null; then
       echo "❌ ${names[best]} won but did not come back up. Try: nmcli connection up ${names[best]}"
