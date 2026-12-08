@@ -446,6 +446,299 @@ wifi-switch() { # wifi-switch [profile]: switch Wi-Fi profile, show before / aft
   echo
 }
 
+# wifi-optimize: try every saved profile of the network you are on, measure
+# each one where you are standing, and stay on the best. The case it exists for
+# is one network with a profile per radio (each pinned with
+# 802-11-wireless.bssid or held to a band with 802-11-wireless.band): which
+# radio is best depends on where the laptop is, and NetworkManager never moves
+# off a connected profile on its own.
+#
+# The search is exhaustive because it is small, one profile per radio, and a
+# measurement where you stand beats any model of the walls:
+#   1. rescan and read each radio's signal: free, nothing disconnects
+#   2. skip radios under 30% (NetworkManager's scale, about -82 dBm), because
+#      measuring a dead link costs 30 s; unless every radio is that weak
+#   3. connect to each of the rest and run wifi-switch's measurement
+#   4. rank by internet loss, then download, internet ping, upload. A difference
+#      wifi-switch would call "same" does not count. When all four are inside
+#      the noise, the stronger signal wins: signal margin is what keeps the link
+#      up when you shift or a door closes, and it is steadier than one sample.
+#   5. connect to the winner and stay there
+#
+# It changes no profile, only which one is up. Interactive only: before it
+# starts, it waits for Enter on each thing to know. Ctrl-C mid-run goes back to
+# the profile you started on.
+
+# _wifi_candidates <device> <ssid> -> one line per saved profile of <ssid>:
+#   name \t radio \t signal % \t autoconnect. radio is what the profile is held
+#   to; signal is the best scan result it may use, "-" when none is in range.
+_wifi_candidates() {
+  local dev=$1 ssid=$2 sep=$'\x1f' line s b f p type name pin band auto radio sig freq e
+  local -a scan=()
+  while IFS= read -r line; do
+    line=${line//\\:/$sep}
+    IFS=: read -r s b f p <<<"$line"
+    s=${s//$sep/:}; b=${b//$sep/:}
+    [[ $s == "$ssid" ]] && scan+=("$b ${f%% *} $p")
+  done < <(nmcli -t -f SSID,BSSID,FREQ,SIGNAL device wifi list ifname "$dev" --rescan no 2>/dev/null)
+
+  while IFS=: read -r type name; do
+    [[ $type == 802-11-wireless ]] || continue
+    name=${name//\\:/:}
+    s=$(nmcli -g 802-11-wireless.ssid connection show "$name" 2>/dev/null)
+    [[ ${s//\\:/:} == "$ssid" ]] || continue
+    pin=$(nmcli -g 802-11-wireless.bssid connection show "$name" 2>/dev/null)
+    pin=${pin//\\:/:}
+    band=$(nmcli -g 802-11-wireless.band connection show "$name" 2>/dev/null)
+    auto=$(nmcli -g connection.autoconnect connection show "$name" 2>/dev/null)
+    sig=- freq=""
+    for e in "${scan[@]}"; do
+      read -r b f p <<<"$e"
+      if [[ -n $pin ]]; then [[ ${b^^} == "${pin^^}" ]] || continue
+      elif [[ $band == bg ]]; then (( f < 2500 )) || continue
+      elif [[ $band == a ]]; then (( f >= 4900 && f < 5925 )) || continue
+      fi
+      if [[ $sig == - ]] || (( p > sig )); then sig=$p; freq=$f; fi
+    done
+    if [[ -n $pin && -n $freq ]]; then
+      if   (( freq < 2500 )); then radio="2.4 GHz"
+      elif (( freq < 5925 )); then radio="5 GHz"
+      else                         radio="6 GHz"
+      fi
+    elif [[ -n $pin ]]; then radio="pinned"
+    elif [[ $band == bg ]]; then radio="2.4 GHz"
+    elif [[ $band == a ]]; then radio="5 GHz"
+    else radio="any radio"
+    fi
+    printf '%s\t%s\t%s\t%s\n' "$name" "$radio" "$sig" "$auto"
+  done < <(nmcli -t -f TYPE,NAME connection show 2>/dev/null)
+}
+
+# _wifi_beats <results array name> <i> <j>: exit 0 when candidate i beats j.
+# Prints what decided it. A difference wifi-switch calls "same" does not count;
+# when nothing else decides, the stronger signal does.
+_wifi_beats() {
+  local -n _r=$1
+  local i=$2 j=$3 v key dir t label
+  for key in net_loss:lo:15:"internet loss" down:hi:2:download net_ms:lo:2:"internet ping" up:hi:2:upload; do
+    IFS=: read -r key dir t label <<<"$key"
+    v=$(_wifi_delta "${_r[$j,$key]}" "${_r[$i,$key]}" "$dir" 1 "" "$t" | cut -f2)
+    case $v in
+      +) echo "$label"; return 0 ;;
+      -) echo "$label"; return 1 ;;
+    esac
+  done
+  if (( ${_r[$i,signal]:--999} > ${_r[$j,signal]:--999} )); then
+    echo "signal: the rest was within the noise"; return 0
+  fi
+  echo "nothing: a tie, so the one tested first stays"
+  return 1
+}
+
+wifi-optimize() ( # wifi-optimize: measure each profile of this network here, stay on the best
+  local c
+  for c in nmcli iw curl ping; do
+    command -v "$c" &>/dev/null || { echo "wifi-optimize: needs $c" >&2; return 1; }
+  done
+  local dev from ssid
+  dev=$(_wifi_dev)
+  [[ -n $dev ]] || { echo "wifi-optimize: no Wi-Fi device" >&2; return 1; }
+  from=$(nmcli -g GENERAL.CONNECTION device show "$dev" 2>/dev/null)
+  if [[ -z $from || $from == "--" ]]; then
+    echo "wifi-optimize: not connected. Connect first: it tries the saved profiles of the network you are on." >&2
+    return 1
+  fi
+  ssid=$(nmcli -g 802-11-wireless.ssid connection show "$from" 2>/dev/null)
+  ssid=${ssid//\\:/:}
+
+  local dim="" off="" bold="" green=""
+  [[ -t 1 ]] && { dim=$'\033[38;5;240m'; off=$'\033[0m'; bold=$'\033[1m'; green=$'\033[32m'; }
+
+  printf '%sRescanning ...%s\n' "$dim" "$off"
+  # --rescan yes waits for the scan to finish; a fixed sleep after `rescan`
+  # missed the 2.4 and 6 GHz radios
+  nmcli device wifi list ifname "$dev" --rescan yes &>/dev/null
+
+  local -a names=() radios=() sigs=() autos=()
+  local n r s a i e
+  while IFS=$'\t' read -r n r s a; do
+    names+=("$n"); radios+=("$r"); sigs+=("$s"); autos+=("$a")
+  done < <(_wifi_candidates "$dev" "$ssid")
+  if (( ${#names[@]} < 2 )); then
+    echo "wifi-optimize: $ssid has one saved profile ($from), so there is nothing to compare." >&2
+    echo "  Make one per radio, then run it again:" >&2
+    echo "    nmcli -f SSID,BSSID,FREQ,SIGNAL device wifi list        the radios and their BSSIDs" >&2
+    echo "    nmcli connection clone \"$from\" \"$ssid-6GHz\"" >&2
+    echo "    nmcli connection modify \"$ssid-6GHz\" 802-11-wireless.bssid <BSSID> connection.autoconnect no" >&2
+    echo "  A 6 GHz radio is WPA3 only: add 802-11-wireless-security.key-mgmt sae to its profile." >&2
+    return 1
+  fi
+
+  # What to test: the one you are on first (no switch to measure it), then the
+  # rest by signal. Weak radios are skipped unless every radio is weak.
+  local weak=30 strong=0
+  local -a order=() skip=()
+  for i in "${!names[@]}"; do
+    [[ ${sigs[i]} != - ]] && (( sigs[i] >= weak )) && strong=1
+  done
+  for i in "${!names[@]}"; do
+    if [[ ${sigs[i]} == - ]]; then skip+=("$i:not in range")
+    elif (( strong && sigs[i] < weak )); then skip+=("$i:too weak to be worth 30 s")
+    elif [[ ${names[i]} == "$from" ]]; then order=("$i" "${order[@]}")
+    fi
+  done
+  while read -r s i; do order+=("$i"); done < <(
+    for i in "${!names[@]}"; do
+      [[ ${names[i]} == "$from" || ${sigs[i]} == - ]] && continue
+      (( strong && sigs[i] < weak )) && continue
+      echo "${sigs[i]} $i"
+    done | sort -rn)
+  if (( ${#order[@]} == 0 )); then
+    echo "wifi-optimize: none of the profiles of $ssid is in range." >&2
+    return 1
+  fi
+
+  local nw=4
+  for n in "${names[@]}"; do (( ${#n} > nw )) && nw=${#n}; done
+  echo
+  printf '%swifi-optimize%s: the best radio for %s, from where you are now\n\n' "$bold" "$off" "$ssid"
+  echo "  Will test, in this order:"
+  for i in "${order[@]}"; do
+    printf '    %s%s  %-9s %3s%%%s\n' "${names[i]}" "$(_wifi_pad "$nw" "${names[i]}")" \
+      "${radios[i]}" "${sigs[i]}" "$([[ ${names[i]} == "$from" ]] && echo '   connected now')"
+  done
+  for e in "${skip[@]}"; do
+    i=${e%%:*}; s=${sigs[i]}; [[ $s != - ]] && s+=%
+    printf '    %s%s%s  %-9s %4s   skipped: %s%s\n' "$dim" "${names[i]}" "$(_wifi_pad "$nw" "${names[i]}")" \
+      "${radios[i]}" "$s" "${e#*:}" "$off"
+  done
+  printf '\n  About %d s, and about %d MB of test traffic per radio.\n\n' $(( ${#order[@]} * 30 )) 35
+
+  local -a know=(
+"Each switch drops the connection for a few seconds. Calls, SSH
+     sessions and downloads in progress will cut out."
+"The answer only holds where you are now. Move to another room or
+     outside, and run it again there."
+"It takes one sample per radio, so a close result can flip on a rerun.
+     When results are that close, the stronger signal wins."
+  )
+  echo "  Before it starts: Enter after each, Ctrl-C to cancel."
+  for i in "${!know[@]}"; do
+    printf '\n  %d. %s %s[Enter]%s' $(( i + 1 )) "${know[i]}" "$dim" "$off"
+    { read -r _ </dev/tty; } 2>/dev/null || { echo; echo "wifi-optimize: needs a terminal to confirm." >&2; return 1; }
+  done
+  echo
+
+  # From here a Ctrl-C goes back to where it started.
+  local on=$from
+  trap '[[ $on != "$from" ]] && { printf "\n%s\$ nmcli connection up %q%s\n" "$dim" "$from" "$off"; nmcli --wait 45 connection up "$from" >/dev/null; }; exit 130' INT
+
+  local -A R=() M=()
+  local k
+  for i in "${order[@]}"; do
+    n=${names[i]}
+    if [[ $n != "$on" ]]; then
+      printf '%s$ nmcli connection up %q%s\n' "$dim" "$n" "$off"
+      on=$n   # before the switch: NetworkManager finishes it even if Ctrl-C kills nmcli
+      if ! nmcli --wait 45 connection up "$n" >/dev/null 2>&1; then
+        R[$i,fail]="did not connect"
+        echo "  $n did not connect."
+        on=$(nmcli -g GENERAL.CONNECTION device show "$dev" 2>/dev/null)
+        continue
+      fi
+      sleep 3   # the rate starts low after association, and the first replies drop
+    fi
+    printf '%sMeasuring %s (%s) ...%s\n' "$dim" "$n" "${radios[i]}" "$off"
+    M=()
+    _wifi_measure "$dev" M
+    for k in "${!M[@]}"; do R[$i,$k]=${M[$k]}; done
+    [[ ${R[$i,radio]} == "not connected" ]] && R[$i,fail]="dropped"
+  done
+
+  local best=""
+  for i in "${order[@]}"; do
+    [[ -z ${R[$i,fail]} && -n ${R[$i,net_ms]} ]] || continue
+    if [[ -z $best ]] || _wifi_beats R "$i" "$best" >/dev/null; then best=$i; fi
+  done
+  if [[ -z $best ]]; then
+    echo "❌ No profile reached the internet from here."
+    if [[ $on != "$from" ]]; then
+      printf '%s$ nmcli connection up %q%s\n' "$dim" "$from" "$off"
+      nmcli --wait 45 connection up "$from" >/dev/null && echo "Back on $from."
+    fi
+    return 1
+  fi
+  if [[ ${names[best]} != "$on" ]]; then
+    on=${names[best]}
+    printf '%s$ nmcli connection up %q%s\n' "$dim" "${names[best]}" "$off"
+    if ! nmcli --wait 45 connection up "${names[best]}" >/dev/null; then
+      echo "❌ ${names[best]} won but did not come back up. Try: nmcli connection up ${names[best]}"
+      return 1
+    fi
+  fi
+  trap - INT
+
+  # The table: one column per tested profile, the winner starred.
+  local -a labels=(Radio Signal "Link rx/tx" "Router loss" "Router ping" "Internet loss" "Internet ping" Download Upload)
+  local -A cell=() width=()
+  local col partial=0
+  for i in "${order[@]}"; do
+    col=${names[i]}; [[ $i == "$best" ]] && col+=" ★"
+    cell[$i,head]=$col
+    if [[ -n ${R[$i,fail]} ]]; then
+      for k in "${labels[@]}"; do cell[$i,$k]=-; done
+      cell[$i,Radio]=${R[$i,fail]}
+    else
+      cell[$i,Radio]=${R[$i,radio]}
+      cell[$i,Signal]=$(_wifi_cell "${R[$i,signal]}" " dBm" -)
+      cell[$i,Link rx/tx]=$(_wifi_cell "${R[$i,rx]:+${R[$i,rx]}/${R[$i,tx]}}" " Mbps" -)
+      cell[$i,Router loss]=$(_wifi_cell "${R[$i,gw_loss]}" "%" -)
+      cell[$i,Router ping]=$(_wifi_cell "${R[$i,gw_ms]}" " ms" "no reply")
+      cell[$i,Internet loss]=$(_wifi_cell "${R[$i,net_loss]}" "%" -)
+      cell[$i,Internet ping]=$(_wifi_cell "${R[$i,net_ms]}" " ms" "no reply")
+      cell[$i,Download]=$(_wifi_cell "${R[$i,down]}" " Mbps" failed "${R[$i,down_q]}")
+      cell[$i,Upload]=$(_wifi_cell "${R[$i,up]}" " Mbps" failed "${R[$i,up_q]}")
+      [[ ${R[$i,down_q]} == partial || ${R[$i,up_q]} == partial ]] && partial=1
+    fi
+    width[$i]=${#col}
+    for k in "${labels[@]}"; do (( ${#cell[$i,$k]} > width[$i] )) && width[$i]=${#cell[$i,$k]}; done
+  done
+
+  echo
+  printf '  %13s' ""
+  for i in "${order[@]}"; do
+    printf '  %s%s%s%s' "$bold" "$([[ $i == "$best" ]] && echo "$green")" "${cell[$i,head]}" "$off"
+    _wifi_pad "${width[$i]}" "${cell[$i,head]}"
+  done
+  echo
+  for k in "${labels[@]}"; do
+    printf '  %s%s' "$k" "$(_wifi_pad 13 "$k")"
+    for i in "${order[@]}"; do
+      printf '  %s%s' "${cell[$i,$k]}" "$(_wifi_pad "${width[$i]}" "${cell[$i,$k]}")"
+    done
+    echo
+  done
+  (( partial )) && printf '  %s* timed out at 10 s; the number is what got through%s\n' "$dim" "$off"
+
+  echo
+  local why
+  for i in "${order[@]}"; do
+    [[ $i == "$best" ]] && continue
+    if [[ -n ${R[$i,fail]} ]]; then why="it ${R[$i,fail]}"
+    elif [[ -z ${R[$i,net_ms]} ]]; then why="it did not reach the internet"
+    else why=$(_wifi_beats R "$best" "$i")
+    fi
+    printf '  Beat %s on %s.\n' "${names[i]}" "$why"
+  done
+  printf '  %sOn %s now.%s It holds here; run wifi-optimize again where you go next.\n' "$bold" "${names[best]}" "$off"
+  for i in "${!names[@]}"; do
+    if [[ ${autos[i]} == yes && $i != "$best" ]]; then
+      printf '  A reconnect or reboot goes back to %s, the profile that connects on its own.\n' "${names[i]}"
+      break
+    fi
+  done
+)
+
 # ─── Misc power tools ────────────────────────────────────────────────────────
 
 # findword: rg all occurences
@@ -643,6 +936,7 @@ h() {
     port <num>         What's running on this port?
     killport <num>     Kill the process listening on this port
     wifi-switch [name] Switch Wi-Fi profile, show what it changed
+    wifi-optimize      Try each profile of this network here, keep the best
 
   Better Defaults (aliased)
     ls                 eza with icons + dirs first          [eza]
@@ -1012,6 +1306,39 @@ wifi-switch - move to another saved Wi-Fi profile and see if it helped
   one. Piped, it prints TSV.
 
   Needs nmcli, iw, curl, ping.
+HELP
+      ;;
+    wifi-optimize)
+      cat <<'HELP'
+wifi-optimize - find the best radio from where you are, and stay on it
+
+  wifi-optimize               Measure every saved profile of the network
+                              you are on, connect to the best
+
+  For one network with a profile per radio, e.g. <ssid>-2.4GHz,
+  <ssid>-5GHz, <ssid>-6GHz, each pinned with 802-11-wireless.bssid or
+  held with 802-11-wireless.band. Which radio is best depends on where
+  you sit, and NetworkManager never moves off a connected profile.
+
+  1. Rescan and list the radios with their signal. Nothing disconnects.
+  2. Skip radios under 30% signal (about -82 dBm) unless all are.
+  3. Wait for Enter on each thing to know (below), Ctrl-C to cancel.
+  4. Connect to each profile and measure it as wifi-switch does.
+  5. Rank: internet loss, download, internet ping, upload. Differences
+     wifi-switch calls "same" do not count; if every one is that
+     close, the stronger signal wins. Connect to the winner.
+
+  Things to know:
+    - Each switch drops the connection for a few seconds.
+    - The answer only holds where you ran it.
+    - One sample per radio: a close result can flip on a rerun.
+
+  About 30 s and 35 MB per radio. Ctrl-C mid-run goes back to the
+  profile you started on. It changes no profile, only which is up.
+  A 6 GHz radio is WPA3 only, so its profile needs
+  802-11-wireless-security.key-mgmt sae.
+
+  Needs nmcli, iw, curl, ping, and a terminal.
 HELP
       ;;
     dots)
