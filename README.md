@@ -53,7 +53,7 @@ Each section of `deps.conf` is one pillar. Install them all, or name the ones yo
 | `[wezterm]` | The terminal config, the Science Gothic Mono font, and ImageMagick and ffmpeg so Neovim can draw pictures in it |
 | `[tui]` | Terminal apps: `github` (the current repo on GitHub, live; [roest1/github-tui](https://github.com/roest1/github-tui)), `dots` (this repo's console), `theme` (pick fonts and colors per lane; [roest1/theme-tui](https://github.com/roest1/theme-tui)) |
 | `[claude]` | Claude Code (official installer) and its settings: deny rules for secrets, terminal status hooks |
-| `[git-autofetch]` | Fetches this repo, its plugins and `~/github` every 20 minutes, never pulls, and tells each new shell when you are behind |
+| `[git-autofetch]` | Fetches and prunes this repo, its plugins and `~/github` every 20 minutes, never pulls or deletes a local branch, and tells each new shell when you are behind |
 
 ### Use a piece on its own
 
