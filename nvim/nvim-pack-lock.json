@@ -49,7 +49,7 @@
       "src": "https://github.com/rose-pine/neovim"
     },
     "scaled_markdown.nvim": {
-      "rev": "c429ecbb0c37ac9b66c033c9218c4397f2c8de3d",
+      "rev": "f82b8650c22a94892cbba5f8e73fc388d306acc8",
       "src": "https://github.com/roest1/scaled_markdown.nvim",
       "version": "'feat/video'"
     },
