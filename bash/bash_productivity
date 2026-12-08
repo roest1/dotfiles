@@ -825,26 +825,17 @@ extract() {
 }
 
 
-# Where this repo lives, resolved from the symlink bashrc was sourced through.
-# `readlink -f` first, plain `readlink` as the fallback -- the order is from
-# when BSD readlink was a target, and the fallback costs nothing.
-_dotfiles_dir() {
-    local link
-    link="$(readlink -f ~/.bashrc 2>/dev/null || readlink ~/.bashrc)"
-    if [[ -n "$link" ]]; then
-        (cd "$(dirname "$link")" && cd .. && pwd)
-    else
-        echo "$HOME"
-    fi
+# _cd_dir <path>: cd there, or say what is missing. For one-line jump commands,
+# here and in ~/.bash_local; FUNCNAME[1] puts the command's own name on the error.
+# The test is needed because `cd ""` succeeds before bash 5.3 (RHEL): an unset
+# variable would go nowhere and say nothing.
+_cd_dir() {
+    [[ -d "$1" ]] || { echo "${FUNCNAME[1]}: no directory at '${1:-<unset>}'" >&2; return 1; }
+    cd "$1" || return
 }
 
-# cd dotfiles (symlinked by install.sh)
-dotfiles() {
-    local dotdir
-    dotdir="$(_dotfiles_dir)"
-
-    cd "$dotdir" || { echo "No such file or directory. dotfiles not found, you need to clone: git clone git@github.com:roest1/dotfiles.git" >&2; return 1; }
-}
+# DOTFILES_ROOT is set by bashrc, from the symlink it was sourced through.
+dotfiles() { _cd_dir "$DOTFILES_ROOT"; }
 
 reload() {
     # shellcheck source=/dev/null  # runtime path, not resolvable at lint time
@@ -966,7 +957,7 @@ h() {
                        Reads the Makefile and deps.conf — nothing to keep
                        in sync, and nothing to remember. space picks which
                        sections THIS machine sweeps
-    dotfiles           cd $(DOTFILES_DIR)
+    dotfiles           cd to the dotfiles clone
     reload             Re-source ~/.bashrc
 
   Neovim (see :help dotfiles-commands)
@@ -1096,15 +1087,18 @@ HELP
       cat <<'HELP'
 gprune — clean up stale local branches
 
-  gprune
+  gprune        list them and ask
+  gprune -y     delete without asking
 
   Fetches from origin and prunes remote tracking refs, then finds
   local branches whose upstream remote has been deleted (e.g., after
   a PR merge on GitHub). Shows the list and asks for confirmation
   before deleting.
 
-  Safe: only deletes branches whose remote is already gone.
-  Uses git branch -D (force) since the remote was merged/deleted.
+  Only deletes branches whose remote is already gone. Uses git branch -D
+  (force), so a commit made after the last push goes with the branch.
+  git-autofetch prunes on its own but never deletes a local branch, so
+  check what is listed before answering y or passing -y.
 
   Typical workflow:
     1. Merge PR on GitHub (deletes remote branch)

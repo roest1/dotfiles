@@ -1432,22 +1432,26 @@ jobs:
           echo "one nvim, $v, no distro package — mise-first held"
 
       # A machine whose global mise config predates the pin must move onto it.
+      # Through provider_install, as make install calls it: this step once called
+      # mise_install itself, and passed while provider_install never got that far.
       - name: make install moves an existing mise tool onto the pin
         run: |
           set -euo pipefail
-          source lib/pkg.sh
+          source lib/manifest.sh
+          source lib/providers.sh
+          lane=$(manifest_lines tool nvim | awk -F'\t' '$3=="nvim" {print $2}')
           cfg=$(_mise_global_config)
           spec=$(_mise_pin nvim neovim)
           echo "pin: $spec"
           case "$spec" in aqua:*) ;; *) echo "neovim is not pinned under aqua:"; exit 1 ;; esac
           sed -i 's|^"aqua:neovim[^"]*" = .*|neovim = "latest"|' "$cfg"
           cat "$cfg"
-          out=$(mise_install nvim neovim); echo "$out"
+          out=$(provider_install "$lane" nvim neovim); echo "$out"
           grep -q 'repo pins' <<<"$out" || { echo "the stale entry was not noticed"; exit 1; }
           cat "$cfg"
           grep -qx "\"${spec%@*}\" = \"${spec#*@}\"" "$cfg" || { echo "global config is not the pin"; exit 1; }
           if grep -q '^neovim = ' "$cfg"; then echo "the old entry survived"; exit 1; fi
-          out=$(mise_install nvim neovim); echo "$out"
+          out=$(provider_install "$lane" nvim neovim); echo "$out"
           [ "$out" = "  ✅ nvim" ] || { echo "second run did more than confirm"; exit 1; }
           if make status nvim | grep 'repo pins'; then echo "make status still reports pin drift"; exit 1; fi
           echo "ok: converged to $spec, idempotent, and make status agrees"
@@ -2046,8 +2050,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: true
-      # Fetch only: HEAD never moves, a clone behind is named, a busy one is skipped.
-      - name: git-autofetch fetches and reports, never pulls
+      # Fetch and prune only: HEAD never moves, no local branch is deleted, a clone
+      # behind is named, a busy one is skipped.
+      - name: git-autofetch fetches, prunes and reports, never pulls
         run: |
           set -euo pipefail
           t=$(mktemp -d); export GIT_CONFIG_GLOBAL=$t/gitconfig  # safe to run on a real machine
@@ -2068,10 +2073,23 @@ jobs:
           [ "$(git -C "$t/p" rev-parse HEAD)" = "$before" ] || { echo "the fetch moved HEAD"; exit 1; }
           $G --report | grep -q "$t/p is 1 commit(s) behind origin/main" \
             || { echo "a plugin one commit behind was not reported"; $G --report; exit 1; }
+          # A branch deleted on the remote: its remote-tracking ref goes, and the
+          # local branch that tracked it stays, merged or not.
+          git -C "$t/a" push -q origin main:gone
+          git -C "$t/p" fetch -q
+          git -C "$t/p" branch -q --track gone origin/gone
+          git -C "$t/a" push -q origin :gone
+          $G
+          if git -C "$t/p" rev-parse -q --verify refs/remotes/origin/gone >/dev/null; then
+            echo "a branch deleted on the remote was not pruned"; exit 1
+          fi
+          git -C "$t/p" rev-parse -q --verify refs/heads/gone >/dev/null \
+            || { echo "pruning deleted a local branch"; exit 1; }
+          [ "$(git -C "$t/p" rev-parse HEAD)" = "$before" ] || { echo "pruning moved HEAD"; exit 1; }
           touch "$t/p/.git/MERGE_HEAD"
           $G --dry-run | grep -q "skip  $t/p (MERGE_HEAD in progress)" \
             || { echo "a repo mid-merge was not skipped"; exit 1; }
-          echo "ok: fetched without moving HEAD, reported the plugin, skipped the busy repo"
+          echo "ok: fetched without moving HEAD, reported the plugin, pruned without deleting a branch, skipped the busy repo"
 
   # ── The one required check ─────────────────────────────────────────────────
   # main-ci requires only this job, so adding or renaming a job cannot desync
