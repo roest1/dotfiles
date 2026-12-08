@@ -1,6 +1,17 @@
 local wezterm = require("wezterm")
 local act = wezterm.action
-local config = wezterm.config_builder()
+
+-- A plain table, not wezterm.config_builder(). The builder checks every
+-- assignment as it is made, about 6ms each and 80ms for this file, and every
+-- tab switch that changes the window's font re-runs the file with the window
+-- frozen (apply_overrides, at the bottom).
+--
+-- What that gives up: wezterm ignores a misspelled key in a plain table without
+-- a word. So the builder is still here, to check the config with, and
+-- `make test` runs it:
+--
+--   WEZTERM_CONFIG_CHECK=1 wezterm ls-fonts >/dev/null
+local config = os.getenv("WEZTERM_CONFIG_CHECK") and wezterm.config_builder() or {}
 
 -- One file. shared.lua was split out for a Windows entry point, retired
 -- 2026-11-21, and folded back in 2026-11-23.
