@@ -1,6 +1,17 @@
 local wezterm = require("wezterm")
 local act = wezterm.action
-local config = wezterm.config_builder()
+
+-- A plain table, not wezterm.config_builder(). The builder checks every
+-- assignment as it is made, about 6ms each and 80ms for this file, and every
+-- tab switch that changes the window's font re-runs the file with the window
+-- frozen (apply_overrides, at the bottom).
+--
+-- What that gives up: wezterm ignores a misspelled key in a plain table without
+-- a word. So the builder is still here, to check the config with, and
+-- `make test` runs it:
+--
+--   WEZTERM_CONFIG_CHECK=1 wezterm ls-fonts >/dev/null
+local config = os.getenv("WEZTERM_CONFIG_CHECK") and wezterm.config_builder() or {}
 
 -- One file. shared.lua was split out for a Windows entry point, retired
 -- 2026-11-21, and folded back in 2026-11-23.
@@ -671,7 +682,7 @@ local STATES = {
 	--
 	-- glyph_color exists for this row alone: a Nerd Font icon is flat and
 	-- monochrome, so unlike 🔨/💬/⚡ it does NOT paint itself — left alone it
-	-- would inherit the muted grey of the tab index and the octocat's cut-outs
+	-- would take the title's iris and the octocat's cut-outs
 	-- would close up into a smudge. White is what GitHub's own mark uses on a
 	-- dark ground.
 	--
@@ -822,12 +833,14 @@ local function claude_tab_titles()
 			out[#out + 1] = { Text = " " }
 		end
 
-		-- Print the status glyph WITHOUT setting a Foreground color (lets emoji
-		-- render natively). glyph_color is the single exception, and only a state
-		-- whose glyph is FLAT should set it — see STATES.github.
-		if st.glyph_color then
-			out[#out + 1] = { Foreground = { Color = st.glyph_color } }
-		end
+		-- The glyph gets a Foreground of its own so it never shares a run with the
+		-- stripe. The tab bar shapes cells with equal attributes as one run, and
+		-- no font in window_frame.font has both U+258E and ⚡+VS16: Science Gothic
+		-- has neither, so "▎⚡️" fell back as one piece and the zap was drawn twice,
+		-- once from Noto Color Emoji and once from 0xProto. That is why a STATES
+		-- color must never equal palette.accent. A color emoji ignores the color;
+		-- a flat glyph (●, the octocat) takes glyph_color, or its title's color.
+		out[#out + 1] = { Foreground = { Color = st.glyph_color or st.color } }
 		out[#out + 1] = { Text = st.glyph .. string.rep(" ", pad) }
 
 		-- Apply text color and bolding ONLY to the title text
