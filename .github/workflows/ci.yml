@@ -2046,8 +2046,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: true
-      # Fetch only: HEAD never moves, a clone behind is named, a busy one is skipped.
-      - name: git-autofetch fetches and reports, never pulls
+      # Fetch and prune only: HEAD never moves, no local branch is deleted, a clone
+      # behind is named, a busy one is skipped.
+      - name: git-autofetch fetches, prunes and reports, never pulls
         run: |
           set -euo pipefail
           t=$(mktemp -d); export GIT_CONFIG_GLOBAL=$t/gitconfig  # safe to run on a real machine
@@ -2068,10 +2069,23 @@ jobs:
           [ "$(git -C "$t/p" rev-parse HEAD)" = "$before" ] || { echo "the fetch moved HEAD"; exit 1; }
           $G --report | grep -q "$t/p is 1 commit(s) behind origin/main" \
             || { echo "a plugin one commit behind was not reported"; $G --report; exit 1; }
+          # A branch deleted on the remote: its remote-tracking ref goes, and the
+          # local branch that tracked it stays, merged or not.
+          git -C "$t/a" push -q origin main:gone
+          git -C "$t/p" fetch -q
+          git -C "$t/p" branch -q --track gone origin/gone
+          git -C "$t/a" push -q origin :gone
+          $G
+          if git -C "$t/p" rev-parse -q --verify refs/remotes/origin/gone >/dev/null; then
+            echo "a branch deleted on the remote was not pruned"; exit 1
+          fi
+          git -C "$t/p" rev-parse -q --verify refs/heads/gone >/dev/null \
+            || { echo "pruning deleted a local branch"; exit 1; }
+          [ "$(git -C "$t/p" rev-parse HEAD)" = "$before" ] || { echo "pruning moved HEAD"; exit 1; }
           touch "$t/p/.git/MERGE_HEAD"
           $G --dry-run | grep -q "skip  $t/p (MERGE_HEAD in progress)" \
             || { echo "a repo mid-merge was not skipped"; exit 1; }
-          echo "ok: fetched without moving HEAD, reported the plugin, skipped the busy repo"
+          echo "ok: fetched without moving HEAD, reported the plugin, pruned without deleting a branch, skipped the busy repo"
 
   # ── The one required check ─────────────────────────────────────────────────
   # main-ci requires only this job, so adding or renaming a job cannot desync

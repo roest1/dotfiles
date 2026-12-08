@@ -22,7 +22,7 @@ installs. Docs for a pillar live next to its code; this file holds only what cro
 | `[wezterm]` | the terminal, Science Gothic Mono, the `mux` domain, what nvim needs to draw pictures in it | [`wezterm/CLAUDE.md`](wezterm/CLAUDE.md) |
 | `[tui]` | Rust TUIs: `dots`, plus `theme` (roest1/theme-tui at `tui/theme`) and `github` (roest1/github-tui at `tui/github`) | [`tui/CLAUDE.md`](tui/CLAUDE.md) |
 | `[claude]` | Claude Code settings and hooks | the `[claude]` comment block in `deps.conf` |
-| `[git-autofetch]` | a timer that fetches (never pulls) this clone, its plugins and `~/github`, and says when a machine is behind | the `[git-autofetch]` comment block in `deps.conf` |
+| `[git-autofetch]` | a timer that fetches and prunes (never pulls) this clone, its plugins and `~/github`, and says when a machine is behind | the `[git-autofetch]` comment block in `deps.conf` |
 
 Under them all is the engine: `Makefile`, `install.sh`, `bootstrap.sh`, [`lib/`](lib/CLAUDE.md).
 
