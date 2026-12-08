@@ -1432,22 +1432,26 @@ jobs:
           echo "one nvim, $v, no distro package — mise-first held"
 
       # A machine whose global mise config predates the pin must move onto it.
+      # Through provider_install, as make install calls it: this step once called
+      # mise_install itself, and passed while provider_install never got that far.
       - name: make install moves an existing mise tool onto the pin
         run: |
           set -euo pipefail
-          source lib/pkg.sh
+          source lib/manifest.sh
+          source lib/providers.sh
+          lane=$(manifest_lines tool nvim | awk -F'\t' '$3=="nvim" {print $2}')
           cfg=$(_mise_global_config)
           spec=$(_mise_pin nvim neovim)
           echo "pin: $spec"
           case "$spec" in aqua:*) ;; *) echo "neovim is not pinned under aqua:"; exit 1 ;; esac
           sed -i 's|^"aqua:neovim[^"]*" = .*|neovim = "latest"|' "$cfg"
           cat "$cfg"
-          out=$(mise_install nvim neovim); echo "$out"
+          out=$(provider_install "$lane" nvim neovim); echo "$out"
           grep -q 'repo pins' <<<"$out" || { echo "the stale entry was not noticed"; exit 1; }
           cat "$cfg"
           grep -qx "\"${spec%@*}\" = \"${spec#*@}\"" "$cfg" || { echo "global config is not the pin"; exit 1; }
           if grep -q '^neovim = ' "$cfg"; then echo "the old entry survived"; exit 1; fi
-          out=$(mise_install nvim neovim); echo "$out"
+          out=$(provider_install "$lane" nvim neovim); echo "$out"
           [ "$out" = "  ✅ nvim" ] || { echo "second run did more than confirm"; exit 1; }
           if make status nvim | grep 'repo pins'; then echo "make status still reports pin drift"; exit 1; fi
           echo "ok: converged to $spec, idempotent, and make status agrees"

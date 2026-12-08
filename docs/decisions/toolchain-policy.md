@@ -70,7 +70,9 @@ above, and nothing the distro already serves.
 
 The workflow this repo is for is: a PR bumps a version, every machine pulls and
 runs `make install`, and that machine now runs the bumped version. For mise tools
-that did not hold until 2026-11-09. `mise_install` stopped at `command -v`, and the
+that did not hold until 2026-12-08. The 2026-11-09 fix below was right but unreachable:
+`provider_install`, which `make install` calls, stopped at `command -v` first, and CI
+tested `mise_install` directly. Before that fix, `mise_install` stopped at `command -v`, and the
 version a mise tool runs comes from the *global* mise config, which only
 `mise_install` writes. The Alienware's still said `neovim = "latest"`,
 `qsv = "latest"` and `lua-language-server = "latest"`, from before pins existed.
