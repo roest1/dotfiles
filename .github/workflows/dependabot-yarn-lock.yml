@@ -3,7 +3,8 @@ name: dependabot yarn.lock
 # Dependabot's bun ecosystem bumps bun.lock and never touches yarn.lock, the
 # generated copy that exists only for GitHub's dependency graph (see
 # .github/dependabot.yml). ci.yml's "yarn.lock matches bun.lock" then fails
-# every Dependabot PR in nvim/lsp-servers until someone regenerates it by hand.
+# every Dependabot PR in nvim/lsp-servers or nvim/diagrams, the two bun trees,
+# until someone regenerates it by hand.
 # This does that one step on Dependabot's own PRs and nothing else.
 #
 # Two things here are less obvious than they look:
@@ -26,6 +27,8 @@ on:
     paths:
       - nvim/lsp-servers/package.json
       - nvim/lsp-servers/bun.lock
+      - nvim/diagrams/package.json
+      - nvim/diagrams/bun.lock
 
 permissions: {}
 
@@ -60,12 +63,15 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           set -euo pipefail
-          bun install --cwd nvim/lsp-servers --yarn --frozen-lockfile --ignore-scripts
-          if git diff --quiet -- nvim/lsp-servers/yarn.lock; then
+          for tree in nvim/lsp-servers nvim/diagrams; do
+            bun install --cwd "$tree" --yarn --frozen-lockfile --ignore-scripts
+          done
+          if git diff --quiet -- nvim/lsp-servers/yarn.lock nvim/diagrams/yarn.lock; then
             echo "yarn.lock already matches bun.lock"; exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "nvim: regenerate yarn.lock from bun.lock" -- nvim/lsp-servers/yarn.lock
+          git commit -m "nvim: regenerate yarn.lock from bun.lock" \
+            -- nvim/lsp-servers/yarn.lock nvim/diagrams/yarn.lock
           git push origin "HEAD:$HEAD_REF"
           gh workflow run ci.yml --ref "$HEAD_REF"

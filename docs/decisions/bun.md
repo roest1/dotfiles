@@ -3,7 +3,7 @@
 **Status:** adopted 2026-11-16 as "remove node", revised 2026-11-17 after it broke
 a project, and again 2026-11-25 when apt was gone: node is installed per machine
 from the distro's packages; nvim still needs none.
-**Applies to:** every JS project on these machines, `nvim/lsp-servers/`, `bunfig.toml`.
+**Applies to:** every JS project on these machines, `nvim/lsp-servers/`, `nvim/diagrams/`, `bunfig.toml`.
 
 ## The split
 
@@ -23,6 +23,14 @@ one-off and wrong for anything a project depends on. **In this repo it is `bun`,
 never `bunx`**: every JS tool nvim needs is declared in `nvim/lsp-servers/package.json`
 and run as `bun <path>`, so audit, the Socket scan and the `yarn.lock` mirror describe
 the tree that actually runs.
+
+One tool is the exception to `bun <path>`, and it is not in that tree: mermaid-cli, in
+`nvim/diagrams/package.json`, which nvim's markdown reader runs on a machine with a
+screen. bun installs it from its lockfile like the rest, and node runs it, as the table
+above says for a third-party tool. Under bun with no node on `PATH` it drew nothing, did
+not stop, and took a machine's memory (2026-12-08, bun 1.4.5, mermaid-cli 12.2.0). Where
+there is no node, diagrams are off and nothing else changes
+([`nvim/diagrams/README.md`](../../nvim/diagrams/README.md)).
 
 ## Why node stays
 

@@ -19,6 +19,9 @@ on:
 # 60/hour anonymous limit that once failed the nvim floor job (issue #12).
 env:
   MISE_GITHUB_TOKEN: ${{ github.token }}
+  # nvim/diagrams holds mermaid-cli, and Puppeteer's install script downloads a
+  # 410 MB Chrome for it. No job here draws a diagram, so no job needs it.
+  PUPPETEER_SKIP_DOWNLOAD: 'true'
 
 jobs:
   # ── Docs-only PRs skip the heavy jobs ──────────────────────────────────────
@@ -1590,6 +1593,37 @@ jobs:
           rm -rf nvim/lsp-servers/node_modules
           bun install --cwd nvim/lsp-servers --frozen-lockfile
           rm -f nvim/lsp-servers/bunfig.toml
+
+      # The same four checks for the second bun tree, nvim/diagrams: mermaid-cli,
+      # which [wezterm] installs for nvim's markdown reader. Its own steps, so a
+      # failure says which tree it is in.
+      - name: Install mermaid-cli
+        run: bun install --cwd nvim/diagrams --frozen-lockfile
+
+      - name: No known advisories in the mermaid-cli tree
+        run: bun audit --cwd nvim/diagrams
+
+      - name: nvim/diagrams yarn.lock matches bun.lock
+        run: |
+          set -euo pipefail
+          bun install --cwd nvim/diagrams --yarn --frozen-lockfile
+          if ! git diff --exit-code -- nvim/diagrams/yarn.lock; then
+            echo
+            echo "yarn.lock is stale. Regenerate it:"
+            echo "    bun install --cwd nvim/diagrams --yarn"
+            exit 1
+          fi
+
+      - name: Scan the mermaid-cli tree for malicious packages (Socket, CI only)
+        run: |
+          set -euo pipefail
+          cat > nvim/diagrams/bunfig.toml <<'TOML'
+          [install.security]
+          scanner = "@socketsecurity/bun-security-scanner"
+          TOML
+          rm -rf nvim/diagrams/node_modules
+          bun install --cwd nvim/diagrams --frozen-lockfile
+          rm -f nvim/diagrams/bunfig.toml
 
   # ── [wezterm] ──────────────────────────────────────────────────────────────
   wezterm:

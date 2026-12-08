@@ -8,6 +8,9 @@ version: 2
 #                     a package.json is what made them visible at all — Mason's
 #                     copies live in ~/.local/share/nvim/mason, untracked and
 #                     unwatched.
+#   nvim/diagrams     mermaid-cli, for nvim's markdown reader. The second bun
+#                     tree: everything below about bun.lock and yarn.lock
+#                     applies to it as well.
 #   tui               the Rust workspace. Cargo.lock already raised ALERTS
 #                     without this entry; what it adds is version-update PRs,
 #                     which `make install` applies (`cargo install --locked`).
@@ -118,6 +121,28 @@ updates:
       # lib/tsserver.js, which TypeScript 7 doesn't ship. The fix was #8, moving
       # to TypeScript 7's own `tsc --lsp`, and the ignore that held typescript
       # back went with it.
+
+  # mermaid-cli, which draws Mermaid blocks in nvim's markdown reader. A second
+  # bun tree, because only a machine with a screen installs it (deps.conf,
+  # [wezterm]). Everything said above about bun.lock and yarn.lock holds here.
+  - package-ecosystem: "bun"
+    directory: "/nvim/diagrams"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "nvim"
+    labels:
+      - "dependencies"
+    cooldown:
+      default-days: 7
+    groups:
+      diagrams:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   # The tui/ workspace: dots, font's lib (by path), and roest1/tui-core,
   # a git dependency this bumps to tui-core's main. tui-core is ours, so it skips
