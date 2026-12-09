@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154  # model, effort, used, ... are set by the jq eval
-# Claude Code status line (claude/settings.json, `statusLine`):
+# Claude Code status line (claude/settings.json, `statusLine`; to install it on its own,
+# README.md beside this file):
 #
 #   Opus 5.5 high · dotfiles main · ▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉│▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉ 177k/400k/1M · weekly (42% all, 18% fable) · resets 2d 15h
 #

@@ -201,7 +201,7 @@ uv/              [uv]
 nvim/            [nvim] — its own Makefile and README
 wezterm/         [wezterm] — config; fonts/ is roest1/fonts
 tui/             [tui] — dots; theme/ and github/ are roest1/theme-tui, roest1/github-tui
-claude/          [claude]
+claude/          [claude]; statusline/ installs on its own (its README)
 git-autofetch/   [git-autofetch] — the script, its systemd units, the shell notice
 docs/decisions/  why things are the way they are
 ```
