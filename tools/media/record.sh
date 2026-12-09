@@ -16,15 +16,22 @@
 # These are public, so a recording must not depend on, show or change this
 # machine: config, runtime and state go to a scratch directory (the repo's
 # default theme, no keymap counts, no shell history) and the shell is
-# tools/media/bashrc, which never reads ~/.bash_local or a plugin. gh's login is
-# the exception; the github clip needs it.
+# tools/media/bashrc, which never reads ~/.bash_local or a plugin. Home, and the
+# data and cache directories under it, are still this machine's: nvim's plugins
+# and mise's tools live there.
+#
+# No clip uses this machine's gh login. A clip that sets INVENTED=1 gets
+# github-tui's invented account: the gh from tui/github/shots/bin first on PATH,
+# which answers from a file and never reaches GitHub, and the clones its setup
+# makes as $GITHUB_DIR. So what is filmed is nobody's account, and no key in a
+# clip can change a real repo.
 #
 # Xvfb is not in deps.conf: only a machine that records needs it, and a section
 # there would install it on all of them.
 #
 # A clip is a file that defines clip(), from the helpers below. $SHELL_PANE is
-# the pane it starts in. An optional setup() runs before recording starts, and
-# ROWS sets the window's height.
+# the pane it starts in. An optional setup() runs before recording starts, ROWS
+# sets the window's height, and INVENTED=1 is the paragraph above.
 #####################################################################
 set -euo pipefail
 
@@ -102,7 +109,7 @@ record() {
   trap cleanup EXIT
   trap 'exit 130' INT TERM
 
-  ROWS=34
+  ROWS=34 INVENTED=''
   # shellcheck source=/dev/null
   source "$HERE/clips/$name.sh"
 
@@ -115,7 +122,21 @@ record() {
   # Here from the start, so wezterm watches it and `theme` repaints the window.
   : >"$WORK/config/dotfiles/theme.conf"
 
-  export GH_CONFIG_DIR="${GH_CONFIG_DIR:-$CONFIG/gh}" GITHUB_DIR="$WORK/github"
+  # An empty gh config: nothing filmed is signed in as this machine's account.
+  export GH_CONFIG_DIR="$WORK/gh" GITHUB_DIR="$WORK/github"
+  unset GH_TOKEN GITHUB_TOKEN GH_HOST MEDIA_FIRST
+  if [[ -n "$INVENTED" ]]; then
+    local shots="$ROOT/tui/github/shots"
+    [[ -x "$shots/bin/gh" && -x "$shots/setup" ]] || {
+      echo "  tui/github has no shots/: git submodule update --init tui/github" >&2
+      return 1
+    }
+    # Its clones in place of this repo's, and its gh ahead of the real one:
+    # tools/media/bashrc puts MEDIA_FIRST first on the recorded shell's PATH.
+    rm "$WORK/github/dotfiles"
+    "$shots/setup"
+    export MEDIA_FIRST="$shots/bin"
+  fi
   # mise records which config files it trusts here; without it nvim's shim stops to ask.
   export MISE_STATE_DIR="${MISE_STATE_DIR:-$STATE/mise}"
   export XDG_CONFIG_HOME="$WORK/config" XDG_STATE_HOME="$WORK/state" XDG_RUNTIME_DIR="$WORK/run"

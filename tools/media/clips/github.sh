@@ -1,12 +1,18 @@
-# github, on this public repo only. It can edit the repo it shows, so nothing
-# here presses enter except on the repo's own row, and every key waits for the
-# screen it is meant for. It stays off the secrets and account tabs.
-# shellcheck shell=bash
+# github, on github-tui's invented account (record.sh, INVENTED): its stand-in gh
+# answers every request, so this films nobody's account and no key here can
+# change a repo. Every key still waits for the screen it is meant for.
+# shellcheck shell=bash disable=SC2034
+
+INVENTED=1
 
 clip() {
   local p=$SHELL_PANE
   run "$p" github
-  wait_for "$p" 'enter open · o browser'
+  wait_for "$p" 'lighthouse'
+  sleep 1
+  type_in "$p" '/lighthouse'
+  sleep 0.6
+  keys "$p" $'\r'
   sleep 1
   keys "$p" $'\r'
   wait_for "$p" 'all branches'

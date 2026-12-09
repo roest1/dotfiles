@@ -5,6 +5,8 @@ unset HISTFILE
 media_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export DOTFILES_ROOT="$media_root" EDITOR=nvim
 export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$HOME/.cargo/bin:$PATH"
+# A clip's stand-ins (record.sh, INVENTED) go ahead of everything above.
+[[ -z "${MEDIA_FIRST:-}" ]] || export PATH="$MEDIA_FIRST:$PATH"
 source "$media_root/bash/bash_theme"
 source "$media_root/bash/bash_productivity"
 source "$media_root/bash/bash_git"
