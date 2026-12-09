@@ -1,0 +1,14 @@
+# The shell in a recording: this repo's commands and colors, and nothing of this
+# machine's (no ~/.bashrc, so no ~/.bash_local and no plugin). The prompt is a
+# plain one because roest1/PS1 prints user@host.
+unset HISTFILE
+media_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+export DOTFILES_ROOT="$media_root" EDITOR=nvim
+export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$HOME/.cargo/bin:$PATH"
+# A clip's stand-ins (record.sh, INVENTED) go ahead of everything above.
+[[ -z "${MEDIA_FIRST:-}" ]] || export PATH="$MEDIA_FIRST:$PATH"
+source "$media_root/bash/bash_theme"
+source "$media_root/bash/bash_productivity"
+source "$media_root/bash/bash_git"
+source "$media_root/bash/bash_github"
+PS1='\[\e[1;38;5;75m\]\W\[\e[0m\] $ '

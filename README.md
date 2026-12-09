@@ -193,7 +193,7 @@ Makefile         reads sections from deps.conf
 bootstrap.sh     curl-able fresh-machine entry point
 install.sh       symlinks (backs up what it replaces, prunes orphaned links)
 lib/             the engine: parser, providers, installers, status, plugins
-tools/           adopt.sh, usage.sh, mise and lint helpers
+tools/           adopt.sh, usage.sh, mise and lint helpers; media/ records demo clips (make media)
 bash/            [bash] — bashrc and the files it sources
 ps1/             submodule: roest1/PS1, linked as ~/.bash_prompt
 git/             gitconfig, plus GitHub setup notes
