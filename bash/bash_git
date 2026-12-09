@@ -63,6 +63,35 @@ gdiff() {
 alias gfetcho='git fetch origin'
 alias gpullo='git pull origin'
 
+# ─── Tab completion for the aliases ──────────────────────────────────────────
+# bash-completion loads git's completion only on the first `git <TAB>`, so
+# `__git_complete` (git's public hook for aliases) does not exist yet here.
+# Loading it now costs ~4 ms a shell.
+if ! declare -F __git_complete >/dev/null && [ -r /usr/share/bash-completion/completions/git ]; then
+  # shellcheck source=/dev/null
+  . /usr/share/bash-completion/completions/git
+fi
+if declare -F __git_complete >/dev/null; then
+  __git_complete gchecko _git_checkout
+fi
+
+# gpullo/gpusho bake `origin` into the alias, so git's own pull/push completer
+# would read the branch you type as the remote and offer remote names. Complete
+# from local refs instead (never the network): origin's branches for a pull,
+# local branches for a push.
+_g_origin_branches() {
+  local cur=${COMP_WORDS[COMP_CWORD]}
+  mapfile -t COMPREPLY < <(compgen -W "$(git for-each-ref --format='%(refname:lstrip=3)' \
+    refs/remotes/origin 2>/dev/null | grep -vx HEAD)" -- "$cur")
+}
+_g_local_branches() {
+  local cur=${COMP_WORDS[COMP_CWORD]}
+  mapfile -t COMPREPLY < <(compgen -W "$(git for-each-ref --format='%(refname:short)' \
+    refs/heads 2>/dev/null)" -- "$cur")
+}
+complete -F _g_origin_branches gpullo
+complete -F _g_local_branches gpusho gpushfo
+
 # gprune: fetch + prune remotes + delete local branches whose remote is gone.
 # -y deletes without asking. git-autofetch prunes the remote-tracking refs on
 # its own and never deletes a local branch, so this is the only thing that does.
