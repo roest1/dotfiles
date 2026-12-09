@@ -841,7 +841,7 @@ dotfiles() { _cd_dir "$DOTFILES_ROOT"; }
 reload() {
     # shellcheck source=/dev/null  # runtime path, not resolvable at lint time
     source ~/.bashrc
-    echo "Reloaded ~/.bashrc"
+    echo "Sourced ~/.bashrc"
 }
 
 # ─── fonts ───────────────────────────────────────────────────────────────────
