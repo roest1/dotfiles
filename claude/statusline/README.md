@@ -66,18 +66,19 @@ off.
 
 ## What it shows
 
-```
-Opus 5.5 high · dotfiles main · ▉▉▉▉▉▉▉▉▉▉▉▉▉│▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉ 177k/400k/1M · weekly (44% all, 61% fable) · resets 2d 15h
-```
+![The end of a Claude Code reply, the empty input box, and under it the status line: Opus 5.5 medium, dotfiles main, a context bar with its auto-compact mark at 36k/400k/1M, and weekly 47% all, 65% fable, resets 2d 0h](session.png)
+
+A real session at 136 columns, in a clone of this repo, with `command` pointed at the
+clone's `statusline.sh` as above.
 
 | Part | Meaning |
 | --- | --- |
-| `Opus 5.5 high` | the model and its effort; `no-think` and `fast` when they apply |
+| `Opus 5.5 medium` | the model and its effort; `no-think` and `fast` when they apply |
 | `dotfiles main` | the repo (or the folder, outside one) and its branch, plus `REBASE`, `MERGING` or `CHERRY-PICKING` mid-operation |
 | `▉▉▉│▉▉▉` | the context window. `│` is where auto-compact starts: `CLAUDE_CODE_AUTO_COMPACT_WINDOW` when set, else 400k on a 1M window, else the window itself. Cells past it are darker |
-| `177k/400k/1M` | tokens used, the auto-compact mark, the window |
-| `weekly (44% all, 61% fable)` | the plan's weekly limits; the Fable figure needs `statusline-usage.sh` |
-| `resets 2d 15h` | when the weekly limit resets |
+| `36k/400k/1M` | tokens used, the auto-compact mark, the window |
+| `weekly (47% all, 65% fable)` | the plan's weekly limits; the Fable figure needs `statusline-usage.sh` |
+| `resets 2d 0h` | when the weekly limit resets |
 
 The bar takes whatever width the rest leaves, so the limits end flush right. When the
 terminal is too narrow, the Fable figure goes first, then the bar moves to a line of its own,
