@@ -187,8 +187,10 @@ record() {
   wait "$ff" 2>/dev/null || true
   ff=''
 
+  # The palette comes from whole frames. stats_mode=diff counts only the pixels
+  # that change, so text that holds still loses its color: orange came out white.
   ffmpeg -hide_banner -loglevel error -nostdin -i "$WORK/clip.mp4" -filter_complex \
-    'fps=12,scale=1000:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle' \
+    'fps=12,scale=1000:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle' \
     -y "$WORK/clip.gif"
   ffmpeg -hide_banner -loglevel error -nostdin -sseof -0.5 -i "$WORK/clip.mp4" -update 1 -y "$WORK/clip.png"
 
