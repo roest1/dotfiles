@@ -123,5 +123,10 @@
     "anthropic-skills:pptx": "off",
     "anthropic-skills:skill-creator": "off",
     "anthropic-skills:xlsx": "off"
+  },
+  "statusLine": {
+    "command": "s=$(readlink \"$HOME/.claude/settings.json\" 2>/dev/null) && \"${s%/*}/statusline.sh\"",
+    "refreshInterval": 1,
+    "type": "command"
   }
 }

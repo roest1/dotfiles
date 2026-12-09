@@ -55,6 +55,7 @@ PATTERNS=(
   .githooks/pre-commit
   .githooks/post-merge
   claude/tab-state.sh
+  'claude/statusline*.sh'
 )
 
 # Is this path one of ours? Used for the caller-supplied list, where the
