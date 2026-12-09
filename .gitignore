@@ -19,6 +19,11 @@ nvim/lsp-servers/node_modules
 # the "Scan for malicious packages" step in .github/workflows/ci.yml.
 nvim/lsp-servers/bunfig.toml
 
+# The same two for mermaid-cli's tree: installed by
+# `bun install --cwd nvim/diagrams`, and scanned in CI the same way.
+nvim/diagrams/node_modules
+nvim/diagrams/bunfig.toml
+
 # Rust build output. Not a secret and not in the spirit of the lines above —
 # it is here because tui/ is the repo's first compiled tree and `cargo build`
 # drops a multi-hundred-megabyte target/ next to the sources.

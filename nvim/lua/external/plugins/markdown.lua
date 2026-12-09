@@ -9,8 +9,9 @@
 -- headings. Its OSC 66 text sizing only runs on Kitty (WezTerm drops the
 -- sequence and its text), and the fork's image headings need kitty Unicode
 -- placeholders, which WezTerm does not draw. scaled_markdown sends sixel to
--- WezTerm, which WezTerm does draw. The cost: it shows ![images] as their alt
--- text, not as pictures.
+-- WezTerm, which WezTerm does draw. It draws local images as pictures the
+-- same way, plays GIFs and local videos, and draws display math and Mermaid
+-- blocks as pictures.
 --
 -- The look is GitHub's (GFM, dark theme): its heading scale, its font, no
 -- icons or pills on headings, its bullets, its alert icons and colors.
@@ -20,7 +21,9 @@
 -- transparent terminal.
 --
 -- What GitHub does that this cannot: the rule under # and ## headings, code
--- blocks without a border or language label, and pictures.
+-- blocks without a border or language label, and remote images. Only a local
+-- file is drawn; a URL keeps its icon and alt text, and so do several images
+-- on one line (badges).
 --
 -- enabled = false: nothing renders on open; :Render is the only switch.
 
@@ -36,7 +39,16 @@ local gh = {
   danger = '#f85149', -- CAUTION
 }
 
+-- The widest the rendering gets, in columns.
+local READING_WIDTH = 90
+
 -- Octicons, the icon set GitHub draws its alerts with, from the Nerd Font.
+-- mermaid-cli, from the tree `make install wezterm` installs (deps.conf). The
+-- path goes through the ~/.config/nvim symlink into the dotfiles clone, like
+-- lsp_servers.lua's. A machine that never installed it has no file here, and
+-- the plugin then leaves a Mermaid block as a code block.
+local mmdc = vim.fs.joinpath(vim.fn.stdpath 'config', 'diagrams', 'node_modules', '.bin', 'mmdc')
+
 local oct = {
   info = '\u{f449} ',
   light_bulb = '\u{f400} ',
@@ -47,10 +59,64 @@ local oct = {
 }
 
 return {
-  add = { 'https://github.com/ETieppo/scaled_markdown.nvim' },
+  -- The fork's feat/mermaid branch, not ETieppo's master. It is the top of a
+  -- stack: pictures and video (ETieppo/scaled_markdown.nvim#9 and #10, not
+  -- merged yet), then feat/latex-pictures (math) and feat/mermaid (diagrams),
+  -- which are draft pull requests 12 and 13 on the fork and have none upstream
+  -- yet. When all of it is merged, this goes back to
+  -- 'https://github.com/ETieppo/scaled_markdown.nvim'.
+  --
+  -- The branches are rebased while they are reviewed, and a rebase takes the
+  -- pinned commit off the branch, so a fresh install could no longer fetch the
+  -- pin. After one: `:lua vim.pack.update { 'scaled_markdown.nvim' }`, then
+  -- commit the lockfile.
+  add = {
+    {
+      src = 'https://github.com/roest1/scaled_markdown.nvim',
+      version = 'feat/mermaid',
+    },
+  },
   setup = function()
     require('scaled_markdown').setup {
       enabled = false,
+      -- At most READING_WIDTH columns wide, like GitHub's one column: tables
+      -- wrap their cells at it, and headings, code blocks, rules and pictures
+      -- stop at it. Without it the plugin takes the whole window, so in a wide
+      -- terminal a table ran far past paragraphs that are wrapped in the file
+      -- at 85-90. A paragraph written as one long line is not capped: nvim
+      -- wraps that at the window's edge, and nothing can reflow it.
+      max_width = READING_WIDTH,
+      -- Pictures and video take the plugin's defaults, which are all on, so
+      -- there is no `images` table here. Local images are drawn, GIFs and
+      -- videos play (12 frames a second), and j and k scroll past a picture
+      -- a row at a time (`images.smooth_scroll`). On a picture's line, `f` is
+      -- full screen and <CR> plays or pauses. They need `magick` (ImageMagick
+      -- 7) and, for video, `ffmpeg`: without them an image keeps its icon and
+      -- alt text, and `:checkhealth scaled_markdown` says which is missing.
+      -- deps.conf installs both with the terminal, under [wezterm].
+      --
+      -- Math takes the defaults too, but for `latex.baseline` below: RaTeX
+      -- draws it, which the plugin looks for on PATH as `ratex-render`
+      -- (wezterm/deps.sh puts it there). That is a formula alone on its line
+      -- or in `$$`, and math inside a sentence, a table cell and a heading. A
+      -- formula too tall for the one row it gets in a sentence, and all math
+      -- on a machine without RaTeX, is laid out in Unicode as before.
+      --
+      -- A ```mermaid block is drawn by mermaid-cli, in the colorscheme's
+      -- colors. One browser start draws every diagram on screen, about two
+      -- seconds, and each picture is cached, so a diagram is drawn once. The
+      -- plugin stops that browser reaching the network, so opening someone
+      -- else's file fetches nothing. A diagram that does not parse stays a
+      -- code block with Mermaid's error as a diagnostic.
+      --
+      -- Off without node: mermaid-cli runs on node and not on bun
+      -- (docs/decisions/bun.md and the [wezterm] block in deps.conf), and
+      -- node is machine state that this repo does not install. With it off, a
+      -- Mermaid block is a code block, and no diagram shows an error for a
+      -- runtime that is not there.
+      diagrams = {
+        mermaid = { enabled = vim.fn.executable 'node' == 1, command = mmdc },
+      },
       -- The cursor's line stays rendered in normal mode. Both are needed:
       -- `reveal` is the plugin taking its decorations off that line, and
       -- 'concealcursor' is nvim showing the hidden markup on it. Insert mode
@@ -114,27 +180,9 @@ return {
         inline_code = { delimiter_replacement = '' },
         image = { icon = oct.image },
         thematic_break = { character = '━', fg = gh.border },
+        latex = { baseline = 0.28 },
       },
     }
-    -- Draw everything at most READING_WIDTH columns wide, like GitHub's one
-    -- column: tables wrap their cells at it, and rules and headings stop at
-    -- it. The plugin otherwise takes the whole window, so in a wide terminal
-    -- a table ran far past paragraphs that are wrapped in the file at 85-90.
-    -- A paragraph written as one long line is not capped: nvim wraps that at
-    -- the window's edge, and nothing can reflow it to this width.
-    --
-    -- This reaches into the plugin's internals, hence the pcall: it has no
-    -- width option yet. Every width it uses comes from this one function.
-    -- Replace it with `max_width = READING_WIDTH` in the setup above once
-    -- ETieppo/scaled_markdown.nvim#6 is merged.
-    local READING_WIDTH = 90
-    local ok_g, geometry = pcall(require, 'scaled_markdown.core.render.window_geometry')
-    if ok_g and type(geometry.text_area_width) == 'function' then
-      local window_width = geometry.text_area_width
-      geometry.text_area_width = function(win)
-        return math.min(window_width(win), READING_WIDTH)
-      end
-    end
 
     vim.api.nvim_create_user_command('Render', function()
       vim.cmd 'ScaledMarkdown toggle'

@@ -18,4 +18,4 @@ fi
 # Units are symlinks into this repo, so an edit lands on the next reload.
 systemctl --user daemon-reload
 systemctl --user enable --now git-autofetch.timer
-echo "  ✅ git-autofetch.timer enabled — fetches every 20 min, never pulls; logs: journalctl --user -u git-autofetch"
+echo "  ✅ git-autofetch.timer enabled — fetches and prunes every 20 min, never pulls; logs: journalctl --user -u git-autofetch"

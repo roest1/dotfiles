@@ -1,5 +1,5 @@
 [Unit]
-Description=git fetch dotfiles, its plugins and ~/github repos (never pulls or merges)
+Description=git fetch --prune dotfiles, its plugins and ~/github repos (never pulls or merges)
 After=network-online.target
 
 [Service]

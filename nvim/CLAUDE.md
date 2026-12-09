@@ -12,7 +12,10 @@ The editor toolchain is declared in the parent repo's `../deps.conf` under `[nvi
 
 Run `:checkhealth external` to verify tool availability — logic in `lua/external/health.lua`.
 
-**JavaScript tools run under bun, with no node.** The six JS language servers and `prettier`
+**JavaScript tools run under bun, with no node**, except one: mermaid-cli, in
+`diagrams/package.json`, which `:Render` uses to draw Mermaid blocks where there is a
+node, and which `[wezterm]` installs, not `[nvim]`. It does not run on bun; see
+`diagrams/README.md` before changing that. The six JS language servers and `prettier`
 live in `lsp-servers/package.json`, installed by `bun` and run as `bun <path>`: servers via
 explicit `cmd` overrides in `lua/external/lsp_servers.lua`, prettier via the `formatters`
 block in `plugins/formatter.lua`. Mason was removed because it installs npm packages by

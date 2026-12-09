@@ -1,6 +1,17 @@
 local wezterm = require("wezterm")
 local act = wezterm.action
-local config = wezterm.config_builder()
+
+-- A plain table, not wezterm.config_builder(). The builder checks every
+-- assignment as it is made, about 6ms each and 80ms for this file, and every
+-- tab switch that changes the window's font re-runs the file with the window
+-- frozen (apply_overrides, at the bottom).
+--
+-- What that gives up: wezterm ignores a misspelled key in a plain table without
+-- a word. So the builder is still here, to check the config with, and
+-- `make test` runs it:
+--
+--   WEZTERM_CONFIG_CHECK=1 wezterm ls-fonts >/dev/null
+local config = os.getenv("WEZTERM_CONFIG_CHECK") and wezterm.config_builder() or {}
 
 -- One file. shared.lua was split out for a Windows entry point, retired
 -- 2026-11-21, and folded back in 2026-11-23.
@@ -1115,24 +1126,12 @@ table.insert(config.keys, {
 		wezterm.GLOBAL["pad_" .. tostring(window:window_id())] = next_index
 		apply_overrides(window, pane)
 
-		-- The level is set whether or not THIS pane is Claude, and the toast says
-		-- which of those just happened. Refusing on a non-Claude pane would be
-		-- the tidier-looking rule and the worse one: the setting is a property of
-		-- the window, so you would be unable to arm it from the shell tab you
-		-- happen to be in, and the key would read as broken. Setting it silently
-		-- is the same key reading as broken for a different reason — nothing
-		-- moves — so the toast carries the missing half.
-		local pct = PAD_LEVELS[next_index]
-		local msg
-		if pct == 0 then
-			msg = "gutters off — full width"
-		else
-			msg = ("gutters %d%% a side — text gets %d%% of the window"):format(pct, 100 - 2 * pct)
-			if not is_claude_pane(pane:get_title() or "", pane:get_foreground_process_name() or "") then
-				msg = msg .. "\n(applies while a Claude pane has focus)"
-			end
-		end
-		window:toast_notification("wezterm reader mode", msg, nil, 2000)
+		-- The level is set whether or not THIS pane is Claude: refusing on a
+		-- non-Claude pane would leave you unable to arm it from the shell tab you
+		-- happen to be in. No toast says which level you landed on. It used to,
+		-- but GNOME keeps a notification up until it is dismissed (the timeout is
+		-- a hint it ignores), and the window resizing is answer enough. From a
+		-- shell tab nothing moves until a Claude pane has focus.
 	end),
 })
 

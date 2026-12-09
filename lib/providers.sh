@@ -27,7 +27,16 @@ provider_install() {
   # Already present? Nothing to do — this is what makes running several
   # sections in a row cheap when they share tools (rg and fd are in both
   # [bash] and [nvim]).
+  #
+  # Except on a mise lane, where present is not the same as current:
+  # mise_install makes its own check, and moves a tool that the global mise
+  # config lists onto mise.toml's pin. Stopping here instead left every bumped
+  # pin unapplied while printing ✅.
   if command -v "$cmd" >/dev/null 2>&1; then
+    if [[ "|$spec|" == *"|mise|"* ]]; then
+      mise_install "$cmd" "$pkg"
+      return
+    fi
     echo "  ✅ $cmd"
     return 0
   fi
