@@ -841,7 +841,16 @@ dotfiles() { _cd_dir "$DOTFILES_ROOT"; }
 reload() {
     # shellcheck source=/dev/null  # runtime path, not resolvable at lint time
     source ~/.bashrc
-    echo "Sourced ~/.bashrc"
+    echo "Sourced ~/.bashrc into the current shell."
+}
+
+if [ -n "$RESPAWNED" ]; then
+    echo "Restarted shell."
+    unset RESPAWNED
+fi
+
+respawn() {
+    RESPAWNED=1 exec "$BASH"
 }
 
 # ─── fonts ───────────────────────────────────────────────────────────────────
