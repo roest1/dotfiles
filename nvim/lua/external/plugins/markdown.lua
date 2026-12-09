@@ -95,9 +95,11 @@ return {
       -- alt text, and `:checkhealth scaled_markdown` says which is missing.
       -- deps.conf installs both with the terminal, under [wezterm].
       --
-      -- Math takes the defaults too: a formula alone on its line or in `$$` is
-      -- drawn by RaTeX, which the plugin looks for on PATH as `ratex-render`
-      -- (wezterm/deps.sh puts it there). Math inside a sentence, and all math
+      -- Math takes the defaults too, but for `latex.baseline` below: RaTeX
+      -- draws it, which the plugin looks for on PATH as `ratex-render`
+      -- (wezterm/deps.sh puts it there). That is a formula alone on its line
+      -- or in `$$`, and math inside a sentence, a table cell and a heading. A
+      -- formula too tall for the one row it gets in a sentence, and all math
       -- on a machine without RaTeX, is laid out in Unicode as before.
       --
       -- A ```mermaid block is drawn by mermaid-cli, in the colorscheme's
