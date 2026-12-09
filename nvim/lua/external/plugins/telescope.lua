@@ -9,26 +9,25 @@
 --     regex and back, keeping what you typed. The prompt title says which.
 --   * Hidden files are searched, .git/ is not. Half of a dotfiles repo starts
 --     with a dot.
---   * The search starts at the repo containing what you are looking at (the
---     oil directory or the current file), not at wherever nvim was launched.
---     Outside a repo it is that directory itself. The prompt title shows it.
+--   * The search starts where you are looking, not at wherever nvim was
+--     launched. In oil it is the directory oil shows, exactly (`-` first to
+--     widen it). In a file it is the repo holding the file, or the file's
+--     directory outside a repo. The prompt title shows it.
 
 -- rg does both jobs so there is one set of rules for what is visible.
 local VISIBLE = { '--hidden', '--glob', '!**/.git/*' }
 
 local function search_root()
-  local dir
   local ok, oil = pcall(require, 'oil')
-  if ok then
-    dir = oil.get_current_dir()
+  local oil_dir = ok and oil.get_current_dir()
+  if oil_dir then
+    return oil_dir
   end
-  if not dir then
-    local name = vim.api.nvim_buf_get_name(0)
-    if vim.bo.buftype == '' and name ~= '' then
-      dir = vim.fs.dirname(name)
-    end
+  local dir = vim.uv.cwd()
+  local name = vim.api.nvim_buf_get_name(0)
+  if vim.bo.buftype == '' and name ~= '' then
+    dir = vim.fs.dirname(name)
   end
-  dir = dir or vim.uv.cwd()
   return vim.fs.root(dir, '.git') or dir
 end
 
