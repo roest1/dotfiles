@@ -5,11 +5,10 @@ effort, repo and branch, a bar of the whole context window with the auto-compact
 and the plan's weekly limits. It is part of [roest1/dotfiles](../../README.md), and it is
 also two files you can install on their own.
 
-![The status line at 136, 124 and 96 columns: model, repo and branch, the context bar with its auto-compact mark, and the weekly limits; at 96 columns the bar moves to a line of its own](https://github.com/roest1/dotfiles/blob/c3d94ab1b61370cb054b026dc96d70b38401465a/pr-208/statusline-after.png?raw=true)
+![The status line at 136, 124 and 96 columns: model, repo and branch, the context bar filling with its auto-compact mark, and the weekly limits; at 96 columns the bar moves to a line of its own](demo.gif)
 
-The same line at three widths. It refreshes every second, so the bar eases to a new fill and
-a sheen walks along it while Claude is working:
-[animated](https://github.com/roest1/dotfiles/blob/c3d94ab1b61370cb054b026dc96d70b38401465a/pr-208/statusline-after.gif?raw=true).
+The same line at three widths, from made-up input. It refreshes every second, so the bar
+eases to a new fill and a sheen walks along it while Claude is working.
 
 ## Install
 
