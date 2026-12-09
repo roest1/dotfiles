@@ -919,6 +919,7 @@ h() {
     gchecko / gcheckob checkout / checkout -b
     gb                 branch
     gbd                safe delete (-d) branch
+    gdiff              Side-by-side diff (git diff's arguments)        [delta]
     gfetcho / gpullo   fetch origin / pull origin
     gprune             Fetch + delete branches with gone remotes
 
@@ -1064,7 +1065,7 @@ findword — whole-word grep across project
   Depends on: rg (ripgrep)
 HELP
       ;;
-    gs*|gc*|gpush*|gb*|gfetch*|gpull*)
+    gs*|gc*|gpush*|gb*|gdiff|gfetch*|gpull*)
       cat <<'HELP'
 Git aliases — short forms for daily git commands
 
@@ -1079,6 +1080,7 @@ Git aliases — short forms for daily git commands
   gcheckob <br>         git checkout -b <branch>
   gb                    git branch
   gbd                   git branch -d
+  gdiff [args]          git diff, side by side in delta (plain without it)
   gfetcho               git fetch origin
   gpullo                git pull origin
 

@@ -48,6 +48,18 @@ gb() {
 
 alias gbd='git branch -d'
 
+# gdiff: git diff, side by side with syntax colors. Takes git diff's arguments.
+# The pager is set here and not in git/gitconfig, because that file is linked on
+# machines without delta, and two columns are cramped as the default everywhere.
+gdiff() {
+  if command -v delta >/dev/null 2>&1; then
+    # GIT_PAGER, not core.pager: an exported GIT_PAGER beats core.pager.
+    GIT_PAGER='delta --side-by-side --line-numbers' git diff "$@"
+  else
+    git diff "$@"
+  fi
+}
+
 alias gfetcho='git fetch origin'
 alias gpullo='git pull origin'
 
