@@ -844,13 +844,15 @@ reload() {
     echo "Sourced ~/.bashrc into the current shell."
 }
 
-if [ -n "$RESPAWNED" ]; then
-    echo "Restarted shell."
-    unset RESPAWNED
-fi
-
+# Refuses while jobs exist: exec kills stopped jobs (a Ctrl+Z'd nvim) and the
+# new shell cannot see running ones, and unlike `exit` it gives no warning.
 respawn() {
-    RESPAWNED=1 exec "$BASH"
+    if [[ -n $(jobs -p) ]]; then
+        echo "respawn: this shell has jobs (see: jobs); exec would kill the stopped ones" >&2
+        return 1
+    fi
+    echo "Replacing this shell with a fresh bash."
+    exec "$BASH"
 }
 
 # ─── fonts ───────────────────────────────────────────────────────────────────
@@ -970,6 +972,7 @@ h() {
                        sections THIS machine sweeps
     dotfiles           cd to the dotfiles clone
     reload             Re-source ~/.bashrc
+    respawn            Replace this shell with a fresh bash
 
   Neovim (see :help dotfiles-commands)
     :Copy              Copy directory files to clipboard
