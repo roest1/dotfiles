@@ -21,9 +21,9 @@ Move around~
     <C-h/j/k/l>     Move to the split on that side
     L               End of line
 
-Both searches cover the repo that holds what you are looking at (the oil
-directory or the current file), hidden files included; the prompt title says
-where. Grep reads what you type as plain text, so `setup(` and `[nvim]` find
+In oil, both searches cover the directory oil shows (press - first to widen
+it); in a file, the repo that holds it. Hidden files are included; the prompt
+title says where. Grep reads what you type as plain text, so `setup(` and `[nvim]` find
 exactly that. Inside the grep prompt, <C-e> switches to regex and back.
 
 Inside oil~
