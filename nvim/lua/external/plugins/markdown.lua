@@ -61,9 +61,9 @@ local oct = {
 return {
   -- The fork's feat/mermaid branch, not ETieppo's master. It is the top of a
   -- stack: pictures and video (ETieppo/scaled_markdown.nvim#9 and #10, not
-  -- merged yet), then feat/generated-pictures, feat/latex-pictures (math) and
-  -- feat/mermaid (diagrams), which have no pull request upstream yet. When all
-  -- of it is merged, this goes back to
+  -- merged yet), then feat/latex-pictures (math) and feat/mermaid (diagrams),
+  -- which are draft pull requests 12 and 13 on the fork and have none upstream
+  -- yet. When all of it is merged, this goes back to
   -- 'https://github.com/ETieppo/scaled_markdown.nvim'.
   --
   -- The branches are rebased while they are reviewed, and a rebase takes the
