@@ -48,6 +48,8 @@ PATTERNS=(
   'lib/*.sh'
   '*/deps.sh'
   'tools/*.sh'
+  'tools/media/*.sh'
+  'tools/media/clips/*.sh'
   git-autofetch/git-autofetch
   'git-autofetch/*.bash'
   .githooks/pre-commit

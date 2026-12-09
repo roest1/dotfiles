@@ -67,7 +67,7 @@ $(eval $(ARGS):;@:)
 #
 # CI asserts this list stays complete, because the failure is invisible until
 # a path happens to share a target's name.
-.PHONY: help install link check status plugins lint sync prune test shell update sections mise-lock $(SECTIONS)
+.PHONY: help install link check status plugins lint sync prune test shell update sections mise-lock media $(SECTIONS)
 
 # One recipe line, not twelve, because lib/sgr.sh has to be sourced in the same
 # shell that uses it — make runs each recipe line in its own.
@@ -165,6 +165,10 @@ prune: ## Remove superseded mise tool versions (shows them first)
 mise-lock: ## Regenerate mise.toml from deps.conf and refresh mise.lock
 	@bash "$(DOTFILES_DIR)/tools/gen-mise.sh"
 	@cd "$(DOTFILES_DIR)" && mise lock
+
+# Needs Xvfb, which deps.conf does not install; tools/media/record.sh says why.
+media: ## Record the demo clips (CLIPS="tabs nvim" for only those)
+	@bash "$(DOTFILES_DIR)/tools/media/record.sh" $(CLIPS)
 
 test: ## Run the Lua unit tests (no plugins, no network)
 	@command -v nvim >/dev/null 2>&1 || { echo "nvim not installed — skipping"; exit 0; }
