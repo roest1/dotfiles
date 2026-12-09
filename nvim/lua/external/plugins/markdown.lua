@@ -178,6 +178,7 @@ return {
         inline_code = { delimiter_replacement = '' },
         image = { icon = oct.image },
         thematic_break = { character = '━', fg = gh.border },
+        latex = { baseline = 0.28 },
       },
     }
 
