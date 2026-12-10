@@ -1565,8 +1565,20 @@ jobs:
       # Fails on any advisory; an unfixable one gets --ignore=<id> with its reason.
       # GHSA-vfj7-8cjw-p6xm (braces <=3.0.3) has no fixed release and needs a
       # hostile glob in the editor's own config. Drop it once braces ships a fix.
+      # GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff
+      # (css-what <8.1.0) need an attacker's CSS selector. css-what arrives
+      # through vscode-markdown-languageservice > node-html-parser > css-select,
+      # and that service walks the parsed HTML itself and never runs a selector.
+      # nvim does not start the markdown server at all. The fix is css-what 8,
+      # ESM-only and two majors past css-select 5's ^6.1.0, so no override. Drop
+      # them once node-html-parser moves to css-select 7.
       - name: No known advisories in the language server tree
-        run: bun audit --cwd nvim/lsp-servers --ignore=GHSA-vfj7-8cjw-p6xm
+        run: >-
+          bun audit --cwd nvim/lsp-servers
+          --ignore=GHSA-vfj7-8cjw-p6xm
+          --ignore=GHSA-4x64-245j-54h4
+          --ignore=GHSA-2xp8-p559-r942
+          --ignore=GHSA-9j36-46c5-8qff
 
       # yarn.lock exists only for GitHub's dependency graph; it must match bun.lock.
       - name: yarn.lock matches bun.lock
