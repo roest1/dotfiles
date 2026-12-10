@@ -39,12 +39,36 @@
 #
 # Cost per run: one jq, no git (HEAD is read from the file), no other forks, plus a detached
 # usage fetch at most every 5 minutes and a detached GitHub fetch (statusline-github.sh) at
-# most once a minute per repo and branch. Never fails. Needs jq.
+# most once a minute per repo and branch, and for the status row a detached `git status`
+# (`statusline.sh --git`) at most every 3 seconds. Never fails. Needs jq.
 # The width Claude Code passed, taken before anything else runs: bash 5 re-reads the window
 # size after every external command (checkwinsize) whenever it has a terminal, and would
 # overwrite COLUMNS with the terminal's own width.
 cols=${COLUMNS:-120}
 shopt -u checkwinsize
+
+# `statusline.sh --git <worktree> <out file>`: the status row's working-tree counts, run
+# detached by the line itself (below), never by Claude Code. One `git status`, as the
+# prompt's, with --no-optional-locks so it never takes index.lock from under a commit
+# Claude is making. Writes, atomically:
+#   staged|unstaged|untracked|unmerged|ahead|behind|commit|written epoch
+if [[ "${1-}" == --git ]]; then
+  out=$(git -C "${2:?}" --no-optional-locks status --porcelain=v2 --branch 2>/dev/null) || exit 0
+  s=0 u=0 n=0 m=0 a=0 b=0 oid=
+  while IFS= read -r l; do
+    case "$l" in
+      '# branch.oid '*) oid=${l#'# branch.oid '} ;;
+      '# branch.ab '*) a=${l#'# branch.ab +'}; a=${a%% *}; b=${l##* -} ;;
+      '1 '* | '2 '*) [[ "${l:2:1}" == . ]] || (( ++s )); [[ "${l:3:1}" == . ]] || (( ++u )) ;;
+      '? '*) (( ++n )) ;;
+      'u '*) (( ++m )) ;;
+    esac
+  done <<<"$out"
+  [[ "$oid" =~ ^[0-9a-f]{40}$ ]] || oid=
+  printf '%d|%d|%d|%d|%d|%d|%s|%d\n' "$s" "$u" "$n" "$m" "$a" "$b" "$oid" "$EPOCHSECONDS" \
+    >"${3:?}.$$" 2>/dev/null && mv -f "$3.$$" "$3"
+  exit 0
+fi
 
 # `statusline.sh --setup`: what the line needs outside its own folder, run by whoever installs
 # it (claude/deps.sh in roest1/dotfiles; the README beside this file), never by Claude Code.
@@ -80,7 +104,7 @@ fi
 
 command -v jq >/dev/null 2>&1 || { printf 'status line: needs jq\n'; exit 0; }
 in=$(cat)
-here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+self="$(readlink -f "${BASH_SOURCE[0]}")"; here=${self%/*}
 rt="${XDG_RUNTIME_DIR:-/tmp}/claude-statusline"
 taps="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/statusline.d"
 
@@ -146,6 +170,11 @@ icon() {  # <out var> <width out var> <NAME> <default>
 }
 icon I_PUBLIC IW_PUBLIC PUBLIC 🌍; icon I_PRIVATE IW_PRIVATE PRIVATE 🔒
 icon I_PROTECTED IW_PROTECTED PROTECTED 🛡️; icon I_PR IW_PR PR '#'
+icon I_AHEAD IW_AHEAD AHEAD 🔼; icon I_BEHIND IW_BEHIND BEHIND 🔽
+icon I_CI_PASS IW_CI_PASS CI_PASS ✅; icon I_CI_FAIL IW_CI_FAIL CI_FAIL ❌; icon I_CI_RUN IW_CI_RUN CI_RUN ⏳
+# The status row in the prompt's colours: staged, unstaged, untracked, conflicted, CI.
+C_STAGED="${E}[38;5;150m"; C_UNSTAGED="${E}[38;5;203m"; C_UNTRACKED="${E}[38;5;180m"
+C_CI="${E}[38;5;250m"
 # A pull request's number in the colour of its review state, as Claude Code's own badge
 # does: pending in the yellow of its "auto mode on", the rest from the prompt's palette.
 fg C_PR_PENDING 255 193 7
@@ -203,6 +232,29 @@ if [[ -n "$dir" ]]; then
   fi
 fi
 
+# ─── the working tree, for the status row ───────────────────────────────────────────────
+# `statusline.sh --git` (top of this file), started detached when its answer is 3 seconds
+# old, so the row trails the tree by a few seconds and this run forks nothing for it.
+# STATUSLINE_GIT_ROW=0 turns the row off, and with it every `git status`.
+g_s=0 g_u=0 g_n=0 g_m=0 g_a=0 g_b=0 g_sha='' g_at=0 have_git=0
+ci_s='' ci_t='' ci_sym='' ci_run='' ci_skip='' ci_exp=0  # set with the GitHub markers
+if [[ -n "${top-}" && "${STATUSLINE_GIT_ROW:-1}" != 0 ]] && command -v git >/dev/null 2>&1; then
+  wk=${top//\//%}; wf="$rt/git/${wk//[^A-Za-z0-9._%-]/_}"
+  [[ -f "$wf" ]] && IFS='|' read -r g_s g_u g_n g_m g_a g_b g_sha g_at <"$wf"
+  for v in g_s g_u g_n g_m g_a g_b g_at; do [[ "${!v}" =~ ^[0-9]+$ ]] || printf -v "$v" 0; done
+  [[ "$g_sha" =~ ^[0-9a-f]{40}$ ]] || g_sha=
+  (( g_at > 0 )) && have_git=1
+  if (( EPOCHSECONDS - g_at >= 3 )); then
+    gt=0; [[ -f "$wf.try" ]] && read -r gt <"$wf.try"
+    [[ "$gt" =~ ^[0-9]+$ ]] || gt=0
+    if (( EPOCHSECONDS - gt >= 3 )); then
+      [[ -d "$rt/git" ]] || mkdir -p "$rt/git" 2>/dev/null
+      printf '%d\n' "$EPOCHSECONDS" 2>/dev/null >"$wf.try"
+      setsid -f bash "$self" --git "$top" "$wf" </dev/null >/dev/null 2>&1
+    fi
+  fi
+fi
+
 # ─── the repo's GitHub markers: 🌍 dotfiles main 🛡️ #217 ───────────────────────────────
 # Where the prompt puts them (roest1/PS1): visibility before the name, protection and the
 # pull request after the branch. The answers come from statusline-github.sh, started
@@ -214,12 +266,21 @@ if [[ -n "$where" && -n "$repo_host" && -n "$repo_path" && -f "$here/statusline-
   gf="$rt/gh/$gk" g_vis='' g_prot='' g_num='' g_state='' g_exp=0
   [[ -f "$gf" ]] && IFS='|' read -r g_vis g_prot g_num g_state g_exp <"$gf"
   [[ "$g_exp" =~ ^[0-9]+$ ]] || g_exp=0
-  if (( EPOCHSECONDS > g_exp )); then
+  # The commit's Actions, for the status row: asked with the rest, and as soon as a commit
+  # the row has not seen arrives (still at most once a minute).
+  if [[ -n "$g_sha" ]]; then
+    rk="$repo_host%$repo_path"; rk=${rk//\//%}; rk=${rk//[^A-Za-z0-9._%#-]/_}
+    [[ -f "$rt/gh/ci#$rk#$g_sha" ]] \
+      && IFS='|' read -r ci_s ci_t ci_sym ci_run ci_skip ci_exp <"$rt/gh/ci#$rk#$g_sha"
+    [[ "$ci_exp" =~ ^[0-9]+$ ]] || ci_exp=0
+  fi
+  if (( EPOCHSECONDS > g_exp )) || { [[ -n "$g_sha" ]] && (( EPOCHSECONDS > ci_exp )); }; then
     gt=0; [[ -f "$gf.try" ]] && read -r gt <"$gf.try"
     [[ "$gt" =~ ^[0-9]+$ ]] || gt=0
     if (( EPOCHSECONDS - gt >= 60 )); then
-      mkdir -p "$rt/gh" 2>/dev/null; printf '%d\n' "$EPOCHSECONDS" 2>/dev/null >"$gf.try"
-      setsid -f bash "$here/statusline-github.sh" "$rt" "$repo_host" "$repo_path" "$ref" \
+      [[ -d "$rt/gh" ]] || mkdir -p "$rt/gh" 2>/dev/null
+      printf '%d\n' "$EPOCHSECONDS" 2>/dev/null >"$gf.try"
+      setsid -f bash "$here/statusline-github.sh" "$rt" "$repo_host" "$repo_path" "$ref" "$g_sha" \
         </dev/null >/dev/null 2>&1
     fi
   fi
@@ -398,6 +459,54 @@ room() {  # <left width> <right width>: sets n, the bar's cells on a line holdin
 right_line() {  # <segment> <width>: the segment flush right on a line of its own
   local pad; printf -v pad '%*s' $(( avail - $2 )) ''; printf '%s%s%s\n' "$OFF" "$pad" "$1"
 }
+# ─── the status row: 1 unmerged  2 staged  1 unstaged  3 untracked  🔼2 🔽1  [11/11 ✅ 22h] ─
+# The prompt's right side (roest1/PS1), on a line of its own, flush right: the same words,
+# colours, order and two-space gaps. When it is wider than the line, pieces go in the
+# prompt's order: untracked, unstaged, staged, ahead/behind, CI, unmerged.
+ROW=''
+if (( have_git )) || [[ -n "$ci_t" ]]; then
+  declare -A rs=() rw=()
+  cnt() {  # <slot> <count> <word> <colour>
+    (( $2 > 0 )) || return 0
+    rs[$1]="$4$2 $3$OFF"; rw[$1]=$(( ${#2} + 1 + ${#3} ))
+  }
+  if (( have_git )); then
+    cnt unmerged "$g_m" unmerged "$C_HOT"; cnt staged "$g_s" staged "$C_STAGED"
+    cnt unstaged "$g_u" unstaged "$C_UNSTAGED"; cnt untracked "$g_n" untracked "$C_UNTRACKED"
+    # Both arrows at once is the diverged signal, one space apart: one fact.
+    s='' w=0
+    (( g_a > 0 )) && s="$I_AHEAD$g_a" w=$(( IW_AHEAD + ${#g_a} ))
+    (( g_b > 0 )) && { [[ -n "$s" ]] && s+=' ' w=$(( w + 1 )); s+="$I_BEHIND$g_b" w=$(( w + IW_BEHIND + ${#g_b} )); }
+    [[ -n "$s" ]] && rs[sync]=$s rw[sync]=$w
+  fi
+  if [[ "$ci_s" =~ ^[0-9]+$ && "$ci_t" =~ ^[0-9]+$ ]]; then
+    case "$ci_sym" in fail) i=$I_CI_FAIL iw=$IW_CI_FAIL ;; run) i=$I_CI_RUN iw=$IW_CI_RUN ;; *) i=$I_CI_PASS iw=$IW_CI_PASS ;; esac
+    age=''
+    if [[ "$ci_run" =~ ^[0-9]+$ ]]; then
+      a=$(( EPOCHSECONDS - ci_run ))
+      if (( a < 60 )); then age=now; elif (( a < 3600 )); then age="$(( a / 60 ))m"
+      elif (( a < 86400 )); then age="$(( a / 3600 ))h"; elif (( a < 604800 )); then age="$(( a / 86400 ))d"
+      else age="$(( a / 604800 ))w"; fi
+    fi
+    sk=''; [[ "$ci_skip" =~ ^[1-9][0-9]*$ ]] && sk=" ($ci_skip skipped)"
+    t="$ci_s/$ci_t"
+    rs[ci]="${C_CI}[$t $OFF$i$C_CI$sk${age:+ $age}]$OFF"
+    rw[ci]=$(( 1 + ${#t} + 1 + iw + ${#sk} + ${age:+1 + }${#age} + 1 ))
+  fi
+  order=(unmerged staged unstaged untracked sync ci)
+  for drop in '' untracked unstaged staged sync ci unmerged; do
+    [[ -n "$drop" ]] && unset "rs[$drop]" "rw[$drop]"
+    ROW='' ROW_W=0
+    for k in "${order[@]}"; do
+      [[ -n "${rs[$k]-}" ]] || continue
+      [[ -n "$ROW" ]] && { ROW+='  '; ROW_W=$(( ROW_W + 2 )); }
+      ROW+=${rs[$k]}; ROW_W=$(( ROW_W + rw[$k] ))
+    done
+    (( ROW_W <= avail )) && break
+  done
+  (( ROW_W <= avail )) || ROW=''
+fi
+
 MIN=24
 plan=0
 for try in 1 2 3 4 5 6; do
@@ -414,6 +523,7 @@ done
 (( n > 400 )) && n=400
 if (( plan == 0 )); then
   [[ -n "$head" ]] && printf '%s%s\n' "$OFF" "$head"
+  [[ -n "$ROW" ]] && right_line "$ROW" "$ROW_W"
   exit 0
 fi
 bar "$n"
@@ -429,4 +539,5 @@ case $plan in
        if [[ -n "$R_FULL" ]] && (( RF_W <= avail )); then right_line "$R_FULL" "$RF_W"
        elif [[ -n "$R_SHORT" ]] && (( RS_W <= avail )); then right_line "$R_SHORT" "$RS_W"; fi ;;
 esac
+[[ -n "$ROW" ]] && right_line "$ROW" "$ROW_W"
 exit 0

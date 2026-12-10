@@ -100,6 +100,24 @@ Each marker can be replaced or hidden, in the `env` block of `~/.claude/settings
 Empty hides it. For an icon that is not one double-width emoji, also give its width, such as
 `"STATUSLINE_ICON_PROTECTED_W": "1"` for a Nerd Font glyph.
 
+### The status row
+
+A second row, flush right, says what the prompt's right side says:
+
+```
+1 unmerged  2 staged  1 unstaged  3 untracked  🔼2 🔽1  [11/11 ✅ 22h]
+```
+
+Those are files left conflicted, the
+working tree, commits to push and to pull, and this commit's GitHub Actions with the age of
+its newest run. It shows only what is true, so a clean, pushed branch shows only its CI.
+
+The counts come from one `git status`, run in the background at most every 3 seconds, so
+they trail the tree by a few seconds. That `git status` never takes git's index lock. CI
+needs `statusline-github.sh`. To turn the row off, and with it every `git status`, set
+`"STATUSLINE_GIT_ROW": "0"` in the `env` block. Its icons are `STATUSLINE_ICON_AHEAD`,
+`_BEHIND`, `_CI_PASS`, `_CI_FAIL` and `_CI_RUN`, set the same way as the markers.
+
 ## What it shows
 
 ![The end of a Claude Code reply, the empty input box, and under it the status line: Opus 5.5 medium, dotfiles main, a context bar with its auto-compact mark at 36k/400k/1M, and weekly 47% all, 65% fable, resets 2d 0h](session.png)
@@ -116,10 +134,12 @@ clone's `statusline.sh` as above.
 | `36k/400k/1M` | tokens used, the auto-compact mark, the window |
 | `weekly (47% all, 65% fable)` | the plan's weekly limits; the Fable figure needs `statusline-usage.sh` |
 | `resets 2d 0h` | when the weekly limit resets |
+| `2 staged  1 unstaged  [11/11 ✅ 22h]` | the status row, on a line of its own; see above |
 
 The bar takes whatever width the rest leaves, so the limits end flush right. When the
 terminal is too narrow, the Fable figure goes first, then the bar moves to a line of its own,
-then the limits go.
+then the limits go. The status row drops pieces in the prompt's order: untracked, unstaged,
+staged, ahead/behind, CI, unmerged.
 
 ## Requirements
 

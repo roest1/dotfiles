@@ -16,14 +16,21 @@
 # PR status footer" in /config, also stops the check behind it). Only a PR whose head is in
 # this repo counts: on `main`, a fork's PR from ITS main is not yours.
 #
-# Usage: statusline-github.sh <state dir> <host> <owner/name> <branch>
+#
+# Given a commit, it also asks for that commit's GitHub Actions, as the prompt's
+# `[11/11 ✅ 22h]` counts them: every check run, paginated; a finished run that did not
+# succeed, skip or come out neutral is a failure; the age is the newest run's.
+#
+# Usage: statusline-github.sh <state dir> <host> <owner/name> <branch> [commit]
 # Writes <state dir>/gh/<key>, one line, `|`-separated:
 #   visibility|protected|pr number|pr state|expires epoch
 # with each field empty when there is no answer. Visibility, which belongs to the repo,
-# also gets an entry of its own and is asked every 5 minutes, not every minute.
+# also gets an entry of its own and is asked every 5 minutes, not every minute. The
+# commit's checks go to <state dir>/gh/ci#<repo key>#<commit>:
+#   succeeded|total|fail, run or ok|newest run epoch|skipped|expires epoch
 # Needs gh, logged in for that host, and jq. Silent; never prints.
 set -u
-rt=${1:?} host=${2:?} repo=${3:?} branch=${4-}
+rt=${1:?} host=${2:?} repo=${3:?} branch=${4-} sha=${5-}
 command -v gh >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || exit 0
 dir="$rt/gh"; mkdir -p "$dir" 2>/dev/null || exit 0
 key() { local k="$1"; k=${k//\//%}; printf '%s' "${k//[^A-Za-z0-9._%#-]/_}"; }
@@ -73,3 +80,26 @@ if [[ -n "$branch" ]]; then
   [[ "$out" =~ ^([0-9]+)\ ([a-z_]+)$ ]] && num=${BASH_REMATCH[1]} state=${BASH_REMATCH[2]}
 fi
 put "$file" "$vis|$prot|$num|$state|$(( now + 60 ))"
+
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 0
+cfile="$dir/ci#$(key "$host%$repo")#$sha" cexp=0
+[[ -f "$cfile" ]] && IFS='|' read -r _ _ _ _ _ cexp <"$cfile"
+[[ "$cexp" =~ ^[0-9]+$ ]] && (( now <= cexp )) && exit 0
+out=$(gh api --hostname "$host" --paginate "repos/$repo/commits/$sha/check-runs?per_page=100" \
+        2>/dev/null) || exit 0
+out=$(jq -rs '
+  [ .[].check_runs[] ] as $r
+  | if ($r | length) == 0 then "" else
+    [ ($r | map(select(.conclusion == "success")) | length),
+      ($r | length),
+      ( if any($r[]; .status == "completed"
+                     and (.conclusion | IN("success", "skipped", "neutral") | not)) then "fail"
+        elif any($r[]; .status != "completed") then "run" else "ok" end ),
+      ( $r | map(.completed_at // .started_at // empty) | max
+        | if . == null then "" else (try fromdateiso8601 catch "") end ),
+      ($r | map(select(.conclusion == "skipped")) | length)
+    ] | map(tostring) | join("|") end' <<<"$out" 2>/dev/null) || exit 0
+# Passed is final short of a re-run, so it keeps for ten minutes. Everything else, a failure
+# included (that is when a re-run comes), is asked again in a minute.
+ttl=60; [[ "$out" == *'|ok|'* ]] && ttl=600
+put "$cfile" "${out:-||||}|$(( now + ttl ))"
