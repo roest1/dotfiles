@@ -3,11 +3,16 @@
 --   nvim -l candidates.lua <nvim-pack-lock.json> <cache dir> [cooldown days]
 --
 -- For each plugin in the lockfile: a bare clone of its source (blobs fetched on
--- demand) in <cache dir>, the newest commit on its default branch that is at
--- least [cooldown days] old (default 7, the repo's cooldown everywhere else),
--- and how that compares with the pinned commit. Prints one JSON object per
--- plugin. Reads the network; writes only <cache dir>. Changes nothing in the
--- repo: deciding and editing the lockfile is the agent's job.
+-- demand) in <cache dir>, the newest commit on its branch that is at least
+-- [cooldown days] old (default 7, the repo's cooldown everywhere else), and how
+-- that compares with the pinned commit. Prints one JSON object per plugin.
+-- Reads the network; writes only <cache dir>. Changes nothing in the repo:
+-- deciding and editing the lockfile is the agent's job.
+--
+-- The branch is the default one, or the one the spec names: vim.pack writes a
+-- string `version` into the lockfile quoted, as "'feat/mermaid'". A tag, a
+-- commit or a version range is reported as an error rather than compared with
+-- the default branch, where every such pin would look rewritten.
 --
 -- status:
 --   current    the pin is the newest commit old enough
@@ -15,7 +20,8 @@
 --   cooling    newer commits exist, none old enough yet
 --   rewritten  the pin is not an ancestor of the branch: history was rewritten
 --              or the pin was never on it. Never update these unattended
---   error      the fetch or a git call failed; see `error`
+--   error      the fetch or a git call failed, or the version is not a branch;
+--              see `error`
 
 local lockfile, cache, days = arg[1], arg[2], tonumber(arg[3] or '7')
 assert(lockfile and cache, 'usage: nvim -l candidates.lua <lockfile> <cache dir> [days]')
@@ -54,7 +60,17 @@ for name, p in vim.spairs(lock.plugins) do
   else
     ok, err = git(dir, 'fetch', '--quiet', '--prune', 'origin', '+refs/heads/*:refs/heads/*')
   end
-  local branch = ok and git(dir, 'symbolic-ref', '--short', 'HEAD')
+  local branch
+  if ok and p.version then
+    local v = p.version:match("^'(.+)'$")
+    if v and git(dir, 'rev-parse', '--verify', '--quiet', 'refs/heads/' .. v) then
+      branch = v
+    else
+      err = ('version %s is not a branch; check it by hand'):format(p.version)
+    end
+  elseif ok then
+    branch = git(dir, 'symbolic-ref', '--short', 'HEAD')
+  end
   if not branch then
     out.status, out.error = 'error', err or 'no default branch'
   else
