@@ -64,6 +64,32 @@ chmod +x ~/.claude/statusline/statusline-usage.sh
 `statusline.sh` uses it only when it sits in the same folder, so deleting the file turns it
 off.
 
+### Optional: GitHub markers and the pull request
+
+`statusline-github.sh` adds what [roest1/PS1](https://github.com/roest1/PS1) shows around the
+branch: 🌍 or 🔒 for a public or private repo, 🛡️ for a branch with protection rules, and
+the branch's open pull request as a link, `#217`, in the color of its review state (yellow
+pending, green approved, red changes requested, grey draft). Ctrl+click opens it.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/roest1/dotfiles/main/claude/statusline/statusline-github.sh \
+  -o ~/.claude/statusline/statusline-github.sh
+chmod +x ~/.claude/statusline/statusline-github.sh
+```
+
+It asks GitHub through `gh`, logged in, at most once a minute per repo and branch, in the
+background. A branch shows its markers one refresh after the answer arrives.
+
+Claude Code draws its own PR badge under the status line. To see the number once, turn that
+off: **Show PR status footer** in `/config`, or `"prStatusFooterEnabled": false` in
+`~/.claude.json` (it is not a `settings.json` key). When the badge is on, Claude Code also
+hands the PR to the status line, which then uses that instead of its own answer.
+
+Each marker can be replaced or hidden, in the `env` block of `~/.claude/settings.json`:
+`STATUSLINE_ICON_PUBLIC`, `_PRIVATE`, `_PROTECTED`, and `_PR` (the `#` before the number).
+Empty hides it. For an icon that is not one double-width emoji, also give its width, such as
+`"STATUSLINE_ICON_PROTECTED_W": "1"` for a Nerd Font glyph.
+
 ## What it shows
 
 ![The end of a Claude Code reply, the empty input box, and under it the status line: Opus 5.5 medium, dotfiles main, a context bar with its auto-compact mark at 36k/400k/1M, and weekly 47% all, 65% fable, resets 2d 0h](session.png)
@@ -75,6 +101,7 @@ clone's `statusline.sh` as above.
 | --- | --- |
 | `Opus 5.5 medium` | the model and its effort; `no-think` and `fast` when they apply |
 | `dotfiles main` | the repo (or the folder, outside one) and its branch, plus `REBASE`, `MERGING` or `CHERRY-PICKING` mid-operation |
+| `🌍` `🛡️` `#217` | public (or 🔒 private) repo, protected branch, the branch's open pull request; need `statusline-github.sh` |
 | `▉▉▉│▉▉▉` | the context window. `│` is where auto-compact starts: `CLAUDE_CODE_AUTO_COMPACT_WINDOW` when set, else 400k on a 1M window, else the window itself. Cells past it are darker |
 | `36k/400k/1M` | tokens used, the auto-compact mark, the window |
 | `weekly (47% all, 65% fable)` | the plan's weekly limits; the Fable figure needs `statusline-usage.sh` |
@@ -93,6 +120,8 @@ then the limits go.
 - **A terminal with true color** and a font that has `▉`.
 - For `statusline-usage.sh`: `curl`, and `flock` and `setsid` from util-linux (on Fedora
   and RHEL they already are).
+- For `statusline-github.sh`: `gh`, logged in (`gh auth login`), a color emoji font in the
+  terminal, and a terminal that opens OSC 8 links (WezTerm, Kitty, iTerm2) for the PR link.
 
 ## Taps
 

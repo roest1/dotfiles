@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154  # model, effort, used, ... are set by the jq eval
+# shellcheck disable=SC2153  # IW_PUBLIC, ... are set by icon(), through printf -v
 # Claude Code status line (claude/settings.json, `statusLine`; to install it on its own,
 # README.md beside this file):
 #
-#   Opus 5.5 high · dotfiles main · ▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉│▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉ 177k/400k/1M · weekly (42% all, 18% fable) · resets 2d 15h
+#   Opus 5.5 high · 🌍 dotfiles main 🛡️ #217 · ▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉│▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉ 177k/400k/1M · weekly (42% all, 18% fable) · resets 2d 15h
 #
 # The bar is elastic: it takes whatever the line has left once the other segments and their
 # " · " separators are placed, so the limits end flush right and the spacing stays even.
@@ -37,7 +38,8 @@
 # ~/.config/dotfiles/bashrc.d/.
 #
 # Cost per run: one jq, no git (HEAD is read from the file), no other forks, plus a detached
-# usage fetch at most every 5 minutes. Never fails. Needs jq.
+# usage fetch at most every 5 minutes and a detached GitHub fetch (statusline-github.sh) at
+# most once a minute per repo and branch. Never fails. Needs jq.
 # The width Claude Code passed, taken before anything else runs: bash 5 re-reads the window
 # size after every external command (checkwinsize) whenever it has a terminal, and would
 # overwrite COLUMNS with the terminal's own width.
@@ -63,7 +65,13 @@ vars=$(jq -r '
   "size=\(.context_window.context_window_size | n)",
   "rl=\(.rate_limits // {} | tojson | @sh)",
   "five=\(.rate_limits.five_hour | win | @sh)",
-  "week=\(.rate_limits.seven_day | win | @sh)"
+  "week=\(.rate_limits.seven_day | win | @sh)",
+  "repo_host=\(.workspace.repo.host // "" | @sh)",
+  "repo_path=\(.workspace.repo // {} | if .owner and .name then "\(.owner)/\(.name)" else "" end | @sh)",
+  "pr_num=\(.pr.number // "" | tostring | @sh)",
+  "pr_state=\(.pr.review_state // "" | @sh)",
+  "pr_kind=\(.pr.kind // "" | @sh)",
+  "pr_url=\(.pr.url // "" | gsub("[^!-~]"; "") | @sh)"
 ' <<<"$in" 2>/dev/null) || { printf 'status line: bad input\n'; exit 0; }
 eval "$vars"; sid=${sid:-none}
 mkdir -p "$rt" 2>/dev/null
@@ -90,6 +98,25 @@ C_FAINT="${E}[38;5;239m"; C_MARK="${E}[38;5;248m"; SEP=" $C_SEP·$OFF "
 # every font the claude lane can pick carries (·). Arrows like ↻ are in 4 of 23 installed
 # monospace fonts; a fallback one overlaps the next cell, so the reset time is in words.
 CELL=▉
+
+# The GitHub markers, named as roest1/PS1 names them, under this script's own prefix:
+# STATUSLINE_ICON_<NAME> replaces one and empty hides it; STATUSLINE_ICON_<NAME>_W gives
+# its width in columns, when not ASCII and not one double-width emoji (a Nerd Font icon is
+# usually 1). Set them in settings.json's `env`, which Claude Code passes to this script.
+# PR is the pull request number's prefix, so empty hides the number. 🛡️ is two characters
+# (the shield and U+FE0F, which makes it draw as an emoji) and two columns.
+icon() {  # <out var> <width out var> <NAME> <default>
+  local n="STATUSLINE_ICON_$3" wn="STATUSLINE_ICON_$3_W" v w c
+  v=${!n-$4}; w=${!wn-}
+  if [[ ! "$w" =~ ^[0-9]+$ ]]; then c=${#v}; local LC_ALL=C; (( c == ${#v} )) && w=$c || w=2; fi
+  printf -v "$1" '%s' "$v"; printf -v "$2" '%s' "$w"
+}
+icon I_PUBLIC IW_PUBLIC PUBLIC 🌍; icon I_PRIVATE IW_PRIVATE PRIVATE 🔒
+icon I_PROTECTED IW_PROTECTED PROTECTED 🛡️; icon I_PR IW_PR PR '#'
+# A pull request's number in the colour of its review state, as Claude Code's own badge
+# does: pending in the yellow of its "auto mode on", the rest from the prompt's palette.
+fg C_PR_PENDING 255 193 7
+C_PR_APPROVED="${E}[38;5;150m"; C_PR_CHANGES="${E}[38;5;203m"; C_PR_DRAFT="$C_DIM"
 
 # The heat ramp, permille 0..1000: blue 110, purple 141, orange 215, red 203.
 STOPS=(0 135 175 215  333 175 135 255  666 255 175 95  1000 255 95 95)
@@ -120,7 +147,7 @@ tok() {
 }
 
 # ─── where: the repo holding the cwd and its branch, from .git without forking git ─────
-where=; where_w=0
+where=; where_w=0 ref=  # ref: the branch's name, empty while detached
 if [[ -n "$dir" ]]; then
   d=$dir top='' gd=''
   while [[ -n "$d" ]]; do
@@ -133,7 +160,7 @@ if [[ -n "$dir" ]]; then
   name=${top:-$dir}; name=${name##*/}; [[ -z "$name" ]] && name=/
   where="$C_PATH$name$OFF"; where_w=${#name}
   if [[ -n "$gd" ]] && read -r head <"$gd/HEAD" 2>/dev/null; then
-    if [[ "$head" == "ref: refs/heads/"* ]]; then br=${head#ref: refs/heads/}; else br="@${head:0:7}"; fi
+    if [[ "$head" == "ref: refs/heads/"* ]]; then br=${head#ref: refs/heads/} ref=$br; else br="@${head:0:7}"; fi
     # Mid-operation, git's own word for it, as the prompt spells it.
     op=
     if [[ -d "$gd/rebase-merge" || -d "$gd/rebase-apply" ]]; then op="|REBASE"
@@ -141,6 +168,49 @@ if [[ -n "$dir" ]]; then
     elif [[ -f "$gd/CHERRY_PICK_HEAD" ]]; then op="|CHERRY-PICKING"; fi
     where+=" $C_BRANCH$br$OFF${op:+$C_HOT$op$OFF}"; where_w=$(( where_w + 1 + ${#br} + ${#op} ))
   fi
+fi
+
+# ─── the repo's GitHub markers: 🌍 dotfiles main 🛡️ #217 ───────────────────────────────
+# Where the prompt puts them (roest1/PS1): visibility before the name, protection and the
+# pull request after the branch. The answers come from statusline-github.sh, started
+# detached at most once a minute per repo and branch, and read back here with `read`, so
+# drawing them forks nothing. The pull request prefers Claude Code's own `pr`, which is
+# fresher, and falls back to the fetched one. Without that file, or gh, there are none.
+if [[ -n "$where" && -n "$repo_host" && -n "$repo_path" && -f "$here/statusline-github.sh" ]]; then
+  gk="$repo_host%$repo_path#$ref"; gk=${gk//\//%}; gk=${gk//[^A-Za-z0-9._%#-]/_}
+  gf="$rt/gh/$gk" g_vis='' g_prot='' g_num='' g_state='' g_exp=0
+  [[ -f "$gf" ]] && IFS='|' read -r g_vis g_prot g_num g_state g_exp <"$gf"
+  [[ "$g_exp" =~ ^[0-9]+$ ]] || g_exp=0
+  if (( EPOCHSECONDS > g_exp )); then
+    gt=0; [[ -f "$gf.try" ]] && read -r gt <"$gf.try"
+    [[ "$gt" =~ ^[0-9]+$ ]] || gt=0
+    if (( EPOCHSECONDS - gt >= 60 )); then
+      mkdir -p "$rt/gh" 2>/dev/null; printf '%d\n' "$EPOCHSECONDS" 2>/dev/null >"$gf.try"
+      setsid -f bash "$here/statusline-github.sh" "$rt" "$repo_host" "$repo_path" "$ref" \
+        </dev/null >/dev/null 2>&1
+    fi
+  fi
+  case "$g_vis" in
+    public) [[ -n "$I_PUBLIC" ]] && { where="$I_PUBLIC $where"; where_w=$(( where_w + IW_PUBLIC + 1 )); } ;;
+    private|internal) [[ -n "$I_PRIVATE" ]] && { where="$I_PRIVATE $where"; where_w=$(( where_w + IW_PRIVATE + 1 )); } ;;
+  esac
+  [[ "$g_prot" == 1 && -n "$I_PROTECTED" && -n "$ref" ]] \
+    && { where+=" $I_PROTECTED"; where_w=$(( where_w + IW_PROTECTED + 1 )); }
+  if [[ ! "$pr_num" =~ ^[0-9]+$ && "$g_num" =~ ^[0-9]+$ ]]; then
+    pr_num=$g_num pr_state=$g_state pr_kind='' pr_url="https://$repo_host/$repo_path/pull/$g_num"
+  fi
+fi
+# The number is a link (OSC 8, which Claude Code passes through): Ctrl+click opens the PR.
+if [[ -n "$where" && "$pr_num" =~ ^[0-9]+$ && -n "$I_PR" ]]; then
+  case "$pr_state" in
+    approved) c=$C_PR_APPROVED ;; changes_requested) c=$C_PR_CHANGES ;;
+    draft) c=$C_PR_DRAFT ;; *) c=$C_PR_PENDING ;;
+  esac
+  # A GitLab merge request is !12 there, so it is here.
+  p=$I_PR pw=$IW_PR; [[ "$pr_kind" == mr && "$p" == '#' ]] && p='!'
+  t="$p$pr_num"
+  [[ -n "$pr_url" ]] && t="${E}]8;;$pr_url"$'\a'"$t${E}]8;;"$'\a'
+  where+=" $c$t$OFF"; where_w=$(( where_w + 1 + pw + ${#pr_num} ))
 fi
 
 # ─── who: model and thinking effort ─────────────────────────────────────────────────────
