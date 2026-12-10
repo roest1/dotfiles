@@ -5,7 +5,7 @@ effort, repo and branch, a bar of the whole context window with the auto-compact
 and the plan's weekly limits. It is part of [roest1/dotfiles](../../README.md), and it is
 also two files you can install on their own.
 
-![The status line at 136, 124 and 96 columns: model, repo and branch, the context bar filling with its auto-compact mark, and the weekly limits; at 96 columns the bar moves to a line of its own](demo.gif)
+![The status line at 136, 100 and 64 columns, always one line: model, repo and branch, the context bar filling with its auto-compact mark, and the weekly limits; at 100 columns the Fable figure and the reset time are gone, at 64 the limits and the repo and branch too](demo.gif)
 
 The same line at three widths, from made-up input. It refreshes every second, so the bar
 eases to a new fill and a sheen walks along it while Claude is working.
@@ -136,10 +136,11 @@ clone's `statusline.sh` as above.
 | `resets 2d 0h` | when the weekly limit resets |
 | `2 staged  1 unstaged  [11/11 ✅ 22h]` | the status row, on a line of its own; see above |
 
-The bar takes whatever width the rest leaves, so the limits end flush right. When the
-terminal is too narrow, the Fable figure goes first, then the bar moves to a line of its own,
-then the limits go. The status row drops pieces in the prompt's order: untracked, unstaged,
-staged, ahead/behind, CI, unmerged.
+The bar takes whatever width the rest leaves, so the limits end flush right. The line never
+wraps to a second one: when the terminal is too narrow, pieces go, in this order: the Fable
+figure, the reset times, the bar's spare cells, the limits, the repo and branch, the bar. The
+status row drops pieces in the prompt's order: untracked, unstaged, staged, ahead/behind, CI,
+unmerged.
 
 ## Requirements
 
