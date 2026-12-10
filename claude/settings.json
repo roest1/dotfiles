@@ -99,6 +99,7 @@
       "Read(**/*password*)"
     ]
   },
+  "remoteControlAtStartup": true,
   "sandbox": {
     "allowUnsandboxedCommands": true,
     "enabled": true,
