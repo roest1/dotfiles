@@ -45,6 +45,38 @@
 # overwrite COLUMNS with the terminal's own width.
 cols=${COLUMNS:-120}
 shopt -u checkwinsize
+
+# `statusline.sh --setup`: what the line needs outside its own folder, run by whoever installs
+# it (claude/deps.sh in roest1/dotfiles; the README beside this file), never by Claude Code.
+# This line draws the branch's pull request, so Claude Code's own PR badge under it would
+# show the same number twice: it turns that off. The switch is `prStatusFooterEnabled` in
+# Claude Code's global config, ~/.claude.json ($CLAUDE_CONFIG_DIR/.claude.json when that is
+# set), which is not a settings.json key and is ignored there.
+#
+# That file is Claude Code's own state and it rewrites it while it runs, so: nothing is
+# written when the key is already false; only that key changes, jq keeping the rest as the
+# same JSON (it may spell an escaped character such as — as the character itself); the
+# file is replaced in one rename, keeping its mode; and a file that is not a JSON object is
+# left alone. A session saving from an older copy of the file can turn the badge back on,
+# and running this again turns it off again. One line says what happened; exit 1 on failure.
+if [[ "${1-}" == --setup ]]; then
+  f="${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
+  say() { printf "status line: Claude Code's PR badge %s\n" "$1"; }
+  command -v jq >/dev/null 2>&1 || { say "is still on: turning it off needs jq"; exit 1; }
+  [[ -L "$f" ]] && f=$(readlink -f "$f")
+  if [[ -s "$f" ]]; then
+    jq -e '.prStatusFooterEnabled == false' "$f" >/dev/null 2>&1 && { say "was already off"; exit 0; }
+    jq -e 'type == "object"' "$f" >/dev/null 2>&1 || { say "is still on: $f is not a JSON object"; exit 1; }
+  fi
+  tmp=$(mktemp "$f.XXXXXX" 2>/dev/null) || { say "is still on: cannot write beside $f"; exit 1; }
+  if [[ -s "$f" ]]; then
+    jq '.prStatusFooterEnabled = false' "$f" >"$tmp" 2>/dev/null && chmod --reference="$f" "$tmp"
+  else
+    printf '{\n  "prStatusFooterEnabled": false\n}\n' >"$tmp"  # mktemp's 0600, as Claude Code's
+  fi && mv -f "$tmp" "$f" && { say "is off ($f)"; exit 0; }
+  rm -f "$tmp"; say "is still on: could not write $f"; exit 1
+fi
+
 command -v jq >/dev/null 2>&1 || { printf 'status line: needs jq\n'; exit 0; }
 in=$(cat)
 here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
@@ -201,7 +233,9 @@ if [[ -n "$where" && -n "$repo_host" && -n "$repo_path" && -f "$here/statusline-
   fi
 fi
 # The number is a link (OSC 8, which Claude Code passes through): Ctrl+click opens the PR.
-if [[ -n "$where" && "$pr_num" =~ ^[0-9]+$ && -n "$I_PR" ]]; then
+# Only with statusline-github.sh installed, whose setup (--setup) turns Claude Code's own
+# badge off: without it, that badge is the PR number, and drawing it here would repeat it.
+if [[ -n "$where" && "$pr_num" =~ ^[0-9]+$ && -n "$I_PR" && -f "$here/statusline-github.sh" ]]; then
   case "$pr_state" in
     approved) c=$C_PR_APPROVED ;; changes_requested) c=$C_PR_CHANGES ;;
     draft) c=$C_PR_DRAFT ;; *) c=$C_PR_PENDING ;;

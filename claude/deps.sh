@@ -75,12 +75,12 @@ if command -v bwrap >/dev/null 2>&1; then
   fi
 fi
 
-# The status line shows the branch's pull request itself (claude/statusline/README.md), so
-# Claude Code's own PR badge under it would show the same number twice. Its switch lives in
-# ~/.claude.json, which Claude Code rewrites from memory while it runs, so this says it
-# rather than writing it: an outside edit there can be overwritten by any open session.
-if command -v jq >/dev/null 2>&1 && [ -f "$HOME/.claude.json" ] \
-  && ! jq -e '.prStatusFooterEnabled == false' "$HOME/.claude.json" >/dev/null 2>&1; then
-  echo "  ⚠️  Claude Code's PR badge is on, so the status line's PR number shows twice."
-  echo "     Turn off 'Show PR status footer' in /config, once per machine."
+# The status line's own setup, the same step its README gives a standalone install: it
+# turns off Claude Code's PR badge in ~/.claude.json, because the status line draws that
+# number itself. Every install, because an open session saving an older copy of that file
+# can turn the badge back on; a failure is said and does not stop the install.
+if out=$("$HERE/statusline/statusline.sh" --setup 2>&1); then
+  echo "  ✅ ${out#status line: }"
+else
+  echo "  ⚠️  ${out#status line: } — or turn off 'Show PR status footer' in /config"
 fi

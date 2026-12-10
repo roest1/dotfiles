@@ -80,10 +80,20 @@ chmod +x ~/.claude/statusline/statusline-github.sh
 It asks GitHub through `gh`, logged in, at most once a minute per repo and branch, in the
 background. A branch shows its markers one refresh after the answer arrives.
 
-Claude Code draws its own PR badge under the status line. To see the number once, turn that
-off: **Show PR status footer** in `/config`, or `"prStatusFooterEnabled": false` in
-`~/.claude.json` (it is not a `settings.json` key). When the badge is on, Claude Code also
-hands the PR to the status line, which then uses that instead of its own answer.
+Then turn off Claude Code's own PR badge, which would show the same number again under the
+status line:
+
+```sh
+~/.claude/statusline/statusline.sh --setup
+```
+
+It sets `"prStatusFooterEnabled": false` in `~/.claude.json`, Claude Code's global config
+(**Show PR status footer** in `/config`; it is not a `settings.json` key), changing nothing
+else there and nothing when it is already off. Run it again after an update: an open Claude
+Code session can save an older copy of that file and turn the badge back on. To get the
+badge back, delete `statusline-github.sh` and turn the setting on in `/config`. When the
+badge is on, Claude Code also hands the PR to the status line, which then prefers it to its
+own answer.
 
 Each marker can be replaced or hidden, in the `env` block of `~/.claude/settings.json`:
 `STATUSLINE_ICON_PUBLIC`, `_PRIVATE`, `_PROTECTED`, and `_PR` (the `#` before the number).
