@@ -49,7 +49,7 @@
       "src": "https://github.com/rose-pine/neovim"
     },
     "scaled_markdown.nvim": {
-      "rev": "d80304b329c262acb9ed256e36a3fca2eb349685",
+      "rev": "59225d82240566aef6a1f4ada2861a065e3d3124",
       "src": "https://github.com/roest1/scaled_markdown.nvim",
       "version": "'feat/mermaid'"
     },
