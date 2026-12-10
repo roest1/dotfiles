@@ -55,7 +55,8 @@ shopt -u checkwinsize
 #
 # That file is Claude Code's own state and it rewrites it while it runs, so: nothing is
 # written when the key is already false; only that key changes, jq keeping the rest as the
-# same JSON (it may spell an escaped character such as — as the character itself); the
+# same JSON (it may write a character the file had escaped, such as an em dash, as the
+# character itself); the
 # file is replaced in one rename, keeping its mode; and a file that is not a JSON object is
 # left alone. A session saving from an older copy of the file can turn the badge back on,
 # and running this again turns it off again. One line says what happened; exit 1 on failure.
