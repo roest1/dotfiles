@@ -8,8 +8,10 @@
 #
 # The bar is elastic: it takes whatever the line has left once the other segments and their
 # " · " separators are placed, so the limits end flush right and the spacing stays even.
-# When the line is too narrow, pieces go in this order (the prompt's fitting pass, roest1/PS1,
-# does the same): the Fable figure, then the bar moves to a line of its own, then the limits.
+# It is always one line: when it is too narrow, pieces go rather than wrap to a second, in
+# this order: the Fable figure, the reset times, the bar's spare cells (24 down to 10), the
+# limits, the repo and branch, the bar. Nothing that has gone comes back at a narrower width.
+# The status row under it is a line of its own and drops its own pieces.
 # The width is $COLUMNS, which Claude Code sets on every run from the pty, so WezTerm's
 # reader-mode gutters (wezterm.lua, window_padding) already narrow it.
 #
@@ -359,21 +361,21 @@ if [[ -f "$rt/usage" ]] && read -r ua uat uf _ useen <"$rt/usage" \
   week="$ua ${uat:-0}"
   [[ "$uf" =~ ^[0-9]+$ ]] && fable=$uf
 fi
-# R_FULL with Fable, R_SHORT without; the same when there is no Fable figure.
-R_FULL='' RF_W=0 R_SHORT='' RS_W=0
+# R_FULL with Fable, R_SHORT without, R_MIN without the reset times either.
+R_FULL='' RF_W=0 R_SHORT='' RS_W=0 R_MIN='' RM_W=0
+add() {  # <R var> <width var> <segment> <width>
+  [[ -n "${!1}" ]] && { printf -v "$1" '%s%s' "${!1}" "$SEP"; printf -v "$2" '%d' $(( ${!2} + 3 )); }
+  printf -v "$1" '%s%s' "${!1}" "$3"; printf -v "$2" '%d' $(( ${!2} + $4 ))
+}
 if [[ -n "$five" ]]; then
-  seg s5 w5 5-hour "${five% *}" "${five#* }"
-  R_FULL=$s5 RF_W=$w5 R_SHORT=$s5 RS_W=$w5
+  seg L LW 5-hour "${five% *}" "${five#* }"; add R_FULL RF_W "$L" "$LW"; add R_SHORT RS_W "$L" "$LW"
+  seg L LW 5-hour "${five% *}" 0; add R_MIN RM_W "$L" "$LW"
 fi
 if [[ -n "$week" ]]; then
-  seg sw ww weekly "${week% *}" "${week#* }"
-  sf=$sw wf=$ww
-  [[ -n "$fable" ]] && seg sf wf weekly "${week% *}" "${week#* }" "$fable"
-  if [[ -n "$R_FULL" ]]; then
-    R_FULL+="$SEP$sf" RF_W=$(( RF_W + 3 + wf )) R_SHORT+="$SEP$sw" RS_W=$(( RS_W + 3 + ww ))
-  else
-    R_FULL=$sf RF_W=$wf R_SHORT=$sw RS_W=$ww
-  fi
+  seg L LW weekly "${week% *}" "${week#* }"; add R_SHORT RS_W "$L" "$LW"
+  [[ -n "$fable" ]] && seg L LW weekly "${week% *}" "${week#* }" "$fable"
+  add R_FULL RF_W "$L" "$LW"
+  seg L LW weekly "${week% *}" 0; add R_MIN RM_W "$L" "$LW"
 fi
 
 # ─── the context bar ────────────────────────────────────────────────────────────────────
@@ -437,10 +439,12 @@ bar() {
 # Claude Code's docs ask for lines at least 4 columns narrower than the terminal, and it
 # indents the status line 2, so lines end 2 short of the edge: the same margin both sides.
 # Plans are tried in order; the first whose bar gets MIN cells or more wins, and the bar
-# then takes the whole of what its line has left. Right alignment, when the limits sit on a
-# line of their own, is spaces: Claude Code draws the line itself, so the cursor jump the
-# prompt's right side uses would not survive. Each line starts with an SGR reset, so one
-# that begins with padding is not trimmed.
+# then takes the whole of what its line has left. Every plan is one line. A line one column
+# too wide is not wrapped by Claude Code but cut with "…", and it is redrawn at the new width
+# within a second of a resize, so the cut is what shows for that second, never a split.
+# Right alignment, for the status row, is spaces: Claude Code draws the line itself, so the
+# cursor jump the prompt's right side uses would not survive. Each line starts with an SGR
+# reset, so one that begins with padding is not trimmed.
 [[ "$cols" =~ ^[0-9]+$ ]] && (( cols > 0 )) || cols=120
 avail=$(( cols - 4 ))
 head='' head_w=0
@@ -507,37 +511,25 @@ if (( have_git )) || [[ -n "$ci_t" ]]; then
   (( ROW_W <= avail )) || ROW=''
 fi
 
-MIN=24
 plan=0
 for try in 1 2 3 4 5 6; do
   case $try in
-    1) room "$head_w" "$RF_W" ;;
-    2) room "$head_w" "$RS_W" ;;
-    3) room 0 "$RF_W" ;;
-    4) room 0 "$RS_W" ;;
-    5) room 0 0 ;;
-    6) room 0 0; MIN=10 ;;
+    1) R=$R_FULL; MIN=24; room "$head_w" "$RF_W" ;;
+    2) R=$R_SHORT; room "$head_w" "$RS_W" ;;
+    3) R=$R_MIN; room "$head_w" "$RM_W" ;;
+    4) MIN=10 ;;
+    5) R=''; room "$head_w" 0 ;;
+    6) head=$who head_w=$who_w; room "$head_w" 0 ;;
   esac
   (( n >= MIN )) && { plan=$try; break; }
 done
 (( n > 400 )) && n=400
 if (( plan == 0 )); then
   [[ -n "$head" ]] && printf '%s%s\n' "$OFF" "$head"
-  [[ -n "$ROW" ]] && right_line "$ROW" "$ROW_W"
-  exit 0
+else
+  bar "$n"
+  printf '%d %d %d pm\n' "$shown" "$busy" "$sw" 2>/dev/null >"$f"
+  printf '%s%s%s%s\n' "$OFF" "${head:+$head$SEP}" "$BAR" "${R:+$SEP$R}"
 fi
-bar "$n"
-printf '%d %d %d pm\n' "$shown" "$busy" "$sw" 2>/dev/null >"$f"
-R=$R_FULL
-(( plan == 2 || plan == 4 )) && R=$R_SHORT
-case $plan in
-  1|2) printf '%s%s%s%s\n' "$OFF" "${head:+$head$SEP}" "$BAR" "${R:+$SEP$R}" ;;
-  3|4) [[ -n "$head" ]] && printf '%s%s\n' "$OFF" "$head"
-       printf '%s%s%s\n' "$OFF" "$BAR" "${R:+$SEP$R}" ;;
-  *)   [[ -n "$head" ]] && printf '%s%s\n' "$OFF" "$head"
-       printf '%s%s\n' "$OFF" "$BAR"
-       if [[ -n "$R_FULL" ]] && (( RF_W <= avail )); then right_line "$R_FULL" "$RF_W"
-       elif [[ -n "$R_SHORT" ]] && (( RS_W <= avail )); then right_line "$R_SHORT" "$RS_W"; fi ;;
-esac
 [[ -n "$ROW" ]] && right_line "$ROW" "$ROW_W"
 exit 0
