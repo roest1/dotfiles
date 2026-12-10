@@ -74,3 +74,13 @@ if command -v bwrap >/dev/null 2>&1; then
     echo "     Claude Code will run its commands unsandboxed on this machine."
   fi
 fi
+
+# The status line's own setup, the same step its README gives a standalone install: it
+# turns off Claude Code's PR badge in ~/.claude.json, because the status line draws that
+# number itself. Every install, because an open session saving an older copy of that file
+# can turn the badge back on; a failure is said and does not stop the install.
+if out=$("$HERE/statusline/statusline.sh" --setup 2>&1); then
+  echo "  ✅ ${out#status line: }"
+else
+  echo "  ⚠️  ${out#status line: } — or turn off 'Show PR status footer' in /config"
+fi
