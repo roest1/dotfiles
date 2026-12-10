@@ -167,6 +167,12 @@ cat <<'EOF'
 
       rm ~/.local/bin/wezterm{,-gui,-mux-server}
       rm -rf ~/.local/wezterm-root
+
+    Delete a launcher made for that copy too. One in ~/.local/share/applications
+    hides the package's launcher of the same name, and its TryExec names the
+    deleted binary, so GNOME drops WezTerm from the app grid and the dock.
+
+      rm -f ~/.local/share/applications/org.wezfurlong.wezterm.desktop
 EOF
 
 echo ""
