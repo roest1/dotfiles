@@ -36,7 +36,8 @@ younger than 7 days. Act on its `status`:
 - `update`: review it, step 2. `to` is the newest commit at least 7 days old
 - `current`, `cooling`: list them in the report (with `waiting`, the number of
   commits still cooling) and nothing else
-- `rewritten`: the pinned commit is no longer on the default branch. Do not
+- `rewritten`: the pinned commit is no longer on its branch (the default one,
+  or the one the plugin's `version` names). Do not
   update it. Report it as a finding: a force-push is how a hijacked plugin
   hides what changed
 - `error`: report the error; do not guess
