@@ -4,7 +4,7 @@
 # Claude Code status line (claude/settings.json, `statusLine`; to install it on its own,
 # README.md beside this file):
 #
-#   laptop · Opus 5.5 high · 🌍 dotfiles main 🛡️ #217 · ▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉│▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉ 177k/400k/1M · weekly (42% all, 18% fable) · resets 2d 15h
+#   laptop · Opus 5.5 high · 🌎 dotfiles main 🛡️ #217 · ▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉│▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉ 177k/400k/1M · weekly (42% all, 18% fable) · resets 2d 15h
 #
 # The bar is elastic: it takes whatever the line has left once the other segments and their
 # " · " separators are placed, so the limits end flush right and the spacing stays even.
@@ -171,7 +171,7 @@ icon() {  # <out var> <width out var> <NAME> <default>
   if [[ ! "$w" =~ ^[0-9]+$ ]]; then c=${#v}; local LC_ALL=C; (( c == ${#v} )) && w=$c || w=2; fi
   printf -v "$1" '%s' "$v"; printf -v "$2" '%s' "$w"
 }
-icon I_PUBLIC IW_PUBLIC PUBLIC 🌍; icon I_PRIVATE IW_PRIVATE PRIVATE 🔒
+icon I_PUBLIC IW_PUBLIC PUBLIC 🌎; icon I_PRIVATE IW_PRIVATE PRIVATE 🔒
 icon I_PROTECTED IW_PROTECTED PROTECTED 🛡️; icon I_PR IW_PR PR '#'
 icon I_AHEAD IW_AHEAD AHEAD 🔼; icon I_BEHIND IW_BEHIND BEHIND 🔽
 icon I_CI_PASS IW_CI_PASS CI_PASS ✅; icon I_CI_FAIL IW_CI_FAIL CI_FAIL ❌; icon I_CI_RUN IW_CI_RUN CI_RUN ⏳
@@ -258,7 +258,7 @@ if [[ -n "${top-}" && "${STATUSLINE_GIT_ROW:-1}" != 0 ]] && command -v git >/dev
   fi
 fi
 
-# ─── the repo's GitHub markers: 🌍 dotfiles main 🛡️ #217 ───────────────────────────────
+# ─── the repo's GitHub markers: 🌎 dotfiles main 🛡️ #217 ───────────────────────────────
 # Where the prompt puts them (roest1/PS1): visibility before the name, protection and the
 # pull request after the branch. The answers come from statusline-github.sh, started
 # detached at most once a minute per repo and branch, and read back here with `read`, so
