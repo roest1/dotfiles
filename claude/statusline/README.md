@@ -1,11 +1,11 @@
 # Claude Code status line
 
-A status line for [Claude Code](https://code.claude.com/docs/en/statusline): model and
-effort, repo and branch, a bar of the whole context window with the auto-compact mark in it,
-and the plan's weekly limits. It is part of [roest1/dotfiles](../../README.md), and it is
-also two files you can install on their own.
+A status line for [Claude Code](https://code.claude.com/docs/en/statusline): the machine's
+name, model and effort, repo and branch, a bar of the whole context window with the
+auto-compact mark in it, and the plan's weekly limits. It is part of
+[roest1/dotfiles](../../README.md), and it is also two files you can install on their own.
 
-![The status line at 136, 100 and 64 columns, always one line: model, repo and branch, the context bar filling with its auto-compact mark, and the weekly limits; at 100 columns the Fable figure and the reset time are gone, at 64 the limits and the repo and branch too](demo.gif)
+![The status line at 136, 100 and 64 columns, always one line: host, model, repo and branch, the context bar filling with its auto-compact mark, and the weekly limits; at 100 columns the Fable figure and the reset time are gone, at 64 the limits, the host and the repo and branch too](demo.gif)
 
 The same line at three widths, from made-up input. It refreshes every second, so the bar
 eases to a new fill and a sheen walks along it while Claude is working.
@@ -123,10 +123,12 @@ needs `statusline-github.sh`. To turn the row off, and with it every `git status
 ![The end of a Claude Code reply, the empty input box, and under it the status line: Opus 5.5 medium, dotfiles main, a context bar with its auto-compact mark at 36k/400k/1M, and weekly 47% all, 65% fable, resets 2d 0h](session.png)
 
 A real session at 136 columns, in a clone of this repo, with `command` pointed at the
-clone's `statusline.sh` as above.
+clone's `statusline.sh` as above. It predates the host in front of the model; with
+`STATUSLINE_HOST` empty the line still looks like this.
 
 | Part | Meaning |
 | --- | --- |
+| `laptop` | the machine the session runs on, as the prompt's `\h` gives it. `STATUSLINE_HOST` in the `env` block of `~/.claude/settings.json` replaces it; empty hides it |
 | `Opus 5.5 medium` | the model and its effort; `no-think` and `fast` when they apply |
 | `dotfiles main` | the repo (or the folder, outside one) and its branch, plus `REBASE`, `MERGING` or `CHERRY-PICKING` mid-operation |
 | `🌍` `🛡️` `#217` | public (or 🔒 private) repo, protected branch, the branch's open pull request; need `statusline-github.sh` |
@@ -138,9 +140,9 @@ clone's `statusline.sh` as above.
 
 The bar takes whatever width the rest leaves, so the limits end flush right. The line never
 wraps to a second one: when the terminal is too narrow, pieces go, in this order: the Fable
-figure, the reset times, the bar's spare cells, the limits, the repo and branch, the bar. The
-status row drops pieces in the prompt's order: untracked, unstaged, staged, ahead/behind, CI,
-unmerged.
+figure, the reset times, the bar's spare cells, the limits, the host, the repo and branch, the
+bar. The status row drops pieces in the prompt's order: untracked, unstaged, staged,
+ahead/behind, CI, unmerged.
 
 ## Requirements
 
