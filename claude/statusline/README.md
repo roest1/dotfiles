@@ -67,7 +67,7 @@ off.
 ### Optional: GitHub markers and the pull request
 
 `statusline-github.sh` adds what [roest1/PS1](https://github.com/roest1/PS1) shows around the
-branch: 🌍 or 🔒 for a public or private repo, 🛡️ for a branch with protection rules, and
+branch: 🌎 or 🔒 for a public or private repo, 🛡️ for a branch with protection rules, and
 the branch's open pull request as a link, `#217`, in the color of its review state (yellow
 pending, green approved, red changes requested, grey draft). Ctrl+click opens it.
 
@@ -157,7 +157,7 @@ clone's `statusline.sh` as above. It predates the host in front of the model; wi
 | `laptop` | the machine the session runs on, as the prompt's `\h` gives it. `STATUSLINE_HOST` in the `env` block of `~/.claude/settings.json` replaces it; empty hides it |
 | `Opus 5.5 medium` | the model and its effort; `no-think` and `fast` when they apply |
 | `dotfiles main` | the repo (or the folder, outside one) and its branch, plus `REBASE`, `MERGING` or `CHERRY-PICKING` mid-operation |
-| `🌍` `🛡️` `#217` | public (or 🔒 private) repo, protected branch, the branch's open pull request; need `statusline-github.sh` |
+| `🌎` `🛡️` `#217` | public (or 🔒 private) repo, protected branch, the branch's open pull request; need `statusline-github.sh` |
 | `▉▉▉│▉▉▉` | the context window. `│` is where auto-compact starts: `CLAUDE_CODE_AUTO_COMPACT_WINDOW` when set, else 400k on a 1M window, else the window itself. Cells past it are darker |
 | `36k/400k/1M` | tokens used, the auto-compact mark, the window |
 | `weekly (47% all, 65% fable)` | the plan's weekly limits; the Fable figure needs `statusline-usage.sh` |
