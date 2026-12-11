@@ -1191,7 +1191,7 @@ GitHub — one TUI, plus one one-shot
                  push and would nag on every new branch.
 
   and wraps the branch itself with what GitHub says about it:
-    🌍 main      the repo is public
+    🌎 main      the repo is public
     🔒 main      the repo is private, or internal to an org
     main 🛡️       the branch has protection rules, whether those come
                  from a ruleset or from classic branch protection

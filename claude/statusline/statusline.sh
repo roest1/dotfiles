@@ -4,7 +4,7 @@
 # Claude Code status line (claude/settings.json, `statusLine`; to install it on its own,
 # README.md beside this file):
 #
-#   laptop · Opus 5.5 high · 🌍 dotfiles main 🛡️ #217 · ▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉│▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉ 177k/400k/1M · weekly (42% all, 18% fable) · resets 2d 15h
+#   laptop · Opus 5.5 high · 🌎 dotfiles main 🛡️ #217 · ▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉│▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉ 177k/400k/1M · weekly (42% all, 18% fable) · resets 2d 15h
 #
 # The bar is elastic: it takes whatever the line has left once the other segments and their
 # " · " separators are placed, so the limits end flush right and the spacing stays even.
@@ -34,6 +34,14 @@
 # limit (checked against 2.1.340's input). The weekly figures come from statusline-usage.sh
 # instead, which asks the endpoint /usage reads; see that file for what it costs and risks.
 #
+# Antigravity CLI (agy) runs it too: its input is nearly Claude Code's, marked
+# "product": "antigravity". There the limits are agy's own `quota` (Gemini's 5-hour and
+# weekly buckets, or the third-party ones for a model that is not Gemini), never the Claude
+# usage fetch and never the taps; the width is its `terminal_width`, since it sets no
+# COLUMNS; "working" is its `agent_state`; and the bar has no auto-compact mark. agy runs
+# the command on changes, not every second, so idle there means no animation. It sends no
+# repo owner and name, so no GitHub markers either.
+#
 # Taps: when Claude Code's `rate_limits` CHANGE (not every tick), each executable in
 # ~/.config/dotfiles/statusline.d/ is started in the background with this run's input JSON
 # on stdin, its output discarded. That is how a plugin takes the plan's usage elsewhere
@@ -43,7 +51,8 @@
 # Cost per run: one jq, no git (HEAD is read from the file), no other forks, plus a detached
 # usage fetch at most every 5 minutes and a detached GitHub fetch (statusline-github.sh) at
 # most once a minute per repo and branch, and for the status row a detached `git status`
-# (`statusline.sh --git`) at most every 3 seconds. Never fails. Needs jq.
+# (`statusline.sh --git`) at most every 3 seconds. A host, folder or branch name that is not
+# plain ASCII costs a `wc` each (width, below). Never fails. Needs jq.
 # The width Claude Code passed, taken before anything else runs: bash 5 re-reads the window
 # size after every external command (checkwinsize) whenever it has a terminal, and would
 # overwrite COLUMNS with the terminal's own width.
@@ -114,18 +123,30 @@ taps="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/statusline.d"
 vars=$(jq -r '
   def n: if type == "number" then floor else 0 end;
   def win: if . == null then "" else "\(.used_percentage | n) \(.resets_at | n)" end;
-  "model=\(.model.display_name // "" | @sh)",
-  "effort=\(.effort.level // "" | @sh)",
+  # agy: a quota bucket as "used% resets_at", from the fraction left and an ISO time.
+  def quota: if (.remaining_fraction | type) != "number" then "" else
+    "\((1 - .remaining_fraction) * 100 + 0.5 | n) \(.reset_time // ""
+      | (try (sub("\\.[0-9]+"; "") | fromdateiso8601) catch 0) | n)" end;
+  (.product == "antigravity") as $agy
+  | (if (.model.display_name // "" | test("^gemini"; "i")) then "gemini" else "3p" end) as $b
+  | (if $agy then .model.effort // "" else "" end) as $me
+  | "agy=\(if $agy then 1 else "" end)",
+  "tw=\(.terminal_width | n)",
+  "busy_now=\(if $agy then (.agent_state // "" | IN("", "idle", "initializing") | not) else false end)",
+  "model=\(.model.display_name // ""
+    | if $me != "" then sub(" \\([^)]*\\)$"; "") else . end | @sh)",
+  "effort=\(.effort.level // $me | @sh)",
   "thinking=\(.thinking.enabled // true)",
   "fast=\(.fast_mode // false)",
   "dir=\(.workspace.current_dir // .cwd // "" | @sh)",
-  "sid=\(.session_id // "none" | gsub("[^A-Za-z0-9-]"; "") | @sh)",
-  "transcript=\(.transcript_path // "" | @sh)",
+  "sid=\(if $agy then "agy-\(.conversation_id // "")" else .session_id // "none" end
+    | gsub("[^A-Za-z0-9-]"; "") | @sh)",
+  "transcript=\(if $agy then "" else .transcript_path // "" end | @sh)",
   "used=\(.context_window.total_input_tokens | n)",
   "size=\(.context_window.context_window_size | n)",
-  "rl=\(.rate_limits // {} | tojson | @sh)",
-  "five=\(.rate_limits.five_hour | win | @sh)",
-  "week=\(.rate_limits.seven_day | win | @sh)",
+  "rl=\(if $agy then {} else .rate_limits // {} end | tojson | @sh)",
+  "five=\(if $agy then .quota["\($b)-5h"] // {} | quota else .rate_limits.five_hour | win end | @sh)",
+  "week=\(if $agy then .quota["\($b)-weekly"] // {} | quota else .rate_limits.seven_day | win end | @sh)",
   "repo_host=\(.workspace.repo.host // "" | @sh)",
   "repo_path=\(.workspace.repo // {} | if .owner and .name then "\(.owner)/\(.name)" else "" end | @sh)",
   "pr_num=\(.pr.number // "" | tostring | @sh)",
@@ -134,6 +155,8 @@ vars=$(jq -r '
   "pr_url=\(.pr.url // "" | gsub("[^!-~]"; "") | @sh)"
 ' <<<"$in" 2>/dev/null) || { printf 'status line: bad input\n'; exit 0; }
 eval "$vars"; sid=${sid:-none}
+# agy sets no COLUMNS and sends its width instead.
+[[ -n "$agy" ]] && (( tw > 0 )) && cols=$tw
 mkdir -p "$rt" 2>/dev/null
 
 # ─── taps, only when the plan's numbers change ──────────────────────────────────────────
@@ -171,7 +194,7 @@ icon() {  # <out var> <width out var> <NAME> <default>
   if [[ ! "$w" =~ ^[0-9]+$ ]]; then c=${#v}; local LC_ALL=C; (( c == ${#v} )) && w=$c || w=2; fi
   printf -v "$1" '%s' "$v"; printf -v "$2" '%s' "$w"
 }
-icon I_PUBLIC IW_PUBLIC PUBLIC 🌍; icon I_PRIVATE IW_PRIVATE PRIVATE 🔒
+icon I_PUBLIC IW_PUBLIC PUBLIC 🌎; icon I_PRIVATE IW_PRIVATE PRIVATE 🔒
 icon I_PROTECTED IW_PROTECTED PROTECTED 🛡️; icon I_PR IW_PR PR '#'
 icon I_AHEAD IW_AHEAD AHEAD 🔼; icon I_BEHIND IW_BEHIND BEHIND 🔽
 icon I_CI_PASS IW_CI_PASS CI_PASS ✅; icon I_CI_FAIL IW_CI_FAIL CI_FAIL ❌; icon I_CI_RUN IW_CI_RUN CI_RUN ⏳
@@ -202,16 +225,27 @@ heat() {
   fg "$1" "$r" "$g" "$b"
 }
 
-# 75112 -> 75k, 1000000 -> 1M
+# 75112 -> 75k, 1000000 -> 1M, 1048576 (agy's) -> 1M, 1500000 -> 1.5M
 tok() {
   local v=$2
   if (( v >= 1000000 )); then
-    (( v % 1000000 )) && printf -v "$1" '%d.%dM' $(( v / 1000000 )) $(( v % 1000000 / 100000 )) || printf -v "$1" '%dM' $(( v / 1000000 ))
+    (( v % 1000000 / 100000 )) && printf -v "$1" '%d.%dM' $(( v / 1000000 )) $(( v % 1000000 / 100000 )) || printf -v "$1" '%dM' $(( v / 1000000 ))
   elif (( v >= 1000 )); then printf -v "$1" '%dk' $(( (v + 500) / 1000 ))
   else printf -v "$1" '%d' "$v"; fi
 }
 
 # ─── where: the repo holding the cwd and its branch, from .git without forking git ─────
+# The columns a name takes: an emoji or a CJK character is one character and two columns, and
+# a line counted short is one Claude Code cuts. `wc -L` knows, and is asked only when the name
+# is not plain ASCII. The larger of the two counts wins, so without a UTF-8 locale, or a wc
+# that has -L, the answer is never below the character count.
+width() {  # <out var> <text>
+  local c=0
+  [[ "$2" == *[![:ascii:]]* ]] && c=$(wc -L <<<"$2" 2>/dev/null) && c=${c//[!0-9]/}
+  (( ${c:-0} > ${#2} )) || c=${#2}
+  printf -v "$1" '%d' "$c"
+}
+
 where=; where_w=0 ref=  # ref: the branch's name, empty while detached
 if [[ -n "$dir" ]]; then
   d=$dir top='' gd=''
@@ -223,7 +257,7 @@ if [[ -n "$dir" ]]; then
     d=${d%/*}
   done
   name=${top:-$dir}; name=${name##*/}; [[ -z "$name" ]] && name=/
-  where="$C_PATH$name$OFF"; where_w=${#name}
+  where="$C_PATH$name$OFF"; width where_w "$name"
   if [[ -n "$gd" ]] && read -r head <"$gd/HEAD" 2>/dev/null; then
     if [[ "$head" == "ref: refs/heads/"* ]]; then br=${head#ref: refs/heads/} ref=$br; else br="@${head:0:7}"; fi
     # Mid-operation, git's own word for it, as the prompt spells it.
@@ -231,7 +265,7 @@ if [[ -n "$dir" ]]; then
     if [[ -d "$gd/rebase-merge" || -d "$gd/rebase-apply" ]]; then op="|REBASE"
     elif [[ -f "$gd/MERGE_HEAD" ]]; then op="|MERGING"
     elif [[ -f "$gd/CHERRY_PICK_HEAD" ]]; then op="|CHERRY-PICKING"; fi
-    where+=" $C_BRANCH$br$OFF${op:+$C_HOT$op$OFF}"; where_w=$(( where_w + 1 + ${#br} + ${#op} ))
+    where+=" $C_BRANCH$br$OFF${op:+$C_HOT$op$OFF}"; width br_w "$br"; where_w=$(( where_w + 1 + br_w + ${#op} ))
   fi
 fi
 
@@ -258,7 +292,7 @@ if [[ -n "${top-}" && "${STATUSLINE_GIT_ROW:-1}" != 0 ]] && command -v git >/dev
   fi
 fi
 
-# ─── the repo's GitHub markers: 🌍 dotfiles main 🛡️ #217 ───────────────────────────────
+# ─── the repo's GitHub markers: 🌎 dotfiles main 🛡️ #217 ───────────────────────────────
 # Where the prompt puts them (roest1/PS1): visibility before the name, protection and the
 # pull request after the branch. The answers come from statusline-github.sh, started
 # detached at most once a minute per repo and branch, and read back here with `read`, so
@@ -315,7 +349,7 @@ fi
 # ─── host: which machine this session runs on ───────────────────────────────────────────
 # The name the prompt shows (its \h): up to the first dot, from the HOSTNAME bash sets itself,
 # so no fork. STATUSLINE_HOST in settings.json's `env` replaces it, and empty hides it.
-host=${STATUSLINE_HOST-${HOSTNAME%%.*}}; host_w=${#host}
+host=${STATUSLINE_HOST-${HOSTNAME%%.*}}; width host_w "$host"
 [[ -n "$host" ]] && host="$C_HOST$host$OFF"
 
 # ─── who: model and thinking effort ─────────────────────────────────────────────────────
@@ -358,11 +392,12 @@ seg() {
 fable=
 try=0; [[ -f "$rt/usage.try" ]] && read -r try <"$rt/usage.try"
 [[ "$try" =~ ^[0-9]+$ ]] || try=0
-if (( EPOCHSECONDS - try >= 300 )) && [[ -f "$here/statusline-usage.sh" ]]; then
+# Both are Claude's: agy's limits came in with its input.
+if [[ -z "$agy" ]] && (( EPOCHSECONDS - try >= 300 )) && [[ -f "$here/statusline-usage.sh" ]]; then
   printf '%d\n' "$EPOCHSECONDS" 2>/dev/null >"$rt/usage.try"
   setsid -f bash "$here/statusline-usage.sh" "$rt" </dev/null >/dev/null 2>&1
 fi
-if [[ -f "$rt/usage" ]] && read -r ua uat uf _ useen <"$rt/usage" \
+if [[ -z "$agy" && -f "$rt/usage" ]] && read -r ua uat uf _ useen <"$rt/usage" \
    && [[ "$ua" =~ ^[0-9]+$ && "$useen" =~ ^[0-9]+$ ]] && (( EPOCHSECONDS - useen < 900 )); then
   [[ "$uat" =~ ^[0-9]+$ ]] || uat=${week#* }
   week="$ua ${uat:-0}"
@@ -388,7 +423,9 @@ fi
 # ─── the context bar ────────────────────────────────────────────────────────────────────
 (( size > 0 )) || size=200000
 compact=
-if [[ -n "${CLAUDE_CODE_AUTO_COMPACT_WINDOW-}" ]]; then
+# agy does not say where it compacts, so its mark is the window's end.
+if [[ -n "$agy" ]]; then compact=$size
+elif [[ -n "${CLAUDE_CODE_AUTO_COMPACT_WINDOW-}" ]]; then
   v=${CLAUDE_CODE_AUTO_COMPACT_WINDOW,,}
   if [[ "$v" =~ ^([0-9]+)k$ ]]; then compact=$(( BASH_REMATCH[1] * 1000 ))
   elif [[ "$v" =~ ^([0-9]+)m$ ]]; then compact=$(( BASH_REMATCH[1] * 1000000 ))
@@ -398,10 +435,14 @@ fi
 (( compact > size )) && compact=$size
 
 # Its label, "177k/400k/1M": used, the mark, the window. Used is padded to the mark's width
-# so the label never changes length.
+# so the label never changes length. In agy the mark is the window, so it is "312k/1M".
 tok U "$used"; tok T "$compact"; tok M "$size"
 (( ${#U} < ${#T} )) && printf -v U '%*s' ${#T} "$U"
-LABEL_W=$(( 1 + ${#U} + 1 + ${#T} + 1 + ${#M} ))
+if [[ -n "$agy" ]]; then
+  TAIL="$C_FAINT/$M" LABEL_W=$(( 1 + ${#U} + 1 + ${#M} ))
+else
+  TAIL="$C_DIM/$T$C_FAINT/$M" LABEL_W=$(( 1 + ${#U} + 1 + ${#T} + 1 + ${#M} ))
+fi
 
 # Animation state, eased once per run whatever the bar's length: the fill in thousandths of
 # the window, the busy countdown, the sheen's step.
@@ -412,7 +453,8 @@ target=$(( used * 1000 / size ))
 if (( shown < target )); then shown=$(( shown + (target - shown + 2) / 3 ))
 elif (( shown > target )); then shown=$(( shown - (shown - target + 2) / 3 )); fi
 # A turn is running while the transcript keeps changing; hold "busy" for 4 ticks.
-if [[ -n "$transcript" && "$transcript" -nt "$f" ]]; then busy=4; elif (( busy > 0 )); then busy=$(( busy - 1 )); fi
+# agy says so itself (agent_state), and its transcript path is shared by every session.
+if [[ "$busy_now" == true ]] || [[ -n "$transcript" && "$transcript" -nt "$f" ]]; then busy=4; elif (( busy > 0 )); then busy=$(( busy - 1 )); fi
 if (( busy > 0 )); then sw=$(( sw + 1 )); else sw=-1; fi
 
 # bar <cells>: sets BAR, cells + 1 (the mark) + LABEL_W columns wide.
@@ -439,7 +481,7 @@ bar() {
   done
   (( mark >= w )) && s+="$C_MARK│"
   heat c $(( used * 1000 / compact ))
-  BAR="$s$OFF $c$U$C_DIM/$T$C_FAINT/$M$OFF"
+  BAR="$s$OFF $c$U$TAIL$OFF"
 }
 
 # ─── layout ─────────────────────────────────────────────────────────────────────────────
@@ -452,8 +494,9 @@ bar() {
 # Right alignment, for the status row, is spaces: Claude Code draws the line itself, so the
 # cursor jump the prompt's right side uses would not survive. Each line starts with an SGR
 # reset, so one that begins with padding is not trimmed.
+# agy draws its status line from column 0, not indented: ending 2 short is a 2-column margin.
 [[ "$cols" =~ ^[0-9]+$ ]] && (( cols > 0 )) || cols=120
-avail=$(( cols - 4 ))
+avail=$(( cols - 4 )); [[ -n "$agy" ]] && avail=$(( cols - 2 ))
 head='' head_w=0
 for s in who where; do
   v=${!s}; vw="${s}_w"; [[ -n "$v" ]] || continue

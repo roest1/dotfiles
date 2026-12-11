@@ -67,7 +67,7 @@ off.
 ### Optional: GitHub markers and the pull request
 
 `statusline-github.sh` adds what [roest1/PS1](https://github.com/roest1/PS1) shows around the
-branch: 🌍 or 🔒 for a public or private repo, 🛡️ for a branch with protection rules, and
+branch: 🌎 or 🔒 for a public or private repo, 🛡️ for a branch with protection rules, and
 the branch's open pull request as a link, `#217`, in the color of its review state (yellow
 pending, green approved, red changes requested, grey draft). Ctrl+click opens it.
 
@@ -118,6 +118,32 @@ needs `statusline-github.sh`. To turn the row off, and with it every `git status
 `"STATUSLINE_GIT_ROW": "0"` in the `env` block. Its icons are `STATUSLINE_ICON_AHEAD`,
 `_BEHIND`, `_CI_PASS`, `_CI_FAIL` and `_CI_RUN`, set the same way as the markers.
 
+### In Antigravity CLI (agy)
+
+The same script draws agy's status line: agy sends a status line command nearly the input
+Claude Code does, and the script tells them apart by its `"product": "antigravity"`. Add it
+to `~/.gemini/antigravity-cli/settings.json`, or pass it for one session with `agy
+--settings`:
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "/home/you/.claude/statusline/statusline.sh"
+}
+```
+
+What differs there (agy 1.5.29):
+
+- The limits are agy's own, from its input: the Gemini 5-hour and weekly quota, or the
+  third-party one when the model is not Gemini. `statusline-usage.sh` and the taps are
+  Claude's and never run.
+- The bar has no auto-compact mark, since agy does not say where it compacts: it is
+  `312k/1M`, used and the window.
+- No animation while idle: agy runs the command when something changes, not every second,
+  and `refreshInterval` does nothing.
+- No 🌍, 🛡️, pull request or CI: agy does not send the repo's GitHub owner and name, which
+  `statusline-github.sh` needs. The status row's counts still show.
+
 ## What it shows
 
 ![The end of a Claude Code reply, the empty input box, and under it the status line: Opus 5.5 medium, dotfiles main, a context bar with its auto-compact mark at 36k/400k/1M, and weekly 47% all, 65% fable, resets 2d 0h](session.png)
@@ -131,7 +157,7 @@ clone's `statusline.sh` as above. It predates the host in front of the model; wi
 | `laptop` | the machine the session runs on, as the prompt's `\h` gives it. `STATUSLINE_HOST` in the `env` block of `~/.claude/settings.json` replaces it; empty hides it |
 | `Opus 5.5 medium` | the model and its effort; `no-think` and `fast` when they apply |
 | `dotfiles main` | the repo (or the folder, outside one) and its branch, plus `REBASE`, `MERGING` or `CHERRY-PICKING` mid-operation |
-| `🌍` `🛡️` `#217` | public (or 🔒 private) repo, protected branch, the branch's open pull request; need `statusline-github.sh` |
+| `🌎` `🛡️` `#217` | public (or 🔒 private) repo, protected branch, the branch's open pull request; need `statusline-github.sh` |
 | `▉▉▉│▉▉▉` | the context window. `│` is where auto-compact starts: `CLAUDE_CODE_AUTO_COMPACT_WINDOW` when set, else 400k on a 1M window, else the window itself. Cells past it are darker |
 | `36k/400k/1M` | tokens used, the auto-compact mark, the window |
 | `weekly (47% all, 65% fable)` | the plan's weekly limits; the Fable figure needs `statusline-usage.sh` |
@@ -146,8 +172,8 @@ ahead/behind, CI, unmerged.
 
 ## Requirements
 
-- **Claude Code.** It reads the JSON Claude Code sends a status line command on stdin, so it
-  does not work with other coding agents, such as Pi.
+- **Claude Code or agy.** It reads the JSON either sends a status line command on stdin, so
+  it does not work with other coding agents, such as Pi.
 - **Linux, bash 5 and `jq`.** Tested on Fedora and RHEL. macOS is not supported: its bash is
   3.2.
 - **A terminal with true color** and a font that has `▉`.
