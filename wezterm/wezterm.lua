@@ -315,6 +315,12 @@ local function apply(config)
 	-- presentation-aware, so order there is load-bearing. See the note there.
 	config.font = base_face(FONTS.shell)
 
+	-- 🛡️, ⚠️ and 🏖️ are a one-cell symbol plus U+FE0F, which asks for the color
+	-- emoji. Unicode 14 makes the pair two cells, as nvim and Claude Code count it.
+	-- wezterm's default is version 9, where it stays one: the emoji shrinks to
+	-- fit, and a program that counts two leaves a gap after it.
+	config.unicode_version = 14
+
 	-- ─── Science Gothic Mono, for `make` output ──────────────────────────────────
 	--
 	-- Read straight out of the linked config directory rather than installed into
