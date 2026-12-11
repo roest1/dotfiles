@@ -4,13 +4,14 @@
 # Claude Code status line (claude/settings.json, `statusLine`; to install it on its own,
 # README.md beside this file):
 #
-#   Opus 5.5 high · 🌍 dotfiles main 🛡️ #217 · ▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉│▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉ 177k/400k/1M · weekly (42% all, 18% fable) · resets 2d 15h
+#   laptop · Opus 5.5 high · 🌍 dotfiles main 🛡️ #217 · ▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉│▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉ 177k/400k/1M · weekly (42% all, 18% fable) · resets 2d 15h
 #
 # The bar is elastic: it takes whatever the line has left once the other segments and their
 # " · " separators are placed, so the limits end flush right and the spacing stays even.
 # It is always one line: when it is too narrow, pieces go rather than wrap to a second, in
 # this order: the Fable figure, the reset times, the bar's spare cells (24 down to 10), the
-# limits, the repo and branch, the bar. Nothing that has gone comes back at a narrower width.
+# limits, the host, the repo and branch, the bar. Nothing that has gone comes back at a
+# narrower width.
 # The status row under it is a line of its own and drops its own pieces.
 # The width is $COLUMNS, which Claude Code sets on every run from the pty, so WezTerm's
 # reader-mode gutters (wezterm.lua, window_padding) already narrow it.
@@ -147,10 +148,10 @@ if [[ "$rl" != "{}" && -d "$taps" ]]; then
 fi
 
 # ─── colour ─────────────────────────────────────────────────────────────────────────────
-# The prompt's palette (roest1/PS1): path 110, branch 215; dim greys for chrome.
+# The prompt's palette (roest1/PS1): host 75, path 110, branch 215; dim greys for chrome.
 E=$'\e'; OFF="${E}[0m"
 fg() { printf -v "$1" '%s[38;2;%d;%d;%dm' "$E" "$2" "$3" "$4"; }
-C_PATH="${E}[38;5;110m"; C_BRANCH="${E}[38;5;215m"; C_DIM="${E}[38;5;242m"; C_SEP="${E}[38;5;238m"
+C_HOST="${E}[38;5;75m"; C_PATH="${E}[38;5;110m"; C_BRANCH="${E}[38;5;215m"; C_DIM="${E}[38;5;242m"; C_SEP="${E}[38;5;238m"
 C_UNLIT="${E}[38;5;237m"; C_PAST="${E}[38;5;235m"; C_WARN="${E}[38;5;214m"; C_HOT="${E}[1;38;5;203m"
 C_FAINT="${E}[38;5;239m"; C_MARK="${E}[38;5;248m"; SEP=" $C_SEP·$OFF "
 # Every glyph here is one WezTerm draws itself (▉ and │, block and box drawing) or that
@@ -311,6 +312,12 @@ if [[ -n "$where" && "$pr_num" =~ ^[0-9]+$ && -n "$I_PR" && -f "$here/statusline
   where+=" $c$t$OFF"; where_w=$(( where_w + 1 + pw + ${#pr_num} ))
 fi
 
+# ─── host: which machine this session runs on ───────────────────────────────────────────
+# The name the prompt shows (its \h): up to the first dot, from the HOSTNAME bash sets itself,
+# so no fork. STATUSLINE_HOST in settings.json's `env` replaces it, and empty hides it.
+host=${STATUSLINE_HOST-${HOSTNAME%%.*}}; host_w=${#host}
+[[ -n "$host" ]] && host="$C_HOST$host$OFF"
+
 # ─── who: model and thinking effort ─────────────────────────────────────────────────────
 who=$model; who_w=${#model}
 note=$effort
@@ -455,6 +462,10 @@ for s in who where; do
   head+=$v; head_w=$(( head_w + ${!vw} ))
 done
 (( head_w > avail )) && head="$who" head_w=$who_w
+# The host goes in front, and is the first of the three to go.
+bare=$head bare_w=$head_w
+[[ -n "$host" ]] && (( host_w + 3 + head_w <= avail )) \
+  && head="$host${head:+$SEP$head}" head_w=$(( host_w + (head_w > 0 ? 3 + head_w : 0) ))
 room() {  # <left width> <right width>: sets n, the bar's cells on a line holding both
   n=$(( avail - 1 - LABEL_W ))
   (( $1 > 0 )) && n=$(( n - $1 - 3 ))
@@ -512,14 +523,15 @@ if (( have_git )) || [[ -n "$ci_t" ]]; then
 fi
 
 plan=0
-for try in 1 2 3 4 5 6; do
+for try in 1 2 3 4 5 6 7; do
   case $try in
     1) R=$R_FULL; MIN=24; room "$head_w" "$RF_W" ;;
     2) R=$R_SHORT; room "$head_w" "$RS_W" ;;
     3) R=$R_MIN; room "$head_w" "$RM_W" ;;
     4) MIN=10 ;;
     5) R=''; room "$head_w" 0 ;;
-    6) head=$who head_w=$who_w; room "$head_w" 0 ;;
+    6) head=$bare head_w=$bare_w; room "$head_w" 0 ;;
+    7) head=$who head_w=$who_w; room "$head_w" 0 ;;
   esac
   (( n >= MIN )) && { plan=$try; break; }
 done
