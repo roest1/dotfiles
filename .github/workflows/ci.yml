@@ -429,6 +429,13 @@ jobs:
           rm "$HOME/.config/demo/demo.conf"
           if plugins_run status >/dev/null; then echo "status missed a plugin link that is gone"; exit 1; fi
           out=$(make link bash); if grep -q 'plugin:' <<<"$out"; then echo "a named section ran plugins"; exit 1; fi
+          # `make install <section>` exists only for the core's sections, so check must not suggest it here.
+          printf '[demo]\ntool  pkg  no-such-tool\n[byhand]\ntool  manual  no-such-tool\n' > "$HOME/demo-plugin/deps.conf"
+          mkdir -p "$HOME/demo-plugin/byhand"; touch "$HOME/demo-plugin/byhand/deps.sh"
+          out=$(plugins_run check || true)
+          grep -qxF "  run 'make install'" <<<"$out" \
+            && grep -qxF "  run 'make install'; if it is still missing, see ~/demo-plugin/byhand/deps.sh" <<<"$out" \
+            || { echo "wrong hint for a tool a plugin is missing:"; echo "$out"; exit 1; }
           rm "$HOME/.config/dotfiles/plugins"
           [ -z "$(plugins_list)" ] || { echo "no plugins file still listed plugins"; exit 1; }
           echo "ok: plugins link from their clone, skip what cannot be cloned, and stay out of named sections"

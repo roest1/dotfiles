@@ -103,22 +103,44 @@ run_failures() {
   return 1
 }
 
+# The line under a section in run_check: what to run when something is missing.
+#
+# The Makefile's targets are the core's sections only, so for a plugin's section
+# `make install <section>` dies with "No rule to make target". Bare `make install`
+# is what reaches plugins. It may not install a `manual` tool either: a plugin's
+# deps.sh can just print the command to run by hand, so name that file too.
+check_hint() {
+  local section="$1" section_missing="$2" by_hand="$3"
+  local hook="$MANIFEST_ROOT/$section/deps.sh"
+
+  if [[ $section_missing -eq 0 ]]; then
+    echo "  all present"
+  elif [[ "$MANIFEST_ROOT" -ef "$HERE_RUN/.." ]]; then
+    echo "  run 'make install $section'"
+  elif [[ $by_hand -eq 1 && -f "$hook" ]]; then
+    echo "  run 'make install'; if it is still missing, see ${hook/#"$HOME"/\~}"
+  else
+    echo "  run 'make install'"
+  fi
+}
+
 # Verify every enabled tool resolves. Commented-out lines are absent from the
 # manifest output, so a disabled tool is never reported MISSING — that's what
 # makes the node toggle produce a clean check rather than a wall of failures.
 run_check() {
   manifest_scope_into "$@" || return 0
 
-  local current="" section provider cmd pkg missing=0 section_missing=0
+  local current="" section provider cmd pkg missing=0 section_missing=0 by_hand=0
 
   while IFS=$'\t' read -r section provider cmd pkg; do
     [[ -z "$section" ]] && continue
     if [[ "$section" != "$current" ]]; then
       if [[ -n "$current" ]]; then
-        [[ $section_missing -eq 0 ]] && echo "  all present" || echo "  run 'make install $current'"
+        check_hint "$current" "$section_missing" "$by_hand"
       fi
       current="$section"
       section_missing=0
+      by_hand=0
       echo ""
       echo "[$section]"
       echo "-------------------------------------------"
@@ -132,11 +154,12 @@ run_check() {
       printf "  %-14s MISSING\n" "$cmd"
       missing=$((missing + 1))
       section_missing=1
+      [[ "$provider" == manual ]] && by_hand=1
     fi
   done < <(manifest_lines tool ${MANIFEST_SCOPE[@]+"${MANIFEST_SCOPE[@]}"})
 
   if [[ -n "$current" ]]; then
-    [[ $section_missing -eq 0 ]] && echo "  all present" || echo "  run 'make install $current'"
+    check_hint "$current" "$section_missing" "$by_hand"
   fi
 
   echo ""
