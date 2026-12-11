@@ -59,13 +59,12 @@ local oct = {
 }
 
 return {
-  -- The fork's feat/mermaid branch, not ETieppo's master. Pictures and video
-  -- (ETieppo/scaled_markdown.nvim#9 and #10) are merged there. Math
-  -- (feat/latex-pictures, #11) and Mermaid (feat/mermaid, #12, stacked on
-  -- math) are still in review. When both are merged, this goes back to
+  -- The fork's feat/mermaid branch, not ETieppo's master. Pictures, video and
+  -- math are merged there. Mermaid (ETieppo/scaled_markdown.nvim#12) is still
+  -- in review. When it is merged, this goes back to
   -- 'https://github.com/ETieppo/scaled_markdown.nvim'.
   --
-  -- The branches are rebased while they are reviewed, and a rebase takes the
+  -- The branch is rebased while it is reviewed, and a rebase takes the
   -- pinned commit off the branch, so a fresh install could no longer fetch the
   -- pin. After one: `:lua vim.pack.update { 'scaled_markdown.nvim' }`, then
   -- commit the lockfile.
