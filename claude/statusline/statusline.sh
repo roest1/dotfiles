@@ -34,6 +34,14 @@
 # limit (checked against 2.1.340's input). The weekly figures come from statusline-usage.sh
 # instead, which asks the endpoint /usage reads; see that file for what it costs and risks.
 #
+# Antigravity CLI (agy) runs it too: its input is nearly Claude Code's, marked
+# "product": "antigravity". There the limits are agy's own `quota` (Gemini's 5-hour and
+# weekly buckets, or the third-party ones for a model that is not Gemini), never the Claude
+# usage fetch and never the taps; the width is its `terminal_width`, since it sets no
+# COLUMNS; "working" is its `agent_state`; and the bar has no auto-compact mark. agy runs
+# the command on changes, not every second, so idle there means no animation. It sends no
+# repo owner and name, so no GitHub markers either.
+#
 # Taps: when Claude Code's `rate_limits` CHANGE (not every tick), each executable in
 # ~/.config/dotfiles/statusline.d/ is started in the background with this run's input JSON
 # on stdin, its output discarded. That is how a plugin takes the plan's usage elsewhere
@@ -115,18 +123,30 @@ taps="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/statusline.d"
 vars=$(jq -r '
   def n: if type == "number" then floor else 0 end;
   def win: if . == null then "" else "\(.used_percentage | n) \(.resets_at | n)" end;
-  "model=\(.model.display_name // "" | @sh)",
-  "effort=\(.effort.level // "" | @sh)",
+  # agy: a quota bucket as "used% resets_at", from the fraction left and an ISO time.
+  def quota: if (.remaining_fraction | type) != "number" then "" else
+    "\((1 - .remaining_fraction) * 100 + 0.5 | n) \(.reset_time // ""
+      | (try (sub("\\.[0-9]+"; "") | fromdateiso8601) catch 0) | n)" end;
+  (.product == "antigravity") as $agy
+  | (if (.model.display_name // "" | test("^gemini"; "i")) then "gemini" else "3p" end) as $b
+  | (if $agy then .model.effort // "" else "" end) as $me
+  | "agy=\(if $agy then 1 else "" end)",
+  "tw=\(.terminal_width | n)",
+  "busy_now=\(if $agy then (.agent_state // "" | IN("", "idle", "initializing") | not) else false end)",
+  "model=\(.model.display_name // ""
+    | if $me != "" then sub(" \\([^)]*\\)$"; "") else . end | @sh)",
+  "effort=\(.effort.level // $me | @sh)",
   "thinking=\(.thinking.enabled // true)",
   "fast=\(.fast_mode // false)",
   "dir=\(.workspace.current_dir // .cwd // "" | @sh)",
-  "sid=\(.session_id // "none" | gsub("[^A-Za-z0-9-]"; "") | @sh)",
-  "transcript=\(.transcript_path // "" | @sh)",
+  "sid=\(if $agy then "agy-\(.conversation_id // "")" else .session_id // "none" end
+    | gsub("[^A-Za-z0-9-]"; "") | @sh)",
+  "transcript=\(if $agy then "" else .transcript_path // "" end | @sh)",
   "used=\(.context_window.total_input_tokens | n)",
   "size=\(.context_window.context_window_size | n)",
-  "rl=\(.rate_limits // {} | tojson | @sh)",
-  "five=\(.rate_limits.five_hour | win | @sh)",
-  "week=\(.rate_limits.seven_day | win | @sh)",
+  "rl=\(if $agy then {} else .rate_limits // {} end | tojson | @sh)",
+  "five=\(if $agy then .quota["\($b)-5h"] // {} | quota else .rate_limits.five_hour | win end | @sh)",
+  "week=\(if $agy then .quota["\($b)-weekly"] // {} | quota else .rate_limits.seven_day | win end | @sh)",
   "repo_host=\(.workspace.repo.host // "" | @sh)",
   "repo_path=\(.workspace.repo // {} | if .owner and .name then "\(.owner)/\(.name)" else "" end | @sh)",
   "pr_num=\(.pr.number // "" | tostring | @sh)",
@@ -135,6 +155,8 @@ vars=$(jq -r '
   "pr_url=\(.pr.url // "" | gsub("[^!-~]"; "") | @sh)"
 ' <<<"$in" 2>/dev/null) || { printf 'status line: bad input\n'; exit 0; }
 eval "$vars"; sid=${sid:-none}
+# agy sets no COLUMNS and sends its width instead.
+[[ -n "$agy" ]] && (( tw > 0 )) && cols=$tw
 mkdir -p "$rt" 2>/dev/null
 
 # ─── taps, only when the plan's numbers change ──────────────────────────────────────────
@@ -203,11 +225,11 @@ heat() {
   fg "$1" "$r" "$g" "$b"
 }
 
-# 75112 -> 75k, 1000000 -> 1M
+# 75112 -> 75k, 1000000 -> 1M, 1048576 (agy's) -> 1M, 1500000 -> 1.5M
 tok() {
   local v=$2
   if (( v >= 1000000 )); then
-    (( v % 1000000 )) && printf -v "$1" '%d.%dM' $(( v / 1000000 )) $(( v % 1000000 / 100000 )) || printf -v "$1" '%dM' $(( v / 1000000 ))
+    (( v % 1000000 / 100000 )) && printf -v "$1" '%d.%dM' $(( v / 1000000 )) $(( v % 1000000 / 100000 )) || printf -v "$1" '%dM' $(( v / 1000000 ))
   elif (( v >= 1000 )); then printf -v "$1" '%dk' $(( (v + 500) / 1000 ))
   else printf -v "$1" '%d' "$v"; fi
 }
@@ -370,11 +392,12 @@ seg() {
 fable=
 try=0; [[ -f "$rt/usage.try" ]] && read -r try <"$rt/usage.try"
 [[ "$try" =~ ^[0-9]+$ ]] || try=0
-if (( EPOCHSECONDS - try >= 300 )) && [[ -f "$here/statusline-usage.sh" ]]; then
+# Both are Claude's: agy's limits came in with its input.
+if [[ -z "$agy" ]] && (( EPOCHSECONDS - try >= 300 )) && [[ -f "$here/statusline-usage.sh" ]]; then
   printf '%d\n' "$EPOCHSECONDS" 2>/dev/null >"$rt/usage.try"
   setsid -f bash "$here/statusline-usage.sh" "$rt" </dev/null >/dev/null 2>&1
 fi
-if [[ -f "$rt/usage" ]] && read -r ua uat uf _ useen <"$rt/usage" \
+if [[ -z "$agy" && -f "$rt/usage" ]] && read -r ua uat uf _ useen <"$rt/usage" \
    && [[ "$ua" =~ ^[0-9]+$ && "$useen" =~ ^[0-9]+$ ]] && (( EPOCHSECONDS - useen < 900 )); then
   [[ "$uat" =~ ^[0-9]+$ ]] || uat=${week#* }
   week="$ua ${uat:-0}"
@@ -400,7 +423,9 @@ fi
 # ─── the context bar ────────────────────────────────────────────────────────────────────
 (( size > 0 )) || size=200000
 compact=
-if [[ -n "${CLAUDE_CODE_AUTO_COMPACT_WINDOW-}" ]]; then
+# agy does not say where it compacts, so its mark is the window's end.
+if [[ -n "$agy" ]]; then compact=$size
+elif [[ -n "${CLAUDE_CODE_AUTO_COMPACT_WINDOW-}" ]]; then
   v=${CLAUDE_CODE_AUTO_COMPACT_WINDOW,,}
   if [[ "$v" =~ ^([0-9]+)k$ ]]; then compact=$(( BASH_REMATCH[1] * 1000 ))
   elif [[ "$v" =~ ^([0-9]+)m$ ]]; then compact=$(( BASH_REMATCH[1] * 1000000 ))
@@ -410,10 +435,14 @@ fi
 (( compact > size )) && compact=$size
 
 # Its label, "177k/400k/1M": used, the mark, the window. Used is padded to the mark's width
-# so the label never changes length.
+# so the label never changes length. In agy the mark is the window, so it is "312k/1M".
 tok U "$used"; tok T "$compact"; tok M "$size"
 (( ${#U} < ${#T} )) && printf -v U '%*s' ${#T} "$U"
-LABEL_W=$(( 1 + ${#U} + 1 + ${#T} + 1 + ${#M} ))
+if [[ -n "$agy" ]]; then
+  TAIL="$C_FAINT/$M" LABEL_W=$(( 1 + ${#U} + 1 + ${#M} ))
+else
+  TAIL="$C_DIM/$T$C_FAINT/$M" LABEL_W=$(( 1 + ${#U} + 1 + ${#T} + 1 + ${#M} ))
+fi
 
 # Animation state, eased once per run whatever the bar's length: the fill in thousandths of
 # the window, the busy countdown, the sheen's step.
@@ -424,7 +453,8 @@ target=$(( used * 1000 / size ))
 if (( shown < target )); then shown=$(( shown + (target - shown + 2) / 3 ))
 elif (( shown > target )); then shown=$(( shown - (shown - target + 2) / 3 )); fi
 # A turn is running while the transcript keeps changing; hold "busy" for 4 ticks.
-if [[ -n "$transcript" && "$transcript" -nt "$f" ]]; then busy=4; elif (( busy > 0 )); then busy=$(( busy - 1 )); fi
+# agy says so itself (agent_state), and its transcript path is shared by every session.
+if [[ "$busy_now" == true ]] || [[ -n "$transcript" && "$transcript" -nt "$f" ]]; then busy=4; elif (( busy > 0 )); then busy=$(( busy - 1 )); fi
 if (( busy > 0 )); then sw=$(( sw + 1 )); else sw=-1; fi
 
 # bar <cells>: sets BAR, cells + 1 (the mark) + LABEL_W columns wide.
@@ -451,7 +481,7 @@ bar() {
   done
   (( mark >= w )) && s+="$C_MARK│"
   heat c $(( used * 1000 / compact ))
-  BAR="$s$OFF $c$U$C_DIM/$T$C_FAINT/$M$OFF"
+  BAR="$s$OFF $c$U$TAIL$OFF"
 }
 
 # ─── layout ─────────────────────────────────────────────────────────────────────────────
@@ -464,8 +494,9 @@ bar() {
 # Right alignment, for the status row, is spaces: Claude Code draws the line itself, so the
 # cursor jump the prompt's right side uses would not survive. Each line starts with an SGR
 # reset, so one that begins with padding is not trimmed.
+# agy draws its status line from column 0, not indented: ending 2 short is a 2-column margin.
 [[ "$cols" =~ ^[0-9]+$ ]] && (( cols > 0 )) || cols=120
-avail=$(( cols - 4 ))
+avail=$(( cols - 4 )); [[ -n "$agy" ]] && avail=$(( cols - 2 ))
 head='' head_w=0
 for s in who where; do
   v=${!s}; vw="${s}_w"; [[ -n "$v" ]] || continue
