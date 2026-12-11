@@ -2,7 +2,7 @@
 # The status line's GitHub answers, fetched in the background (statusline.sh starts this
 # detached, at most once a minute per repo and branch, so the line never waits on it):
 #
-#   🌍 / 🔒   the repo is public / private (or internal)
+#   🌎 / 🔒   the repo is public / private (or internal)
 #   🛡️        the branch has protection rules, classic or rulesets
 #   #217      the branch's open pull request, with its review state
 #
