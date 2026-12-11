@@ -4,7 +4,7 @@
 # Claude Code status line (claude/settings.json, `statusLine`; to install it on its own,
 # README.md beside this file):
 #
-#   laptop · Opus 5.5 high · 🌍 dotfiles main 🛡️ #217 · ▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉│▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉ 177k/400k/1M · weekly (42% all, 18% fable) · resets 2d 15h
+#   laptop · Opus 5.5 high · 🌎 dotfiles main 🛡️ #217 · ▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉│▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉▉ 177k/400k/1M · weekly (42% all, 18% fable) · resets 2d 15h
 #
 # The bar is elastic: it takes whatever the line has left once the other segments and their
 # " · " separators are placed, so the limits end flush right and the spacing stays even.
@@ -43,7 +43,8 @@
 # Cost per run: one jq, no git (HEAD is read from the file), no other forks, plus a detached
 # usage fetch at most every 5 minutes and a detached GitHub fetch (statusline-github.sh) at
 # most once a minute per repo and branch, and for the status row a detached `git status`
-# (`statusline.sh --git`) at most every 3 seconds. Never fails. Needs jq.
+# (`statusline.sh --git`) at most every 3 seconds. A host, folder or branch name that is not
+# plain ASCII costs a `wc` each (width, below). Never fails. Needs jq.
 # The width Claude Code passed, taken before anything else runs: bash 5 re-reads the window
 # size after every external command (checkwinsize) whenever it has a terminal, and would
 # overwrite COLUMNS with the terminal's own width.
@@ -171,7 +172,7 @@ icon() {  # <out var> <width out var> <NAME> <default>
   if [[ ! "$w" =~ ^[0-9]+$ ]]; then c=${#v}; local LC_ALL=C; (( c == ${#v} )) && w=$c || w=2; fi
   printf -v "$1" '%s' "$v"; printf -v "$2" '%s' "$w"
 }
-icon I_PUBLIC IW_PUBLIC PUBLIC 🌍; icon I_PRIVATE IW_PRIVATE PRIVATE 🔒
+icon I_PUBLIC IW_PUBLIC PUBLIC 🌎; icon I_PRIVATE IW_PRIVATE PRIVATE 🔒
 icon I_PROTECTED IW_PROTECTED PROTECTED 🛡️; icon I_PR IW_PR PR '#'
 icon I_AHEAD IW_AHEAD AHEAD 🔼; icon I_BEHIND IW_BEHIND BEHIND 🔽
 icon I_CI_PASS IW_CI_PASS CI_PASS ✅; icon I_CI_FAIL IW_CI_FAIL CI_FAIL ❌; icon I_CI_RUN IW_CI_RUN CI_RUN ⏳
@@ -212,6 +213,17 @@ tok() {
 }
 
 # ─── where: the repo holding the cwd and its branch, from .git without forking git ─────
+# The columns a name takes: an emoji or a CJK character is one character and two columns, and
+# a line counted short is one Claude Code cuts. `wc -L` knows, and is asked only when the name
+# is not plain ASCII. The larger of the two counts wins, so without a UTF-8 locale, or a wc
+# that has -L, the answer is never below the character count.
+width() {  # <out var> <text>
+  local c=0
+  [[ "$2" == *[![:ascii:]]* ]] && c=$(wc -L <<<"$2" 2>/dev/null) && c=${c//[!0-9]/}
+  (( ${c:-0} > ${#2} )) || c=${#2}
+  printf -v "$1" '%d' "$c"
+}
+
 where=; where_w=0 ref=  # ref: the branch's name, empty while detached
 if [[ -n "$dir" ]]; then
   d=$dir top='' gd=''
@@ -223,7 +235,7 @@ if [[ -n "$dir" ]]; then
     d=${d%/*}
   done
   name=${top:-$dir}; name=${name##*/}; [[ -z "$name" ]] && name=/
-  where="$C_PATH$name$OFF"; where_w=${#name}
+  where="$C_PATH$name$OFF"; width where_w "$name"
   if [[ -n "$gd" ]] && read -r head <"$gd/HEAD" 2>/dev/null; then
     if [[ "$head" == "ref: refs/heads/"* ]]; then br=${head#ref: refs/heads/} ref=$br; else br="@${head:0:7}"; fi
     # Mid-operation, git's own word for it, as the prompt spells it.
@@ -231,7 +243,7 @@ if [[ -n "$dir" ]]; then
     if [[ -d "$gd/rebase-merge" || -d "$gd/rebase-apply" ]]; then op="|REBASE"
     elif [[ -f "$gd/MERGE_HEAD" ]]; then op="|MERGING"
     elif [[ -f "$gd/CHERRY_PICK_HEAD" ]]; then op="|CHERRY-PICKING"; fi
-    where+=" $C_BRANCH$br$OFF${op:+$C_HOT$op$OFF}"; where_w=$(( where_w + 1 + ${#br} + ${#op} ))
+    where+=" $C_BRANCH$br$OFF${op:+$C_HOT$op$OFF}"; width br_w "$br"; where_w=$(( where_w + 1 + br_w + ${#op} ))
   fi
 fi
 
@@ -258,7 +270,7 @@ if [[ -n "${top-}" && "${STATUSLINE_GIT_ROW:-1}" != 0 ]] && command -v git >/dev
   fi
 fi
 
-# ─── the repo's GitHub markers: 🌍 dotfiles main 🛡️ #217 ───────────────────────────────
+# ─── the repo's GitHub markers: 🌎 dotfiles main 🛡️ #217 ───────────────────────────────
 # Where the prompt puts them (roest1/PS1): visibility before the name, protection and the
 # pull request after the branch. The answers come from statusline-github.sh, started
 # detached at most once a minute per repo and branch, and read back here with `read`, so
@@ -315,7 +327,7 @@ fi
 # ─── host: which machine this session runs on ───────────────────────────────────────────
 # The name the prompt shows (its \h): up to the first dot, from the HOSTNAME bash sets itself,
 # so no fork. STATUSLINE_HOST in settings.json's `env` replaces it, and empty hides it.
-host=${STATUSLINE_HOST-${HOSTNAME%%.*}}; host_w=${#host}
+host=${STATUSLINE_HOST-${HOSTNAME%%.*}}; width host_w "$host"
 [[ -n "$host" ]] && host="$C_HOST$host$OFF"
 
 # ─── who: model and thinking effort ─────────────────────────────────────────────────────
