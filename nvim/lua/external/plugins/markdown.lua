@@ -59,19 +59,22 @@ local oct = {
 }
 
 return {
-  -- The fork's feat/mermaid branch, not ETieppo's master. Pictures, video and
-  -- math are merged there. Mermaid (ETieppo/scaled_markdown.nvim#12) is still
-  -- in review. When it is merged, this goes back to
+  -- The fork's daily branch, not ETieppo's master. Pictures, video and math
+  -- are merged there. daily is feat/mermaid with the open pull requests merged
+  -- in: Mermaid (ETieppo/scaled_markdown.nvim#12), headings without their
+  -- markdown syntax (#15), link_color for links in headings (#16), and <CR>
+  -- following the link under the cursor (#17). Each PR keeps its own branch
+  -- clean for review. When they are all merged, this goes back to
   -- 'https://github.com/ETieppo/scaled_markdown.nvim'.
   --
-  -- The branch is rebased while it is reviewed, and a rebase takes the
-  -- pinned commit off the branch, so a fresh install could no longer fetch the
-  -- pin. After one: `:lua vim.pack.update { 'scaled_markdown.nvim' }`, then
-  -- commit the lockfile.
+  -- daily is rebuilt when one of them changes, and that takes the pinned
+  -- commit off the branch, so a fresh install could no longer fetch the pin.
+  -- After one: `:lua vim.pack.update { 'scaled_markdown.nvim' }`, then commit
+  -- the lockfile.
   add = {
     {
       src = 'https://github.com/roest1/scaled_markdown.nvim',
-      version = 'feat/mermaid',
+      version = 'daily',
     },
   },
   setup = function()
@@ -88,10 +91,15 @@ return {
       -- there is no `images` table here. Local images are drawn, GIFs and
       -- videos play (12 frames a second), and j and k scroll past a picture
       -- a row at a time (`images.smooth_scroll`). On a picture's line, `f` is
-      -- full screen and <CR> plays or pauses. They need `magick` (ImageMagick
-      -- 7) and, for video, `ffmpeg`: without them an image keeps its icon and
-      -- alt text, and `:checkhealth scaled_markdown` says which is missing.
-      -- deps.conf installs both with the terminal, under [wezterm].
+      -- full screen and <CR> plays or pauses, or on a still picture opens it
+      -- in the system viewer. Pictures need `magick` (ImageMagick 7) and, for
+      -- video, `ffmpeg`: without them an image keeps its icon and alt text,
+      -- and `:checkhealth scaled_markdown` says which is missing. deps.conf
+      -- installs both with the terminal, under [wezterm].
+      --
+      -- On a link, <CR> follows it, also a default: an #anchor jumps to its
+      -- heading (<C-o> comes back), a path opens in nvim, a URL in the
+      -- browser, and a linked badge follows its link, as a click on GitHub.
       --
       -- Math takes the defaults too, but for `latex.baseline` below: RaTeX
       -- draws it, which the plugin looks for on PATH as `ratex-render`
@@ -132,6 +140,9 @@ return {
           -- before it, is a variable font here, and the plugin draws those at
           -- their default weight, so bold would be lost.
           graphics = { font = 'Liberation Sans:bold' },
+          -- A link in a heading is drawn in the link color, as GitHub does,
+          -- not in the heading's. The color is set below.
+          link_color = true,
           -- GitHub's sizes, in em of body text.
           h1 = { graphics = { line_height = 2 } },
           h2 = { graphics = { line_height = 1.5 } },
@@ -181,6 +192,16 @@ return {
         latex = { baseline = 0.28 },
       },
     }
+
+    -- Links in headings in GitHub's link color, like the body links above.
+    -- The plugin defines this group with `default`, from the colorscheme's
+    -- link color, so this one wins. :colorscheme clears every group, so it is
+    -- set again then.
+    local function heading_link_color()
+      vim.api.nvim_set_hl(0, 'ScaledMarkdownHeadingLink', { fg = gh.accent, bold = true })
+    end
+    heading_link_color()
+    vim.api.nvim_create_autocmd('ColorScheme', { callback = heading_link_color })
 
     vim.api.nvim_create_user_command('Render', function()
       vim.cmd 'ScaledMarkdown toggle'

@@ -49,9 +49,9 @@
       "src": "https://github.com/rose-pine/neovim"
     },
     "scaled_markdown.nvim": {
-      "rev": "0f855afdf100cd400399025b171df144d3a12c9c",
+      "rev": "3de6b195a5387df47130fe82d119d9f736b11383",
       "src": "https://github.com/roest1/scaled_markdown.nvim",
-      "version": "'feat/mermaid'"
+      "version": "'daily'"
     },
     "telescope-fzf-native.nvim": {
       "rev": "b25b749b9db64d375d782094e2b9dce53ad53a40",
