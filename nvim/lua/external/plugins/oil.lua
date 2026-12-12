@@ -16,6 +16,12 @@ return {
       view_options = {
         show_hidden = true,
       },
+      -- Oil binds <C-h> (horizontal split) and <C-l> (refresh) buffer-locally
+      -- by default, which shadows global <C-h/j/k/l> split/pane navigation.
+      keymaps = {
+        ['<C-h>'] = false,
+        ['<C-l>'] = false,
+      },
     }
 
     -- Per-file git diffstat floated at the right edge (`:OilGit` to toggle)

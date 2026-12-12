@@ -67,9 +67,44 @@ local function load(files, config_dir, global)
       on = function(name, handler)
         events[name] = handler
       end,
-      action = blank(),
-      action_callback = function()
-        return blank()
+      action = setmetatable({
+        SendKey = function(arg)
+          return { kind = 'SendKey', arg = arg }
+        end,
+        ActivatePaneDirection = function(dir)
+          return { kind = 'ActivatePaneDirection', dir = dir }
+        end,
+        SplitHorizontal = function(arg)
+          return { kind = 'SplitHorizontal', arg = arg }
+        end,
+        SplitVertical = function(arg)
+          return { kind = 'SplitVertical', arg = arg }
+        end,
+        AdjustPaneSize = function(arg)
+          return { kind = 'AdjustPaneSize', arg = arg }
+        end,
+        ActivateKeyTable = function(arg)
+          return { kind = 'ActivateKeyTable', arg = arg }
+        end,
+        Multiple = function(actions)
+          return { kind = 'Multiple', actions = actions }
+        end,
+      }, {
+        __index = function()
+          return blank()
+        end,
+      }),
+      format = function(items)
+        local out = ''
+        for _, cell in ipairs(items) do
+          if cell.Text then
+            out = out .. cell.Text
+          end
+        end
+        return out
+      end,
+      action_callback = function(fn)
+        return fn
       end,
       GLOBAL = global or {},
       color = blank(),
@@ -293,6 +328,172 @@ for _, key in ipairs(KEYS) do
   same = same and literal[key] ~= nil and literal[key] == file[key]
 end
 check('themes/rose-pine.conf is the default palette in wezterm.lua', same)
+
+print 'reader mode (Claude Code + agy)'
+local function reader_tick(proc, title, global, pad_level)
+  if pad_level then
+    global['pad_1'] = pad_level
+  end
+  local _, _, _, events = load({ ['dotfiles/theme.conf'] = { 'claude.font = Fira Code' } }, nil, global)
+  local set
+  local window = {
+    window_id = function()
+      return 1
+    end,
+    set_config_overrides = function(_, overrides)
+      set = overrides
+    end,
+  }
+  local pane = {
+    get_title = function()
+      return title or ''
+    end,
+    get_foreground_process_name = function()
+      return proc
+    end,
+  }
+  events['update-status'](window, pane)
+  return set
+end
+
+local agy_gutters = reader_tick('/usr/local/bin/agy', 'agy', {}, 2)
+check('agy gets reader-mode gutters when armed', agy_gutters ~= nil and agy_gutters.window_padding ~= nil and agy_gutters.window_padding.left == '15%')
+check('agy uses the prose font lane', agy_gutters ~= nil and family(agy_gutters.font) == 'Fira Code')
+
+local agy_old = reader_tick('/usr/local/bin/agy.1797095461026755699.old', 'agy', {}, 3)
+check('auto-updated agy.*.old still gets reader-mode gutters', agy_old ~= nil and agy_old.window_padding ~= nil and agy_old.window_padding.left == '25%')
+
+local not_agy = reader_tick('/usr/bin/strategy', 'strategy', {}, 2)
+check('a process merely containing "agy" does not trigger gutters', not_agy ~= nil and not_agy.window_padding == nil)
+
+local claude_gutters = reader_tick('/usr/bin/claude', '✳ claude', {}, 2)
+check('claude code still gets reader-mode gutters', claude_gutters ~= nil and claude_gutters.window_padding ~= nil and claude_gutters.window_padding.left == '15%')
+
+local _, _, _, tab_events = load()
+local agy_tab = tab_events['format-tab-title']({
+  is_active = true,
+  tab_title = '',
+  active_pane = { title = 'agy', foreground_process_name = '/usr/local/bin/agy', user_vars = {} },
+}, nil, nil, nil, false, 32)
+local agy_tab_text = ''
+for _, cell in ipairs(agy_tab) do
+  if cell.Text then
+    agy_tab_text = agy_tab_text .. cell.Text
+  end
+end
+check('agy stays out of Claude tab-bar state machine (plain glyph, not static bolt)', agy_tab_text:find('●', 1, true) ~= nil and agy_tab_text:find('⚡', 1, true) == nil)
+
+print 'pane leader and seamless navigation'
+local nav_cfg, _, _, nav_events = load()
+check('leader is Ctrl+p', nav_cfg.leader ~= nil and nav_cfg.leader.key == 'p' and nav_cfg.leader.mods == 'CTRL')
+
+local function find_key(cfg, key, mods)
+  for _, entry in ipairs(cfg.keys or {}) do
+    if entry.key == key and entry.mods == mods then
+      return entry
+    end
+  end
+end
+
+local split_v = find_key(nav_cfg, 'v', 'LEADER')
+local split_h = find_key(nav_cfg, 'h', 'LEADER')
+check('Ctrl+p v splits side-by-side (vertical divider)', split_v ~= nil and split_v.action.kind == 'SplitHorizontal')
+check('Ctrl+p h splits top/bottom (horizontal divider)', split_h ~= nil and split_h.action.kind == 'SplitVertical')
+
+local resize_l = find_key(nav_cfg, 'L', 'LEADER|SHIFT')
+local resize_ctrl_l = find_key(nav_cfg, 'L', 'LEADER|CTRL|SHIFT')
+check('Ctrl+p L resizes and enters resize_pane mode', resize_l ~= nil and resize_l.action.kind == 'Multiple' and resize_l.action.actions[2].kind == 'ActivateKeyTable' and resize_l.action.actions[2].arg.name == 'resize_pane')
+check('holding Ctrl (Ctrl+p Ctrl+Shift+L) also enters resize_pane mode', resize_ctrl_l ~= nil and resize_ctrl_l.action.kind == 'Multiple')
+check('resize_pane key table is defined', nav_cfg.key_tables ~= nil and nav_cfg.key_tables.resize_pane ~= nil and #nav_cfg.key_tables.resize_pane >= 16)
+
+local ctrl_l = find_key(nav_cfg, 'l', 'CTRL')
+check('Ctrl+l navigation binding exists', ctrl_l ~= nil and type(ctrl_l.action) == 'function')
+
+local function run_nav(binding, pane_count, proc, user_vars, opts)
+  opts = opts or {}
+  local performed, unzoomed
+  local window = {
+    active_tab = function()
+      local panes = {}
+      for i = 1, pane_count do
+        panes[i] = i
+      end
+      return {
+        panes = function()
+          return panes
+        end,
+        panes_with_info = function()
+          return { { is_zoomed = opts.zoomed or false } }
+        end,
+        get_pane_direction = function(_, dir)
+          return opts.neighbor == dir and {} or nil
+        end,
+        set_zoomed = function(_, val)
+          unzoomed = (val == false)
+        end,
+      }
+    end,
+    perform_action = function(_, act_val)
+      performed = act_val
+    end,
+  }
+  local pane = {
+    get_foreground_process_name = function()
+      return proc or '/usr/bin/bash'
+    end,
+    get_user_vars = function()
+      return user_vars or {}
+    end,
+  }
+  binding.action(window, pane)
+  return performed, unzoomed
+end
+
+local single_res = run_nav(ctrl_l, 1, '/usr/bin/bash', {})
+check('single-pane tab passes Ctrl+l through to shell', single_res ~= nil and single_res.kind == 'SendKey')
+
+local split_shell = run_nav(ctrl_l, 2, '/usr/bin/bash', {})
+check('split tab in bash moves directly to right pane', split_shell ~= nil and split_shell.kind == 'ActivatePaneDirection' and split_shell.dir == 'Right')
+
+local split_stale = run_nav(ctrl_l, 2, '/usr/bin/bash', { IS_NVIM = 'true' })
+check('stale IS_NVIM in bash does not hijack Ctrl+l', split_stale ~= nil and split_stale.kind == 'ActivatePaneDirection' and split_stale.dir == 'Right')
+
+local zoomed_shell, did_unzoom = run_nav(ctrl_l, 2, '/usr/bin/bash', {}, { zoomed = true, neighbor = 'Right' })
+check('moving out of a zoomed shell pane unzooms cleanly first', did_unzoom == true and zoomed_shell ~= nil and zoomed_shell.kind == 'ActivatePaneDirection' and zoomed_shell.dir == 'Right')
+
+local split_nvim_proc = run_nav(ctrl_l, 2, '/usr/bin/nvim', {})
+check('split tab in nvim (by process) passes Ctrl+l to nvim', split_nvim_proc ~= nil and split_nvim_proc.kind == 'SendKey')
+
+local split_nvim_var = run_nav(ctrl_l, 2, '/usr/bin/ssh', { IS_NVIM = 'true' })
+check('split tab in nvim (by IS_NVIM user var, e.g. over ssh) passes Ctrl+l to nvim', split_nvim_var ~= nil and split_nvim_var.kind == 'SendKey')
+
+local function status_for(state)
+  local shown
+  nav_events['update-right-status']({
+    active_key_table = function()
+      return state.table
+    end,
+    leader_is_active = function()
+      return state.leader or false
+    end,
+    active_tab = function()
+      return {
+        panes_with_info = function()
+          return { { is_zoomed = state.zoomed or false } }
+        end,
+      }
+    end,
+    set_right_status = function(_, text)
+      shown = text
+    end,
+  })
+  return shown
+end
+
+check('right status shows RESIZE in resize_pane mode', status_for { table = 'resize_pane' } == ' RESIZE ')
+check('right status shows PANE when leader is armed', status_for { leader = true } == ' PANE ')
+check('right status shows ZOOM when a pane is zoomed', status_for { zoomed = true } == ' ZOOM ')
+check('right status is empty otherwise', status_for {} == '')
 
 print ''
 print(ok and 'ALL PASS' or 'FAILURES')
