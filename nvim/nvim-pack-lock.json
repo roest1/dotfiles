@@ -49,7 +49,7 @@
       "src": "https://github.com/rose-pine/neovim"
     },
     "scaled_markdown.nvim": {
-      "rev": "3de6b195a5387df47130fe82d119d9f736b11383",
+      "rev": "e09930d19835fc7f0cfa13899018b1caf9905adc",
       "src": "https://github.com/roest1/scaled_markdown.nvim",
       "version": "'daily'"
     },

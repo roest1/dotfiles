@@ -70,7 +70,8 @@ return {
   -- daily is rebuilt when one of them changes, and that takes the pinned
   -- commit off the branch, so a fresh install could no longer fetch the pin.
   -- After one: `:lua vim.pack.update { 'scaled_markdown.nvim' }`, then commit
-  -- the lockfile.
+  -- the lockfile. The pin now is e09930d, which the fork's tag
+  -- github-tui-2026-12-11 keeps fetchable; github-tui pins the same commit.
   add = {
     {
       src = 'https://github.com/roest1/scaled_markdown.nvim',
