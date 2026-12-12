@@ -59,22 +59,12 @@ local oct = {
 }
 
 return {
-  -- The fork's daily branch, not ETieppo's master. Pictures, video and math
-  -- are merged there. daily is feat/mermaid with the open pull requests merged
-  -- in: Mermaid (ETieppo/scaled_markdown.nvim#12), headings without their
-  -- markdown syntax (#15), link_color for links in headings (#16), and <CR>
-  -- following the link under the cursor (#17). Each PR keeps its own branch
-  -- clean for review. When they are all merged, this goes back to
-  -- 'https://github.com/ETieppo/scaled_markdown.nvim'.
-  --
-  -- daily is rebuilt when one of them changes, and that takes the pinned
-  -- commit off the branch, so a fresh install could no longer fetch the pin.
-  -- After one: `:lua vim.pack.update { 'scaled_markdown.nvim' }`, then commit
-  -- the lockfile.
+  -- ETieppo's master holds everything the fork's daily branch had: pictures,
+  -- video, math, Mermaid (#12), headings without their markdown syntax (#15),
+  -- link_color (#16) and <CR> on a link (#17). github-tui fetches the same repo.
   add = {
     {
-      src = 'https://github.com/roest1/scaled_markdown.nvim',
-      version = 'daily',
+      src = 'https://github.com/ETieppo/scaled_markdown.nvim',
     },
   },
   setup = function()
