@@ -369,19 +369,76 @@ check('a process merely containing "agy" does not trigger gutters', not_agy ~= n
 local claude_gutters = reader_tick('/usr/bin/claude', '✳ claude', {}, 2)
 check('claude code still gets reader-mode gutters', claude_gutters ~= nil and claude_gutters.window_padding ~= nil and claude_gutters.window_padding.left == '15%')
 
+print 'agent tab states (Claude Code + agy)'
 local _, _, _, tab_events = load()
-local agy_tab = tab_events['format-tab-title']({
-  is_active = true,
-  tab_title = '',
-  active_pane = { title = 'agy', foreground_process_name = '/usr/local/bin/agy', user_vars = {} },
-}, nil, nil, nil, false, 32)
-local agy_tab_text = ''
-for _, cell in ipairs(agy_tab) do
-  if cell.Text then
-    agy_tab_text = agy_tab_text .. cell.Text
-  end
+local function format_tab(pane, tab_title)
+  local out = tab_events['format-tab-title']({
+    tab_title = tab_title or '',
+    is_active = false,
+    active_pane = pane,
+  }, nil, nil, nil, false, 32)
+  -- For an inactive tab: [1]=Bg, [2]=Intensity, [3]=lead space, [4]=glyph Fg,
+  -- [5]=glyph Text, [6]=title Intensity, [7]=title Fg, [8]=title Text.
+  return out[5].Text, out[7].Foreground.Color, out[8].Text
 end
-check('agy stays out of Claude tab-bar state machine (plain glyph, not static bolt)', agy_tab_text:find('●', 1, true) ~= nil and agy_tab_text:find('⚡', 1, true) == nil)
+
+local g, c
+g, c = format_tab { title = 'bash', foreground_process_name = '/usr/bin/bash', user_vars = {} }
+check('plain shell gets plain glyph', g == '● ' and c == '#ffffff')
+
+g, c = format_tab { title = 'strategy', foreground_process_name = '/usr/bin/strategy', user_vars = { agent_state = 'working' } }
+check('a binary merely containing "agy" stays plain', g == '● ' and c == '#ffffff')
+
+for _, row in ipairs {
+  { state = 'working', glyph = '🔨 ', color = '#f6c177' },
+  { state = 'waiting', glyph = '💬 ', color = '#eb6f92' },
+  { state = 'asking', glyph = '\u{2754} ', color = '#b4befe' },
+  { state = 'background', glyph = '\u{23F3} ', color = '#9ccfd8' },
+  { state = 'complete', glyph = '⚡️ ', color = '#a6e3a1' },
+  { state = nil, glyph = '⚡️ ', color = '#a6e3a1' },
+} do
+  g, c = format_tab {
+    title = 'dotfiles',
+    foreground_process_name = '/usr/local/bin/agy',
+    user_vars = { agent_state = row.state },
+  }
+  check('agy state ' .. tostring(row.state) .. ' paints its glyph and color', g == row.glyph and c == row.color)
+end
+
+g, c = format_tab {
+  title = 'dotfiles',
+  foreground_process_name = '/usr/local/bin/agy.1797095461026755699.old',
+  user_vars = { agent_state = 'working' },
+}
+check('auto-updating agy.<ts>.old still matches agy tab states', g == '🔨 ' and c == '#f6c177')
+
+g, c = format_tab {
+  title = 'bash',
+  foreground_process_name = '/usr/bin/bash',
+  user_vars = { agent_state = 'working' },
+}
+check('exiting agy to bash drops stale agent_state back to plain', g == '● ' and c == '#ffffff')
+
+g, c = format_tab {
+  title = '✳ dotfiles',
+  foreground_process_name = '/usr/bin/node',
+  user_vars = { agent_state = 'waiting' },
+}
+check('Claude pane reads agent_state', g == '💬 ' and c == '#eb6f92')
+
+g, c = format_tab {
+  title = '◐ dotfiles',
+  foreground_process_name = '/usr/bin/node',
+  user_vars = { agent_state = 'waiting' },
+}
+check('Claude title spinner still outranks agent_state', g == '🔨 ' and c == '#f6c177')
+
+g, c = format_tab {
+  title = '✳ dotfiles',
+  foreground_process_name = '/usr/bin/node',
+  user_vars = { claude_state = 'waiting' },
+}
+check('retired claude_state user var is ignored', g == '⚡️ ' and c == '#a6e3a1')
 
 print 'pane leader and seamless navigation'
 local nav_cfg, _, _, nav_events = load()

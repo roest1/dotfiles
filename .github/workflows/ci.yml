@@ -867,7 +867,7 @@ jobs:
           echo "ok: drop-ins load after the core"
 
       # A malformed settings.json silently disables every setting, and a hook that
-      # stops publishing claude_state leaves wezterm's tab glyph stuck.
+      # stops publishing agent_state leaves wezterm's tab glyph stuck.
       - name: Claude user settings parse and carry the wezterm hooks
         run: |
           jq -e . "$HOME/.claude/settings.json" >/dev/null \
@@ -885,7 +885,7 @@ jobs:
         run: |
           t=$(mktemp -d); export XDG_RUNTIME_DIR=$t CLAUDE_TAB_TTY=$t/tty
           got() { : >"$t/tty"; echo "$2" | claude/tab-state.sh "$1"
-                  sed -n 's/.*claude_state=\(.*\)\x07.*/\1/p' "$t/tty" | base64 -d; }
+                  sed -n 's/.*agent_state=\(.*\)\x07.*/\1/p' "$t/tty" | base64 -d; }
           j='{"session_id":"ci"}'; fail=0
           want() { [ "$1" = "$2" ] || { echo "FAIL: $3: got '$1', want '$2'"; fail=1; }; }
           want "$(got asking "$j")" asking "PreToolUse AskUserQuestion"
@@ -909,7 +909,7 @@ jobs:
           rej='{"type":"user","message":{"content":[{"type":"tool_result","content":"rejected","is_error":true}]}}'
           ok='{"type":"user","message":{"content":[{"type":"tool_result","content":"an answer"}]}}'
           claim() { : >"$tr"; : >"$t/tty"; echo "{\"session_id\":\"ci\",\"transcript_path\":\"$tr\"}" | claude/tab-state.sh "$1"; : >"$t/tty"; }
-          sent() { sed -n 's/.*claude_state=\(.*\)\x07.*/\1/p' "$t/tty" | base64 -d; }
+          sent() { sed -n 's/.*agent_state=\(.*\)\x07.*/\1/p' "$t/tty" | base64 -d; }
           settle() { for _ in 1 2 3 4 5 6; do [ -s "$t/tty" ] && return; sleep 1; done; }
 
           claim asking; echo "$rej" >>"$tr"; settle
@@ -931,7 +931,7 @@ jobs:
         run: |
           out=$(python3 -I -c 'import pty, sys; pty.spawn(sys.argv[1:])' setsid -w bash -c \
             'echo "{\"session_id\":\"ci\"}" | XDG_RUNTIME_DIR=$(mktemp -d) claude/tab-state.sh asking; :' </dev/null)
-          grep -q "claude_state=$(printf asking | base64 -w0)" <<<"$out" \
+          grep -q "agent_state=$(printf asking | base64 -w0)" <<<"$out" \
             || { echo "FAIL: no SetUserVar reached the pty"; exit 1; }
           echo "ok: the claim reaches the pane through the parent's pty"
 
@@ -1751,8 +1751,82 @@ jobs:
           # `theme` lists the linked directory for what there is to pick
           grep -qx 'wezterm/themes' <<<"$links" || {
             echo "[wezterm] no longer links the themes directory"; bad=1; }
-          [ $bad -eq 0 ] && echo "ok: [wezterm] links its config, fonts and themes"
+          # agy's title + tab-state emitter
+          grep -qx 'wezterm/agy-tab-state.sh' <<<"$links" || {
+            echo "[wezterm] no longer links agy-tab-state.sh"; bad=1; }
+          [ $bad -eq 0 ] && echo "ok: [wezterm] links its config, fonts, themes and agy-tab-state.sh"
           exit $bad
+
+      - name: wezterm/agy-tab-state.sh maps states, prints title, and deduplicates
+        run: |
+          t=$(mktemp -d); export XDG_RUNTIME_DIR=$t AGY_TAB_TTY=$t/tty
+          fail=0
+          run_case() {
+            : >"$t/tty"
+            out=$(printf '%s' "$1" | wezterm/agy-tab-state.sh)
+            st=$(sed -n 's/.*agent_state=\(.*\)\x07.*/\1/p' "$t/tty" | base64 -d)
+            [ "$st" = "$2" ] || { echo "FAIL state ($4): got '$st', want '$2'"; fail=1; }
+            [ "$out" = "$3" ] || { echo "FAIL title ($4): got '$out', want '$3'"; fail=1; }
+          }
+          run_case '{"conversation_id":"c1","agent_state":"working","conversation_title":"Fix tabs"}' working "Fix tabs" "working"
+          run_case '{"conversation_id":"c1","agent_state":"tool_use","conversation_title":"Fix tabs"}' "" "Fix tabs" "unchanged state deduplicated"
+          run_case '{"conversation_id":"c1","agent_state":"tool_use","tool_confirmation_pending":true,"conversation_title":"Fix tabs"}' waiting "Fix tabs" "tool confirmation beats tool_use"
+          run_case '{"conversation_id":"c1","agent_state":"reviewing","workspace":{"current_dir":"/tmp/dotfiles/"}}' asking "dotfiles" "reviewing + dir fallback"
+          run_case '{"conversation_id":"c1","agent_state":"idle","task_count":1,"cwd":"/"}' background "/" "idle with background task + root cwd"
+          run_case '{"conversation_id":"c1","agent_state":"idle","subagents":[{"status":"waiting"}]}' waiting "agy" "waiting subagent + empty title fallback"
+          run_case '{"conversation_id":"c1","agent_state":"idle","subagents":[{"status":"running"}]}' background "agy" "running subagent"
+          run_case '{"conversation_id":"c1","agent_state":"idle"}' complete "agy" "clean idle"
+          run_case '{"conversation_id":"c1","agent_state":"error"}' waiting "agy" "error needs attention"
+          [ $fail -eq 0 ] && echo "ok: agy-tab-state.sh maps every state, formats titles, and deduplicates"
+          exit $fail
+
+      - name: wezterm/agy-tab-state.sh reaches the pane when stdout is piped
+        run: |
+          # agy runs title.command via `sh -c` with stdout piped back to agy and
+          # no controlling terminal; the script walks up to agy's pty.
+          out=$(python3 -I -c 'import pty, sys; pty.spawn(sys.argv[1:])' setsid -w bash -c \
+            'title=$(printf "{\"conversation_id\":\"c1\",\"agent_state\":\"working\",\"conversation_title\":\"Demo\"}" | XDG_RUNTIME_DIR=$(mktemp -d) wezterm/agy-tab-state.sh); [ "$title" = "Demo" ] || exit 1' </dev/null)
+          grep -q "agent_state=$(printf working | base64 -w0)" <<<"$out" \
+            || { echo "FAIL: no SetUserVar reached the pty"; exit 1; }
+          echo "ok: agy-tab-state.sh reaches the pane through an ancestor pty"
+
+      - name: wezterm/agy-tab-state.sh --setup wires settings.json safely
+        run: |
+          t=$(mktemp -d); fail=0
+          want='~/.config/wezterm/agy-tab-state.sh'
+
+          # Fresh file: created at 0600 with .title
+          f=$t/fresh/settings.json
+          AGY_SETTINGS_FILE=$f wezterm/agy-tab-state.sh --setup >/dev/null
+          [ "$(jq -r '.title.command' "$f")" = "$want" ] || { echo "FAIL fresh"; fail=1; }
+          [ "$(stat -c %a "$f")" = "600" ] || { echo "FAIL mode $(stat -c %a "$f")"; fail=1; }
+
+          # Existing file: preserves other keys and adds .title
+          f2=$t/existing.json
+          printf '{"model":"pro","statusLine":{"type":"command","command":"~/sl.sh"}}\n' >"$f2"
+          chmod 600 "$f2"
+          AGY_SETTINGS_FILE=$f2 wezterm/agy-tab-state.sh --setup >/dev/null
+          [ "$(jq -r '.model' "$f2")" = "pro" ] || { echo "FAIL lost model"; fail=1; }
+          [ "$(jq -r '.statusLine.command' "$f2")" = "~/sl.sh" ] || { echo "FAIL lost statusLine"; fail=1; }
+          [ "$(jq -r '.title.command' "$f2")" = "$want" ] || { echo "FAIL missing title"; fail=1; }
+
+          # Already configured (even if enabled: false): left untouched
+          printf '{"title":{"type":"command","command":"%s","enabled":false}}\n' "$want" >"$f2"
+          AGY_SETTINGS_FILE=$f2 wezterm/agy-tab-state.sh --setup >/dev/null
+          [ "$(jq -r '.title.enabled' "$f2")" = "false" ] || { echo "FAIL clobbered enabled:false"; fail=1; }
+
+          # Custom other title command: left untouched
+          printf '{"title":{"type":"command","command":"~/mine.sh"}}\n' >"$f2"
+          AGY_SETTINGS_FILE=$f2 wezterm/agy-tab-state.sh --setup >/dev/null
+          [ "$(jq -r '.title.command' "$f2")" = "~/mine.sh" ] || { echo "FAIL clobbered custom title"; fail=1; }
+
+          # Machine without agy and without settings.json: quiet no-op
+          empty_home=$t/noagy; mkdir -p "$empty_home"
+          HOME=$empty_home PATH=/usr/bin:/bin wezterm/agy-tab-state.sh --setup >/dev/null
+          [ ! -e "$empty_home/.gemini" ] || { echo "FAIL created .gemini without agy"; fail=1; }
+
+          [ $fail -eq 0 ] && echo "ok: agy-tab-state.sh --setup wires settings.json safely"
+          exit $fail
 
   # ── the Rust TUIs ──────────────────────────────────────────────────────────
   # fmt and clippy are gates: a warning nobody fails on is a warning nobody reads.

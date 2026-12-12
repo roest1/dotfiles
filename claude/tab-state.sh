@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # claude/tab-state.sh <asking|waiting|stop|idle|prompt>
 #
-# Publishes this Claude session's state to wezterm's tab as the `claude_state`
+# Publishes this Claude session's state to wezterm's tab as the `agent_state`
 # user var (OSC 1337 SetUserVar), which wezterm/wezterm.lua turns into the tab
 # glyph. The hooks in claude/settings.json call it, with the hook's JSON on
 # stdin. It never fails: a hook that errors would print into the session.
@@ -29,7 +29,7 @@
 # CLAUDE_TAB_TTY overrides that, for tests.
 
 emit() { # <state> <tty>
-  printf '\033]1337;SetUserVar=claude_state=%s\007' "$(printf '%s' "$1" | base64 -w0)" \
+  printf '\033]1337;SetUserVar=agent_state=%s\007' "$(printf '%s' "$1" | base64 -w0)" \
     >"$2" 2>/dev/null
 }
 
