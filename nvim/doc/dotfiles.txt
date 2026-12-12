@@ -18,7 +18,7 @@ Move around~
     <leader>-       The same, in a floating window
     <leader>sf      Search files by name
     <leader>sg      Search text inside files, typed literally
-    <C-h/j/k/l>     Move to the split on that side
+    <C-h/j/k/l>     Move to the split on that side (or adjacent WezTerm pane)
     L               End of line
 
 In oil, both searches cover the directory oil shows (press - first to widen

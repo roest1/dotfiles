@@ -49,6 +49,7 @@ There is no Mason, and no node, npm or pip anywhere in the toolchain. Every serv
 │       ├── pasteimg.lua     :PasteImage command
 │       ├── oilgit.lua       :OilGit diffstat column in Oil
 │       ├── altfont.lua      :AltFont, the alternate-font carrier
+│       ├── wezterm.lua      Seamless <C-h/j/k/l> across nvim splits and WezTerm panes
 │       ├── usage.lua        :KeymapUsage, counts real presses per mapping
 │       ├── health.lua       :checkhealth integration
 │       └── plugins/         One file per plugin

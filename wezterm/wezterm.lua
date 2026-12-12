@@ -906,6 +906,94 @@ config.window_decorations = "NONE"
 -- Registered separately from apply(): it installs event handlers rather than setting config keys.
 claude_tab_titles()
 
+-- Pane leader: Ctrl+p ("p" for pane). Double-tap Ctrl+p sends a literal
+-- Ctrl+p through to the terminal (bash history, nvim completion, telescope).
+config.leader = { key = "p", mods = "CTRL", timeout_milliseconds = 1000 }
+
+local NVIM_PROC = "nvim"
+local SHELL_PROCS = { bash = true, zsh = true, fish = true, sh = true }
+
+-- Antigravity CLI (`agy`). Matched by executable basename — including
+-- `agy.<timestamp>.old` while an in-place auto-update is running — so paths
+-- merely containing "agy" (like `strategy`) never false-match. Kept separate
+-- from `is_claude_pane` so agy tabs do not enter Claude Code's tab-bar state
+-- machine (which would pin a static ⚡ without Claude's spinner/hooks).
+local function is_agy_pane(proc)
+	local base = proc:match("([^/]+)$") or proc
+	return base == "agy" or base:match("^agy%.") ~= nil
+end
+
+local function is_nvim_pane(pane)
+	if pane == nil then
+		return false
+	end
+	local proc = pane:get_foreground_process_name() or ""
+	local base = proc:match("([^/]+)$") or proc
+	if base == NVIM_PROC then
+		return true
+	end
+	-- Never trust a stale IS_NVIM user var (e.g. after a killed nvim) once
+	-- focus is back at a local shell.
+	if SHELL_PROCS[base] then
+		return false
+	end
+	local uvars = pane.get_user_vars and pane:get_user_vars() or {}
+	return uvars.IS_NVIM == "true"
+end
+
+local function is_tab_zoomed(tab)
+	if tab == nil or not tab.panes_with_info then
+		return false
+	end
+	for _, info in ipairs(tab:panes_with_info()) do
+		if info.is_zoomed then
+			return true
+		end
+	end
+	return false
+end
+
+-- Seamless Ctrl+h/j/k/l across WezTerm panes and Neovim splits:
+--   - Single-pane tab: pass the key through (keeps bash Ctrl+l clear, etc.)
+--   - Neovim focused:  pass the key to Neovim; nvim/lua/external/wezterm.lua
+--                      crosses into the adjacent WezTerm pane at the edge.
+--   - Any other pane:  if the tab is zoomed and a neighbor exists in that
+--                      direction, unzoom cleanly before moving so exiting a
+--                      zoomed nvim into bash never feels stuck.
+local function split_nav(key, dir)
+	return {
+		key = key,
+		mods = "CTRL",
+		action = wezterm.action_callback(function(window, pane)
+			local tab = window:active_tab()
+			local single = tab ~= nil and #tab:panes() <= 1
+			if single or is_nvim_pane(pane) then
+				window:perform_action(act.SendKey({ key = key, mods = "CTRL" }), pane)
+			else
+				if is_tab_zoomed(tab) and (not tab.get_pane_direction or tab:get_pane_direction(dir) ~= nil) then
+					tab:set_zoomed(false)
+				end
+				window:perform_action(act.ActivatePaneDirection(dir), pane)
+			end
+		end),
+	}
+end
+
+-- First resize step from leader enters `resize_pane` mode so you can keep
+-- tapping H/J/K/L (with or without Ctrl/Shift held) without re-pressing Ctrl+p.
+-- Exits automatically on any other key (`until_unknown`), Esc/Enter, or 1.5s idle.
+local function start_resize(dir)
+	return act.Multiple({
+		act.AdjustPaneSize({ dir, 5 }),
+		act.ActivateKeyTable({
+			name = "resize_pane",
+			one_shot = false,
+			until_unknown = true,
+			timeout_milliseconds = 1500,
+		}),
+	})
+end
+
 -- Rename the active tab. WezTerm has NO way to bind a double-click on a tab:
 -- mouse_bindings only cover the terminal area, and the tab bar exposes exactly
 -- one mouse event (new-tab-button-click). A key is the whole available API.
@@ -913,6 +1001,36 @@ claude_tab_titles()
 -- Submitting an EMPTY line clears the override and hands the tab back to the
 -- pane's own title, so this is reversible without restarting anything.
 config.keys = {
+	-- Seamless split/pane navigation (matches nvim's Ctrl+h/j/k/l)
+	split_nav("h", "Left"),
+	split_nav("j", "Down"),
+	split_nav("k", "Up"),
+	split_nav("l", "Right"),
+
+	-- Pane management behind Ctrl+p (v = vertical divider / side-by-side,
+	-- h = horizontal divider / top-bottom, z = zoom toggle, q = close pane)
+	{ key = "v", mods = "LEADER", action = act.SplitHorizontal({ domain = "CurrentPaneDomain" }) },
+	{ key = "h", mods = "LEADER", action = act.SplitVertical({ domain = "CurrentPaneDomain" }) },
+	{ key = "z", mods = "LEADER", action = act.TogglePaneZoomState },
+	{ key = "q", mods = "LEADER", action = act.CloseCurrentPane({ confirm = true }) },
+	{ key = "p", mods = "LEADER", action = act.PaneSelect },
+
+	-- Resizing: Ctrl+p then H/J/K/L (keeping Ctrl held also works) nudges by 5
+	-- and enters repeat-resize mode so you can keep adjusting without Ctrl+p.
+	{ key = "H", mods = "LEADER|SHIFT", action = start_resize("Left") },
+	{ key = "J", mods = "LEADER|SHIFT", action = start_resize("Down") },
+	{ key = "K", mods = "LEADER|SHIFT", action = start_resize("Up") },
+	{ key = "L", mods = "LEADER|SHIFT", action = start_resize("Right") },
+	{ key = "H", mods = "LEADER|CTRL|SHIFT", action = start_resize("Left") },
+	{ key = "J", mods = "LEADER|CTRL|SHIFT", action = start_resize("Down") },
+	{ key = "K", mods = "LEADER|CTRL|SHIFT", action = start_resize("Up") },
+	{ key = "L", mods = "LEADER|CTRL|SHIFT", action = start_resize("Right") },
+
+	-- Workspaces (mux sessions) + literal pass-throughs for split tabs
+	{ key = "w", mods = "LEADER", action = act.ShowLauncherArgs({ flags = "FUZZY|WORKSPACES" }) },
+	{ key = "p", mods = "LEADER|CTRL", action = act.SendKey({ key = "p", mods = "CTRL" }) },
+	{ key = "l", mods = "LEADER|CTRL", action = act.SendKey({ key = "l", mods = "CTRL" }) },
+
 	{
 		key = "E",
 		mods = "CTRL|SHIFT",
@@ -940,6 +1058,57 @@ config.keys = {
 		end),
 	},
 }
+
+-- Repeat-resize mode entered by Ctrl+p + H/J/K/L. Accepts hjkl with or without
+-- Shift or Ctrl held so keeping Ctrl pressed across adjustments feels natural.
+config.key_tables = {
+	resize_pane = {
+		{ key = "h", action = act.AdjustPaneSize({ "Left", 5 }) },
+		{ key = "j", action = act.AdjustPaneSize({ "Down", 5 }) },
+		{ key = "k", action = act.AdjustPaneSize({ "Up", 5 }) },
+		{ key = "l", action = act.AdjustPaneSize({ "Right", 5 }) },
+		{ key = "H", mods = "SHIFT", action = act.AdjustPaneSize({ "Left", 5 }) },
+		{ key = "J", mods = "SHIFT", action = act.AdjustPaneSize({ "Down", 5 }) },
+		{ key = "K", mods = "SHIFT", action = act.AdjustPaneSize({ "Up", 5 }) },
+		{ key = "L", mods = "SHIFT", action = act.AdjustPaneSize({ "Right", 5 }) },
+		{ key = "h", mods = "CTRL", action = act.AdjustPaneSize({ "Left", 5 }) },
+		{ key = "j", mods = "CTRL", action = act.AdjustPaneSize({ "Down", 5 }) },
+		{ key = "k", mods = "CTRL", action = act.AdjustPaneSize({ "Up", 5 }) },
+		{ key = "l", mods = "CTRL", action = act.AdjustPaneSize({ "Right", 5 }) },
+		{ key = "H", mods = "CTRL|SHIFT", action = act.AdjustPaneSize({ "Left", 5 }) },
+		{ key = "J", mods = "CTRL|SHIFT", action = act.AdjustPaneSize({ "Down", 5 }) },
+		{ key = "K", mods = "CTRL|SHIFT", action = act.AdjustPaneSize({ "Up", 5 }) },
+		{ key = "L", mods = "CTRL|SHIFT", action = act.AdjustPaneSize({ "Right", 5 }) },
+		{ key = "Escape", action = act.PopKeyTable },
+		{ key = "Enter", action = act.PopKeyTable },
+	},
+}
+
+-- Status pill in the right corner of the tab bar when a pane mode or zoom is active.
+wezterm.on("update-right-status", function(window)
+	if window == nil or not window.set_right_status then
+		return
+	end
+	local label, bg
+	local key_table = window.active_key_table and window:active_key_table()
+	if key_table == "resize_pane" then
+		label, bg = " RESIZE ", "#9ccfd8"
+	elseif window.leader_is_active and window:leader_is_active() then
+		label, bg = " PANE ", palette.accent
+	elseif window.active_tab and is_tab_zoomed(window:active_tab()) then
+		label, bg = " ZOOM ", "#f6c177"
+	end
+	if label then
+		window:set_right_status(wezterm.format({
+			{ Background = { Color = bg } },
+			{ Foreground = { Color = palette.tab_active } },
+			{ Attribute = { Intensity = "Bold" } },
+			{ Text = label },
+		}))
+	else
+		window:set_right_status("")
+	end
+end)
 
 -- The sidecar names each session's TAB ("WORKER · <repo>", "BRAIN · <date>")
 -- via `set-tab-title`. Claude Code emits OSC title sequences that overwrite the
@@ -974,17 +1143,15 @@ config.keys = {
 -- Order matters. Claude is tested first because a Claude pane that has shelled
 -- out to nvim reports nvim as its foreground process — the ✳ in its title is
 -- what still gives it away, and the pin has to win.
-local NVIM_PROC = "nvim"
 
 -- ─── Reader mode: side gutters ───────────────────────────────────────────────
 --
 -- The complaint this answers: on a wide display a full-width terminal puts
--- Claude Code's prose on one very long line, and the eye loses the return sweep
--- back to the start of the next one. Claude Code itself cannot help — `/tui`
--- takes `default|fullscreen` and nothing else, there is no width, wrap or margin
--- key in its settings and no env var for one, and the renderer reads its width
--- straight off the pty's winsize. So the only lever is to make the pty NARROWER,
--- and window_padding is the one setting that does that without surrendering half
+-- agent prose (Claude Code, Antigravity `agy`) on one very long line, and the
+-- eye loses the return sweep back to the start of the next one. Neither TUI
+-- offers a max-width or margin setting — the renderer reads its width straight
+-- off the pty's winsize. So the only lever is to make the pty NARROWER, and
+-- window_padding is the one setting that does that without surrendering half
 -- the window to an empty split.
 --
 -- PERCENTAGES, not a target column count. wezterm sizes the grid as
@@ -994,24 +1161,25 @@ local NVIM_PROC = "nvim"
 -- on every apply. If one percentage stops being right across two displays, THAT
 -- derivation is the fallback, not more levels.
 --
--- The gutters RIDE THE CLAUDE LANE. They are applied only while the focused
--- pane is one is_claude_pane() recognises, so a shell or an nvim tab keeps the
--- full width it wants — a wide `git log`, a side-by-side diff and oil's column
--- are all worse narrowed, and only Claude's prose is hurt by the long line.
+-- The gutters RIDE THE AGENT/READER LANE. They are applied only while the
+-- focused pane is Claude Code (`is_claude_pane`) or Antigravity (`is_agy_pane`),
+-- so a shell or an nvim tab keeps the full width it wants — a wide `git log`, a
+-- side-by-side diff and oil's column are all worse narrowed, and only chat
+-- prose is hurt by the long line.
 --
 -- That is a FOLLOW, not a per-pane apply, and the difference shows up in
 -- splits. set_config_overrides is a window-level API and wezterm has no
 -- per-pane padding, so this inherits the base font lane's compromise exactly
 -- (see the block above): tabs are exact, because only one pane in a tab has
--- focus — but in a Claude/shell split the gutters belong to whichever pane you
+-- focus — but in an agent/shell split the gutters belong to whichever pane you
 -- focused last, and the whole window reflows when you cross between them.
--- Reader mode is therefore for a full-window Claude tab; in a split it works,
+-- Reader mode is therefore for a full-window agent tab; in a split it works,
 -- it just moves under you.
 --
 -- Padding is the more expensive of the two overrides to flip, and it is worth
 -- knowing before this feels like a bug: a font swap re-renders, but a padding
 -- change resizes the PTY. Every program in the window gets a SIGWINCH and
--- reflows its scrollback. Alt-tabbing between a Claude tab and a shell tab is
+-- reflows its scrollback. Alt-tabbing between an agent tab and a shell tab is
 -- now a resize each way. That is the price of the follow, and it is why the
 -- gutters go no wider than they have to.
 local PAD_LEVELS = { 0, 15, 25 }
@@ -1035,10 +1203,10 @@ local function apply_overrides(window, pane)
 	-- in the padding block. Two calls could not disagree today, but they are two
 	-- places to keep in step the moment either grows a condition — and the font
 	-- lane and the gutter lane being the same lane is the whole feature.
-	local claude = is_claude_pane(title, proc)
+	local reader = is_claude_pane(title, proc) or is_agy_pane(proc)
 
 	local want
-	if claude then
+	if reader then
 		want = FONTS.claude
 	elseif proc:find(NVIM_PROC, 1, true) ~= nil then
 		want = FONTS["nvim.ui"]
@@ -1066,11 +1234,11 @@ local function apply_overrides(window, pane)
 	-- straight into here, and without the index in the signature this would match
 	-- its own cache entry and return before setting a single override.
 	--
-	-- `claude` is in the value SEPARATELY from `want`, which looks redundant and
-	-- is not. `want` is only a proxy for the lane — it is FONTS.claude on a
-	-- Claude pane — and the proxy collapses the moment two lanes are assigned the
+	-- `reader` is in the value SEPARATELY from `want`, which looks redundant and
+	-- is not. `want` is only a proxy for the lane — it is FONTS.claude on an
+	-- agent pane — and the proxy collapses the moment two lanes are assigned the
 	-- same font, which `theme` lets you do and which costs nothing until now.
-	-- With both lanes on one family, moving focus shell → Claude would leave
+	-- With both lanes on one family, moving focus shell → agent would leave
 	-- `want` unchanged, match the cache, and return: the font would be right
 	-- (it already was) and the gutters would silently never appear. The bug
 	-- would look like "reader mode stopped working" and point at nothing.
@@ -1078,7 +1246,7 @@ local function apply_overrides(window, pane)
 	-- Flat string keys, not a nested table: GLOBAL proxies mutation of the
 	-- top-level value only.
 	local key = "overrides_" .. tostring(window:window_id())
-	local val = want .. "@" .. FONTS_SIG .. "@" .. tostring(pad) .. "@" .. tostring(claude)
+	local val = want .. "@" .. FONTS_SIG .. "@" .. tostring(pad) .. "@" .. tostring(reader)
 	if wezterm.GLOBAL[key] == val then
 		return
 	end
@@ -1091,12 +1259,12 @@ local function apply_overrides(window, pane)
 	-- override this config sets is decided here, in this function; if a third
 	-- one appears it goes in this table too, not in a second call somewhere else.
 	--
-	-- Level 0 and a non-Claude pane both set no window_padding key AT ALL rather
+	-- Level 0 and a non-agent pane both set no window_padding key AT ALL rather
 	-- than restating wezterm's default, so "off" means the default whatever the
 	-- default becomes.
 	local overrides = { font = base_face(want) }
 	local pct = PAD_LEVELS[pad]
-	if claude and pct > 0 then
+	if reader and pct > 0 then
 		overrides.window_padding = {
 			left = pct .. "%",
 			right = pct .. "%",
