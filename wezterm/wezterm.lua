@@ -492,23 +492,24 @@ local function apply(config)
 	config.hide_tab_bar_if_only_one_tab = false
 end
 
--- ─── Claude Code session state in the tab bar ────────────────────────────────
+-- ─── Agent session state in the tab bar ──────────────────────────────────────
 --
--- claude/settings.json's hooks emit an OSC 1337 user var and this reads it.
+-- Claude Code's hooks (claude/tab-state.sh) and Antigravity CLI's title command
+-- (wezterm/agy-tab-state.sh) both publish the session's state as the
+-- `agent_state` OSC 1337 user var, and this reads it.
 --
--- Claude Code already writes its state into the PANE title over OSC; nothing
--- here has to poll or shell out. This only surfaces it in the tab, from two
--- independent signals, both read live on every repaint:
+-- Nothing here polls or shells out. Tab state comes from two independent
+-- signals, both read live on every repaint:
 --
---   WORKING  the pane title carries Claude's spinner, so this clears the
---            moment Claude stops.
---   CLAIMED  the pane's claude_state user var, set by the hooks in
---            claude/settings.json — "waiting" when Claude asked you
---            something, "complete" when it finished. See the note at the
+--   WORKING  Claude Code animates a spinner in the pane title, so that clears
+--            the moment Claude stops. Antigravity has no title spinner and
+--            publishes "working" through `agent_state` instead.
+--   CLAIMED  the pane's `agent_state` user var — "working", "asking",
+--            "waiting", "background", or "complete". See the note at the
 --            user_vars read below for why this and not has_unseen_output.
 --
--- The spinner outranks the claim, because a spinner on screen is the more
--- recent evidence by definition.
+-- A live title spinner outranks any hook claim, because a spinner on screen is
+-- the more recent evidence by definition.
 --
 -- The icon is recomputed from live pane state every repaint and never stored.
 -- That is precisely what lets a hand-renamed tab keep its status glyph: the
@@ -575,6 +576,20 @@ local function is_claude_pane(title, proc)
 	return title_has_any(title, CLAUDE_WORKING)
 		or title:find(CLAUDE_IDLE, 1, true) ~= nil
 		or proc:find(CLAUDE_PROC, 1, true) ~= nil
+end
+
+-- Antigravity CLI (`agy`). Matched by executable basename — including
+-- `agy.<timestamp>.old` while an in-place auto-update is running — so paths
+-- merely containing "agy" (like `strategy`) never false-match. Because this
+-- keys strictly on the foreground process, exiting `agy` back to a shell
+-- immediately returns the tab to `plain` even if `agent_state` is still set.
+local function is_agy_pane(proc)
+	local base = proc:match("([^/]+)$") or proc
+	return base == "agy" or base:match("^agy%.") ~= nil
+end
+
+local function is_agent_pane(title, proc)
+	return is_claude_pane(title, proc) or is_agy_pane(proc)
 end
 
 -- Tabs are found by where they sit, not by reading them, and a full title only
@@ -753,43 +768,46 @@ local function claude_tab_titles()
 		-- Cheap reads, no I/O, evaluated fresh on every repaint.
 		local proc = (pane and pane.foreground_process_name) or ""
 		local busy = title_has_any(pane_title, CLAUDE_WORKING)
-		local is_claude = is_claude_pane(pane_title, proc)
+		local is_agent = is_agent_pane(pane_title, proc)
 
 		-- has_unseen_output is GONE from this decision, deliberately.
 		--
 		-- It answers "have I looked at this tab", not "does this tab need me",
 		-- and those come apart the moment you click. A tab showing 💬 would drop
-		-- to ⚡ on activation even though Claude's state had not changed at all —
+		-- to ⚡ on activation even though the agent's state had not changed at all —
 		-- the glyph was reporting the viewer, not the session. A status icon that
 		-- changes because you looked at it is worse than no status icon.
 		--
-		-- What replaces it is the pane's user var, which only Claude can set, so
-		-- it moves when and only when Claude's state actually moves.
+		-- What replaces it is the pane's `agent_state` user var, which only the
+		-- agent's state script can set, so it moves when and only when the
+		-- session's state actually moves.
 		--
-		-- The writer is claude/tab-state.sh, called by the hooks in
-		-- claude/settings.json (linked by deps.conf's [claude] section), emitting
-		-- OSC 1337 SetUserVar to Claude's own pty. Esc fires no hook, so the
-		-- script retires a stale "asking" or "waiting" itself, from the session
-		-- transcript (#110). That is the whole channel: no polling here, no file
-		-- I/O per repaint, and nothing goes through `wezterm cli`. With [claude] unlinked this is simply nil and
-		-- every stopped session reads ⚡: degraded, but stable and honest rather
-		-- than flickering and wrong.
+		-- The writers are claude/tab-state.sh (called by claude/settings.json's
+		-- hooks, linked by [claude]) and wezterm/agy-tab-state.sh (called by
+		-- agy's `title` command, linked by [wezterm]), both emitting OSC 1337
+		-- SetUserVar to the pane's own pty. That is the whole channel: no polling
+		-- here, no file I/O per repaint, and nothing goes through `wezterm cli`.
+		-- With neither writer wired up this is simply nil and every stopped agent
+		-- session reads ⚡: degraded, but stable and honest rather than flickering
+		-- and wrong.
 		local uvars = (pane and pane.user_vars) or {}
-		local claimed = uvars.claude_state
+		local claimed = uvars.agent_state
 
 		local st
 		if busy then
-			-- The spinner is on screen: outranks any stale hook claim, because the
-			-- spinner is the more recent evidence by definition.
+			-- Claude's spinner is on screen: outranks any stale hook claim, because
+			-- the spinner is the more recent evidence by definition.
 			st = STATES.working
 		elseif uvars.gh_tui == "1" then
 			-- Ranked under `busy` for the same reason: live evidence beats a claim.
-			-- Above the Claude branches because github is a foreground program you
+			-- Above the agent branches because github is a foreground program you
 			-- are sitting in — while it holds the pane, that is what the pane is,
 			-- and its own var is cleared on the way out.
 			st = STATES.github
-		elseif not is_claude then
+		elseif not is_agent then
 			st = STATES.plain
+		elseif claimed == "working" then
+			st = STATES.working
 		elseif claimed == "asking" then
 			st = STATES.asking
 		elseif claimed == "background" then
@@ -912,16 +930,6 @@ config.leader = { key = "p", mods = "CTRL", timeout_milliseconds = 1000 }
 
 local NVIM_PROC = "nvim"
 local SHELL_PROCS = { bash = true, zsh = true, fish = true, sh = true }
-
--- Antigravity CLI (`agy`). Matched by executable basename — including
--- `agy.<timestamp>.old` while an in-place auto-update is running — so paths
--- merely containing "agy" (like `strategy`) never false-match. Kept separate
--- from `is_claude_pane` so agy tabs do not enter Claude Code's tab-bar state
--- machine (which would pin a static ⚡ without Claude's spinner/hooks).
-local function is_agy_pane(proc)
-	local base = proc:match("([^/]+)$") or proc
-	return base == "agy" or base:match("^agy%.") ~= nil
-end
 
 local function is_nvim_pane(pane)
 	if pane == nil then
@@ -1050,9 +1058,11 @@ config.keys = {
 		key = "I",
 		mods = "CTRL|SHIFT",
 		action = wezterm.action_callback(function(window, pane)
-			local msg = ("title: %s\nproc: %s"):format(
+			local uvars = pane.get_user_vars and pane:get_user_vars() or {}
+			local msg = ("title: %s\nproc: %s\nagent_state: %s"):format(
 				pane:get_title() or "<none>",
-				pane:get_foreground_process_name() or "<none>"
+				pane:get_foreground_process_name() or "<none>",
+				uvars.agent_state or "<none>"
 			)
 			window:toast_notification("wezterm tab state", msg, nil, 6000)
 		end),
@@ -1203,7 +1213,7 @@ local function apply_overrides(window, pane)
 	-- in the padding block. Two calls could not disagree today, but they are two
 	-- places to keep in step the moment either grows a condition — and the font
 	-- lane and the gutter lane being the same lane is the whole feature.
-	local reader = is_claude_pane(title, proc) or is_agy_pane(proc)
+	local reader = is_agent_pane(title, proc)
 
 	local want
 	if reader then

@@ -1,6 +1,6 @@
 # wezterm/ — the terminal
 
-`deps.conf` links `wezterm.lua` and `fonts/` one by one into `~/.config/wezterm/`, so this
+`deps.conf` links `wezterm.lua`, `agy-tab-state.sh`, `fonts/`, and `themes/` one by one into `~/.config/wezterm/`, so this
 file never reaches that directory. The code comments in `wezterm.lua` are the detailed
 reference; this is what to know before changing it.
 

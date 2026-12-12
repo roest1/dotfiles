@@ -123,6 +123,16 @@ echo ""
 echo "  ratex-render (math in :Render):"
 install_ratex
 
+# Wire agy's `title` command into ~/.gemini/antigravity-cli/settings.json when
+# agy is installed. The script itself is symlinked to ~/.config/wezterm/ by
+# deps.conf; settings.json cannot be symlinked because agy replaces it by
+# atomic rename on every /model, /effort, /config, or approval write.
+if out=$("$HERE/agy-tab-state.sh" --setup 2>&1); then
+  [[ -n "$out" ]] && echo "  ✅ ${out#agy tab state: }"
+else
+  echo "  ⚠️  ${out#agy tab state: }"
+fi
+
 # There used to be a version floor here, reading wezterm/MIN_VERSION, and it was
 # the wrong shape. It guessed at the ONE thing no program can prove -- whether
 # this binary applies font_rules on the blink attribute at draw time -- from a

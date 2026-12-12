@@ -56,6 +56,7 @@ PATTERNS=(
   .githooks/post-merge
   claude/tab-state.sh
   'claude/statusline/*.sh'
+  wezterm/agy-tab-state.sh
 )
 
 # Is this path one of ours? Used for the caller-supplied list, where the
