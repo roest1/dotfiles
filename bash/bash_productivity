@@ -928,7 +928,7 @@ h() {
     gcommit "msg"      commit -m
     gpusho / gpushfo   push origin / push --force-with-lease origin
     gchecko / gcheckob checkout / checkout -b
-    gb                 branch
+    gb                 branches vs the default branch and vs their remote
     gbd                safe delete (-d) branch
     gdiff              Side-by-side diff (git diff's arguments)        [delta]
     gfetcho / gpullo   fetch origin / pull origin
@@ -1090,7 +1090,7 @@ Git aliases — short forms for daily git commands
   gpushfo               git push --force-with-lease origin
   gchecko <br>          git checkout <branch>
   gcheckob <br>         git checkout -b <branch>
-  gb                    git branch
+  gb                    branches: behind/ahead of the default, to pull/to push
   gbd                   git branch -d
   gdiff [args]          git diff, side by side in delta (plain without it)
   gfetcho               git fetch origin

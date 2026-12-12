@@ -34,17 +34,281 @@ alias gcheckob='git checkout -b'
 # after `git pull` did not.
 unalias gb 2>/dev/null
 
-gb() {
-  git for-each-ref --format='%(refname:short) %(ahead-behind:HEAD) %(HEAD)' refs/heads |
-  awk 'BEGIN{w=6}
-    { n[NR]=$1; a[NR]=$2; b[NR]=$3; h[NR]=($4=="*"); if (length($1)>w) w=length($1) }
-    END {
-      printf "\033[1m  %-*s %10s %10s\033[0m\n", w, "BRANCH", "BEHIND", "AHEAD"
-      for (i=1;i<=NR;i++)
-        printf "%s\033[%sm%-*s\033[0m \033[31m%10s\033[0m \033[32m%10s\033[0m\n",
-               (h[i] ? "* " : "  "), (h[i] ? "32" : "0"), w, n[i], b[i], a[i]
-    }'
-}
+# gb: every local branch on one line, around a center pipe:
+#
+#     behind  to pull   ■■■■│■■■   to push  ahead
+#     └─ missing here ─────┘ └──── only here ──┘
+#
+# The outer pair is measured against the default branch AS THE REMOTE HAS IT
+# (origin/HEAD, so `main`, `master` or anything), the inner pair against the
+# branch's own remote branch. Not against the checked-out branch: then the
+# current row was always 0/0 and every other row changed meaning per checkout.
+# With no remote the base falls back to a local main/master, then to HEAD.
+#
+# One unit bar per side, starting at the pipe, one block per commit, in two
+# segments coloured like their numbers. Hue is the side, shade the comparison:
+#
+#   right   green        ahead of the default branch, already on a remote
+#           bright green ahead of the default branch, on no remote: unpushed
+#   left    red          behind the default branch, and a pull would not fix it
+#           bright red   on its remote branch, not here: what `git pull` brings
+#
+# The segments are exact partitions (`git rev-list --count A --not B C`), so a
+# bar never counts a commit twice; `to push` and `ahead` usually share commits,
+# which is why they are not two bars. A branch with no remote branch (never
+# pushed, or deleted after a merge) is measured against every remote, so
+# `to push` is the work only this disk has. Bright, not new hues: tan (180)
+# already means "untracked" in the prompt and `git status`.
+#
+# A bar past W blocks is squeezed into W-1 plus a dim `…`; only that bar, so
+# one long branch cannot shrink the rest. W shrinks until the table fits.
+# Local refs only: as fresh as the last fetch (git-autofetch), no network.
+# On a terminal the bars type out from the pipe while the numbers count up,
+# like `make help` (lib/tty.sh); a pipe or NO_COLOR gets the final frame.
+# Rows: the default branch first, then the most recently committed, so stale
+# branches sink to where you would prune them. Above them, how long ago this
+# clone last fetched (FETCH_HEAD's age), since every count is only that fresh.
+# A subshell function, so its trap and helpers stay out of the live shell.
+gb() (
+  git rev-parse --git-dir >/dev/null || exit
+  git rev-parse -q --verify 'HEAD^{commit}' >/dev/null || exit 0   # no commits yet
+
+  local base def='' r
+  base=$(git symbolic-ref -q --short refs/remotes/origin/HEAD)
+  [[ -n $base ]] || base=$(git for-each-ref --count=1 --format='%(symref:short)' 'refs/remotes/*/HEAD')
+  if [[ -n $base ]] && git rev-parse -q --verify "$base^{commit}" >/dev/null; then
+    def=${base#*/}
+  else
+    base=HEAD
+    for r in main master; do
+      git show-ref -q --verify "refs/heads/$r" && { base=$r def=$r; break; }
+    done
+  fi
+  local remote=0
+  [[ -n $(git remote) ]] && remote=1
+
+  # ── Read ──────────────────────────────────────────────────────────────────
+  # Numbers: bh ah pl ps, where -1 draws "–" (no remote branch to compare
+  # with) and -2 draws "=" (the default branch against itself).
+  # Bar segments, side + comparison: lb lr (left: base, remote) and rb rr.
+  # Fields split on 0x1f, not a tab: tab is IFS whitespace, so the empty
+  # fields of a branch with no upstream would collapse and shift the rest.
+  local -a name cur note bh ah pl ps lb lr rb rr
+  local i
+  local n=0 nm hd ab up tr ahd bhd ref
+  while IFS=$'\x1f' read -r nm hd ab up tr; do
+    name[n]=$nm cur[n]=0 note[n]=''
+    [[ $hd == '*' ]] && cur[n]=1
+    ahd=${ab% *} bhd=${ab#* }
+    bh[n]=$bhd ah[n]=$ahd
+    if [[ $nm == "$def" ]]; then
+      bh[n]=-2 ah[n]=-2 note[n]='default branch'
+    elif [[ $base == HEAD && $hd == '*' ]]; then
+      bh[n]=-2 ah[n]=-2 note[n]='the base (no default branch found)'
+    fi
+    lb[n]=$bhd lr[n]=0 rb[n]=$ahd rr[n]=0 pl[n]=0 ps[n]=0
+    if ((!remote)); then
+      pl[n]=-1 ps[n]=-1
+    else
+      if [[ -n $up && $tr != gone ]]; then
+        ref=$up
+        [[ $up == "refs/remotes/$base" && $nm != "$def" ]] && note[n]+="${note[n]:+, }tracks $base"
+        [[ $tr =~ ahead\ ([0-9]+) ]] && ps[n]=${BASH_REMATCH[1]}
+        [[ $tr =~ behind\ ([0-9]+) ]] && pl[n]=${BASH_REMATCH[1]}
+        lr[n]=${pl[n]}
+      else
+        ref=--remotes pl[n]=-1
+        ps[n]=$(git rev-list --count "refs/heads/$nm" --not --remotes)
+        if [[ -z $up ]]; then note[n]+="${note[n]:+, }never pushed"
+        else note[n]+="${note[n]:+, }remote branch deleted"
+        fi
+      fi
+      ((ahd)) && rr[n]=$(git rev-list --count "refs/heads/$nm" --not "$base" "$ref")
+      # Left: only a real upstream can bring commits in. Without one, all of
+      # `behind` is red (and --remotes would include the base itself).
+      [[ $ref != --remotes ]] && ((bhd)) &&
+        lb[n]=$(git rev-list --count "$base" --not "refs/heads/$nm" "$ref")
+      rb[n]=$((ahd - rr[n]))
+    fi
+    n=$((n + 1))
+  done < <(git for-each-ref refs/heads --sort=-committerdate --format="%(refname:lstrip=2)%1f%(HEAD)%1f%(ahead-behind:$base)%1f%(upstream)%1f%(upstream:track,nobracket)")
+  ((n)) || exit 0
+
+  # Draw order: the default branch pinned first, the rest newest commit first.
+  local -a ord=()
+  for ((i = 0; i < n; i++)); do [[ ${name[i]} == "$def" ]] && ord=("$i"); done
+  for ((i = 0; i < n; i++)); do [[ ${name[i]} == "$def" ]] || ord+=("$i"); done
+
+  # How stale the remote-side counts are: FETCH_HEAD is rewritten by every
+  # fetch, git-autofetch's included. A worktree has its own FETCH_HEAD but
+  # shares the remote refs, so the newest of its own and the main clone's.
+  local fetched='' age=0 fh t
+  if ((remote)); then
+    for fh in "$(git rev-parse --git-common-dir)/FETCH_HEAD" "$(git rev-parse --git-path FETCH_HEAD)"; do
+      t=$(stat -c %Y "$fh" 2>/dev/null) && ((t > age)) && age=$t
+    done
+    if ((age)); then
+      age=$(($(date +%s) - age))
+      if ((age < 60)); then fetched='fetched just now'
+      elif ((age < 3600)); then fetched="fetched $((age / 60))m ago"
+      elif ((age < 86400)); then fetched="fetched $((age / 3600))h ago"
+      else fetched="fetched $((age / 86400))d ago"
+      fi
+    else
+      fetched='never fetched'
+    fi
+  fi
+
+  local w=6 nw=0 mb=0 mu=0 v
+  for ((i = 0; i < n; i++)); do
+    ((${#name[i]} > w)) && w=${#name[i]}
+    ((${#note[i]} > nw)) && nw=${#note[i]}
+    for v in "${bh[i]}" "${ah[i]}"; do ((v > mb)) && mb=$v; done
+    for v in "${pl[i]}" "${ps[i]}"; do ((v > mu)) && mu=$v; done
+  done
+
+  local blk='■' div='│' na='–' more='…'
+  case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+    *UTF-8* | *utf-8* | *UTF8* | *utf8*) ;;
+    *) blk='#' div='|' na='-' more='+' ;;
+  esac
+  local B='' D='' O='' cR='' cG='' cRb='' cGb='' cH='' anim=0 cols=0 lines=0
+  if [[ -t 1 && ${TERM:-dumb} != dumb && -z ${NO_COLOR+x} ]]; then
+    B=$'\033[1m' D=$'\033[2m' O=$'\033[0m' cH=$'\033[1;32m'
+    cR=$'\033[31m' cG=$'\033[32m' cRb=$'\033[91m' cGb=$'\033[92m'
+    anim=1
+  fi
+  # stty, not tput: tput needs a valid TERM (lib/tty.sh says more).
+  if [[ -t 1 && $(stty size </dev/tty 2>/dev/null) =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
+    lines=${BASH_REMATCH[1]} cols=${BASH_REMATCH[2]}
+  fi
+
+  # ── Fit ───────────────────────────────────────────────────────────────────
+  # Number columns are as wide as their header word; the base's name sits on
+  # the line above and may hang outside its column. Each bar area is as wide
+  # as its side's longest bar, so a number sits next to its bar. W, the most
+  # blocks a bar may take, shrinks until the table fits the screen.
+  local W=12 cb cu RL RR width
+  cb=${#mb} cu=${#mu}
+  ((cb < 6)) && cb=6
+  ((cu < 7)) && cu=7
+
+  _rep() { local s; printf -v s '%*s' "$2" ''; REPLY=${s// /$1}; }
+  # Commits to blocks: SA inner, SB outer, SO 1 if the bar overflowed W.
+  _segs() { # inner outer
+    SA=$1 SB=$2 SO=0
+    ((SA + SB <= W)) && return
+    local room=$((W - 1))
+    SO=1 SA=$(((SA * room + (SA + SB) / 2) / (SA + SB)))
+    (($1 && SA < 1)) && SA=1
+    (($2 && room - SA < 1)) && SA=$((room - 1))
+    SB=$((room - SA))
+  }
+  _fit() {
+    local i
+    RL=2 RR=3
+    for ((i = 0; i < n; i++)); do
+      _segs "${lb[i]}" "${lr[i]}"; ((SA + SB + SO > RL)) && RL=$((SA + SB + SO))
+      _segs "${rb[i]}" "${rr[i]}"; ((SA + SB + SO > RR)) && RR=$((SA + SB + SO))
+    done
+    width=$((2 + w + 3 + cb + 1 + RL + 1 + RR + 1 + cb + (remote ? 2 * (cu + 2) : 0) + (nw ? 3 + nw : 0)))
+  }
+  local SA SB SO
+  _fit
+  while ((cols && width > cols && W > 4)); do W=$((W - 1)); _fit; done
+
+  # One bar at frame $6 of F, in an area $7 wide: inner segment from the pipe,
+  # then outer, then the overflow mark, typed out together on one clock.
+  _bar() { # inner outer inner-colour outer-colour L|R frame area
+    local t k ka kb pa pb po=''
+    _segs "$1" "$2"
+    t=$((SA + SB + SO)) k=$(((t * $6 + F / 2) / F))
+    ka=$((k < SA ? k : SA)) kb=$((k - ka))
+    ((kb > SB)) && kb=$SB po=$D$more$O
+    _rep "$blk" "$ka"; pa=$REPLY
+    _rep "$blk" "$kb"; pb=$REPLY
+    _rep ' ' $(($7 - k))
+    if [[ $5 == L ]]; then REPLY="$REPLY$po$4$pb$O$3$pa$O"
+    else REPLY="$3$pa$O$4$pb$O$po$REPLY"
+    fi
+  }
+  _num() { # value colour width L|R frame
+    local s c=$2
+    case $1 in
+      -1) s=$na c=$D ;;
+      -2) s='=' c=$D ;;
+      *) s=$((($1 * $5 + F / 2) / F)); ((s == 0)) && c=$D ;;
+    esac
+    _rep ' ' $(($3 - ${#s}))
+    if [[ $4 == L ]]; then REPLY="$REPLY$c$s$O"; else REPLY="$c$s$O$REPLY"; fi
+  }
+  _row() { # index frame
+    local i=$1 f=$2 line
+    if ((cur[i])); then printf -v line '* %s%-*s%s   ' "$cH" "$w" "${name[i]}" "$O"
+    else printf -v line '  %-*s   ' "$w" "${name[i]}"
+    fi
+    _num "${bh[i]}" "$cR" "$cb" L "$f"; line+=$REPLY
+    if ((remote)); then _num "${pl[i]}" "$cRb" "$cu" L "$f"; line+="  $REPLY"; fi
+    _bar "${lb[i]}" "${lr[i]}" "$cR" "$cRb" L "$f" "$RL"; line+=" $REPLY$D$div$O"
+    _bar "${rb[i]}" "${rr[i]}" "$cG" "$cGb" R "$f" "$RR"; line+="$REPLY "
+    if ((remote)); then _num "${ps[i]}" "$cGb" "$cu" R "$f"; line+="$REPLY  "; fi
+    _num "${ah[i]}" "$cG" "$cb" R "$f"; line+=$REPLY
+    [[ -n ${note[i]} ]] && line+="   $D${note[i]}$O"
+    REPLY=${line%"${line##*[! ]}"}
+  }
+
+  # ── Header: what each number is measured against, then which way ─────────
+  local h1 h2
+  # The fetch age takes the blank start of the line over the branch names,
+  # or a line of its own when the base's name leaves no room there.
+  v=$((w + 3 + cb - ${#fetched} - ${#base}))
+  if [[ -n $fetched ]] && ((v < 2)); then
+    printf '  %s%s%s\n' "$D" "$fetched" "$O"
+    fetched='' v=$((w + 3 + cb - ${#base}))
+  fi
+  printf -v h1 '  %s%*s%s' "$fetched" "$v" '' "$base"
+  printf -v h2 '  %-*s   %*s' "$w" 'BRANCH' "$cb" 'behind'
+  if ((remote)); then
+    printf -v h1 '%s  %*s' "$h1" "$cu" 'remote'
+    printf -v h2 '%s  %*s' "$h2" "$cu" 'to pull'
+  fi
+  printf -v h1 '%s %*s %*s ' "$h1" "$RL" '' "$RR" ''
+  printf -v h2 '%s %*s%s%-*s ' "$h2" "$RL" 'in' "$div" "$RR" 'out'
+  if ((remote)); then
+    printf -v h1 '%s%-*s  ' "$h1" "$cu" 'remote'
+    printf -v h2 '%s%-*s  ' "$h2" "$cu" 'to push'
+  fi
+  h1+=$base h2+='ahead'
+  printf '%s%s%s\n%s%s%s\n' "$D" "$h1" "$O" "$B" "$h2" "$O"
+
+  # ── Draw: the final frame alone, or F+1 frames over ~400ms ────────────────
+  # Animated only when every line fits the width (a wrapped line breaks the
+  # cursor-up count) and the rows fit the height. Ctrl-C jumps to the final
+  # frame rather than leaving a half-typed table under the prompt.
+  local F=16 f stop=0 el=''
+  ((anim && width <= cols && n + 3 < lines)) || anim=0
+  f=$((anim ? 0 : F))
+  if ((anim)); then
+    el=$'\033[K'
+    trap 'stop=1' INT
+    printf '\033[?25l'
+  fi
+  while :; do
+    for ((i = 0; i < n; i++)); do
+      _row "${ord[i]}" "$f"
+      printf '%s%s\n' "$REPLY" "$el"
+    done
+    ((f >= F)) && break
+    sleep 0.025
+    ((stop)) && f=$F || f=$((f + 1))
+    printf '\033[%dA' "$n"
+  done
+  if ((anim)); then
+    printf '\033[?25h'
+    ((stop)) && exit 130
+  fi
+  exit 0
+)
 
 alias gbd='git branch -d'
 

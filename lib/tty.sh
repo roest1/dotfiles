@@ -79,9 +79,12 @@ fi
 # in the left column, the useful half of the menu is legible at ~25% of the
 # budget -- the descriptions, which you mostly already know, arrive last.
 #
-# This is the one command with an animation, and it stays that way. `make help`
-# is short, self-contained and run deliberately; `make install` and `make
+# Animation is for commands that are short, self-contained and finish their
+# reading before they print: this and `gb` (bash/bash_git), whose branch bars
+# type out on the same kind of clock as these rows. `make install` and `make
 # status` produce output as work completes and have nothing to animate against.
+# `gb` keeps its own copy of the guards rather than sourcing this file: it runs
+# in the live shell, where these variables would be fixed at login, not per call.
 #
 # The budget is a TOTAL, not a per-character delay. The obvious spelling --
 # 50ms a character, as the React components this came from do -- gets slower
