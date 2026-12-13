@@ -430,12 +430,13 @@ PY
 }
 
 # ── 10b. No terminal under POSIX sh: _sudo_prime_tty returns, never exits ────
-# CI's container steps run `sh -e`, which is bash in POSIX mode, with no
+# CI's container steps run `sh -e`, which is bash in POSIX mode there, with no
 # controlling terminal. A failed redirection on a special builtin (`:`) exits
-# the shell there, which killed the neovim-floor job mid-install.
+# the shell, which killed the neovim-floor job mid-install. `bash --posix`, not
+# `sh`: on Ubuntu runners `sh` is dash, which cannot parse lib/pkg.sh at all.
 test_sudo_prime_no_tty_posix() {
   local out
-  out="$(setsid -w sh -c '. "$1/lib/pkg.sh"; _sudo_prime_tty; echo "rc=$?"' _ "$ROOT" </dev/null 2>&1)" || true
+  out="$(setsid -w bash --posix -c '. "$1/lib/pkg.sh"; _sudo_prime_tty; echo "rc=$?"' _ "$ROOT" </dev/null 2>&1)" || true
   if [[ "$out" == *"rc=0"* ]]; then
     ok "_sudo_prime_tty returns 0 under POSIX sh with no terminal"
   else
