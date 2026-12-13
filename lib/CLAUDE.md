@@ -160,4 +160,12 @@ collapses into one permanent summary row when each section finishes.
   `lib/tty.sh`):** Marker-file handshake with a 0.6s timeout so `sudo`
   (all three sites in `lib/pkg.sh`) and SSH prompts (`submodules.sh`,
   `plugins.sh`, `tui/deps.sh`) clear the drawer even when their own stdout is
-  redirected, and a dead UI can never hang the install.
+  redirected, and a dead UI can never hang the install. Pause around the step
+  that can prompt and nothing longer: `tui/deps.sh` pauses for `cargo fetch`
+  only and builds `--offline`, because pausing around a whole build blanks the
+  drawer for minutes.
+- **Steps run in a background worker,** so a `PATH` change made by one step
+  (an installer adding its bin folder) does not reach the next. It works
+  because `_run_ensure_tool_paths` in `lib/run.sh` puts every tool folder on
+  `PATH` up front. A new installer that uses a folder of its own must add that
+  folder there too.

@@ -42,6 +42,11 @@ _run_capture() {
 
 # Make sure user tool directories are on PATH even when invoked outside the
 # Makefile (e.g. standalone `plugins_run install` or tests).
+#
+# Also load-bearing for the drawer: install_ui_run_step runs each step in a
+# background worker, so an installer's own `export PATH=...` dies with its step.
+# Every folder an installer puts tools in must be listed here, or the next step
+# cannot see what the last one installed.
 _run_ensure_tool_paths() {
   local d
   for d in \
