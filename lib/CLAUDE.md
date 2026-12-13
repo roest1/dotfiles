@@ -1,11 +1,15 @@
 # lib/ — the engine
 
-`manifest.sh` parses `deps.conf`, `providers.sh` maps a provider to an installer and walks
-`||` chains, `pkg.sh` is the only implementation of "install a tool", `run.sh` runs a
-section, `status.sh` compares the machine with the manifest, `plugins.sh` runs other repos
-through the same engine, `submodules.sh` checks out submodules that are not checked out
-(for `install.sh` and the `post-merge` hook). The rules for using them are in the root `CLAUDE.md`; what follows
-is what you need before editing the two escape files and the status font block.
+`manifest.sh` parses `deps.conf`, `link.sh` is the single implementation of symlinking,
+backups, and orphan pruning (shared by `install.sh` and `run.sh`), `providers.sh` maps a
+provider to an installer and walks `||` chains, `pkg.sh` is the only implementation of
+"install a tool", `install_ui.sh` manages `make install`'s persistent log
+(`~/.local/state/dotfiles/install.log`), output classifier (`❌`/`⚠️`/changes), and pinned
+final panels, `run.sh` runs sections (`run_install`, `run_tools`, `run_check`), `status.sh`
+compares the machine with the manifest, `plugins.sh` runs other repos through the same
+engine, `submodules.sh` checks out submodules that are not checked out (for `install.sh`
+and the `post-merge` hook). The rules for using them are in the root `CLAUDE.md`; what
+follows is what you need before editing the two escape files and the status font block.
 
 ## `make status`'s font block
 

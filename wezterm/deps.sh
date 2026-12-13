@@ -150,7 +150,7 @@ if command -v wezterm >/dev/null 2>&1; then
 fi
 
 echo ""
-echo "  wezterm is not installed and isn't in this platform's default repos."
+echo "  ⚠️  wezterm is not installed and isn't in this platform's default repos."
 echo ""
 cat <<'EOF'
     Fedora and RHEL don't package wezterm. Upstream's nightly COPR does, and
