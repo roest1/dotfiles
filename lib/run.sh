@@ -152,10 +152,13 @@ run_install() {
   local tmp_log
   tmp_log="$(mktemp)"
 
+  install_ui_repo_begin "$repo_label" "${#sections[@]}"
+
   # Phase B: tools -> hook -> post -> presence check per section.
   local s t0 t1 dur_ms
   for s in "${sections[@]}"; do
     t0="$(_install_ui_now_ms)"
+    install_ui_section_begin "$s"
     printf '\n─── [%s] ───\n' "$s" >>"$DOTFILES_INSTALL_LOG"
 
     local st_file link_total=0 link_changed=0 link_failed=0 link_warned=0
@@ -189,7 +192,7 @@ run_install() {
       fi
 
       trc=0
-      _run_capture "$tmp_log" provider_install "$provider" "$cmd" "$pkg" || trc=$?
+      install_ui_run_step "tool: $cmd" "$tmp_log" provider_install "$provider" "$cmd" "$pkg" || trc=$?
       cat "$tmp_log" >>"$DOTFILES_INSTALL_LOG"
 
       if (( trc == 0 )) && command -v "$cmd" >/dev/null 2>&1; then
@@ -214,7 +217,7 @@ run_install() {
       printf '\n[%s] platform fixups (%s)\n' "$s" "${hook/#"$HOME"/\~}" >>"$DOTFILES_INSTALL_LOG"
       [[ "${INSTALL_UI_PLAIN:-0}" == 1 ]] && printf '\n[%s] platform fixups\n' "$s"
       local hrc=0
-      _run_capture "$tmp_log" bash "$hook" || hrc=$?
+      install_ui_run_step "fixups ($s/deps.sh)" "$tmp_log" bash "$hook" || hrc=$?
       cat "$tmp_log" >>"$DOTFILES_INSTALL_LOG"
       install_ui_classify_output "$repo_label" "$s" "${hook/#"$HOME"/\~}" "$hrc" "$tmp_log"
       (( INSTALL_STEP_HAD_FAIL )) && sec_fail=1
@@ -230,7 +233,7 @@ run_install() {
       printf '\n[%s] post: %s\n' "$s" "$cmdline" >>"$DOTFILES_INSTALL_LOG"
       [[ "${INSTALL_UI_PLAIN:-0}" == 1 ]] && printf '\n[%s] post: %s\n' "$s" "$cmdline"
       prc=0
-      _run_capture "$tmp_log" bash -c 'cd "$1" && eval "$2"' _ "$MANIFEST_ROOT" "$cmdline" || prc=$?
+      install_ui_run_step "post: $cmdline" "$tmp_log" bash -c 'cd "$1" && eval "$2"' _ "$MANIFEST_ROOT" "$cmdline" || prc=$?
       cat "$tmp_log" >>"$DOTFILES_INSTALL_LOG"
       install_ui_classify_output "$repo_label" "$s" "post: $cmdline" "$prc" "$tmp_log"
       (( INSTALL_STEP_HAD_FAIL )) && sec_fail=1
@@ -314,9 +317,10 @@ run_install() {
     t1="$(_install_ui_now_ms)"
     dur_ms=$(( t1 - t0 ))
     install_ui_record_section "$repo_label" "$s" "$status" "$summary" "$dur_ms"
-    install_ui_print_section_row "$s" "$status" "$summary" "$dur_ms"
+    install_ui_section_commit "$s" "$status" "$summary" "$dur_ms"
   done
 
+  install_ui_repo_end
   rm -f "$tmp_log"
 
   if (( owned )); then

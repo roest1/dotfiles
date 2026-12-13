@@ -483,6 +483,9 @@ jobs:
       - name: Install results engine (log, ❌/⚠️ capture, resolved warnings, backup guard)
         run: ./tools/test-install-results.sh
 
+      - name: Install transient stream animation (Ctrl-C, sudo pause, 60-col PTY, NO_COLOR)
+        run: ./tools/test-install-animation.sh
+
       # A wrong "not here" silently stops a tool installing.
       - name: tool_applies_here suppresses only a server whose toolchain is absent
         run: |

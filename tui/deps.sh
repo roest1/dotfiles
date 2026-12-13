@@ -68,11 +68,21 @@ for crate in "${crates[@]}"; do
     failed=1
     continue
   fi
+  # Pause an active `make install` drawer only when git-over-SSH may prompt for
+  # a host key or passphrase (no known_hosts entry for github.com, or no loaded
+  # agent keys). Otherwise keep the drawer ticking live during the cargo build.
+  need_ssh_pause=0
+  if ! (ssh-keygen -F github.com >/dev/null 2>&1 && ssh-add -l >/dev/null 2>&1); then
+    need_ssh_pause=1
+  fi
+  (( need_ssh_pause )) && install_ui_pause
   # Quiet on success, but never discarded: a failure prints cargo's own error,
   # because a rerun can succeed and take the only copy of the cause with it.
   if cargo install --locked --path "$HERE/$crate" >"$log" 2>&1; then
+    (( need_ssh_pause )) && install_ui_resume
     echo "  ✅ $crate"
   else
+    (( need_ssh_pause )) && install_ui_resume
     echo "  ❌ cargo install --path $HERE/$crate failed:"
     tail -n 20 "$log" | sed 's/^/       /'
     failed=1

@@ -24,16 +24,28 @@
 
 # shellcheck disable=SC2034  # consumed by callers that source this file
 
+# Evaluate once per shell process (unexported, so child subshells probe their
+# own stdout). Without this guard, sourcing a helper that transitively sources
+# lib/tty.sh while stdout is redirected to a temp log (e.g.
+# `link_prepare_submodules >"$tmp_log"`) would re-run `[ -t 1 ]` against the
+# file and wipe every TTY_* variable for the rest of the parent shell.
+[[ -n "${_LIB_TTY_LOADED:-}" ]] && return 0
+_LIB_TTY_LOADED=1
+
 # Motion: a terminal that can move a cursor. TERM=dumb cannot -- it is the one
 # TERM value defined as having no capabilities, so CSI sequences land in it as
 # literal text rather than as movement.
 if [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ]; then
   TTY_HIDE=$'\033[?25l'
   TTY_SHOW=$'\033[?25h'
+  TTY_NOWRAP=$'\033[?7l'
+  TTY_WRAP=$'\033[?7h'
   TTY_ANIM=1
 else
   TTY_HIDE=''
   TTY_SHOW=''
+  TTY_NOWRAP=''
+  TTY_WRAP=''
   TTY_ANIM=0
 fi
 
@@ -76,6 +88,35 @@ else
   TTY_ANIM=0
 fi
 
+# ─── Ephemeral drawer pause/resume (for interactive sudo & SSH prompts) ────────
+#
+# `make install` drives an ephemeral drawer in the foreground while section
+# steps run in a worker subshell. Any step that may prompt on /dev/tty (sudo
+# password/fingerprint, SSH passphrase/host-key) calls `install_ui_pause`
+# before prompting and `install_ui_resume` afterwards.
+#
+# Handshake uses marker files rather than a pipe/FIFO so it works even when
+# the caller's stdout/stderr is redirected (e.g. `pkg_upgrade >/dev/null` or
+# `tui/deps.sh` sending `cargo` to a temp log). A bounded 0.6s timeout ensures
+# a dead UI can never deadlock the install; when no drawer is active both
+# functions are zero-cost no-ops.
+install_ui_pause() {
+  [[ -n "${DOTFILES_UI_PAUSE_REQ:-}" && -n "${DOTFILES_UI_PAUSE_ACK:-}" ]] || return 0
+  rm -f "$DOTFILES_UI_PAUSE_ACK"
+  : >"$DOTFILES_UI_PAUSE_REQ"
+  local i
+  for (( i = 0; i < 12; i++ )); do
+    [[ -f "$DOTFILES_UI_PAUSE_ACK" ]] && return 0
+    sleep 0.05
+  done
+  return 0
+}
+
+install_ui_resume() {
+  [[ -n "${DOTFILES_UI_PAUSE_REQ:-}" ]] || return 0
+  rm -f "$DOTFILES_UI_PAUSE_REQ" "${DOTFILES_UI_PAUSE_ACK:-}"
+}
+
 # ─── The `make help` animation ───────────────────────────────────────────────
 #
 # Two effects on ONE frame clock: the banner decrypts while every menu row types
@@ -89,9 +130,12 @@ fi
 # in the left column, the useful half of the menu is legible at ~25% of the
 # budget -- the descriptions, which you mostly already know, arrive last.
 #
-# This is the one command with an animation, and it stays that way. `make help`
-# is short, self-contained and run deliberately; `make install` and `make
-# status` produce output as work completes and have nothing to animate against.
+# `make help` and `make install` are the two animated commands, both gated on
+# `TTY_ANIM` (a real terminal, TERM != dumb, NO_COLOR unset). `make help` has a
+# fixed body so it declines when any line would wrap; `make install` streams
+# arbitrary step output in an ephemeral drawer (`lib/install_ui.sh`), so it
+# turns off terminal auto-wrap (`TTY_NOWRAP` / `TTY_WRAP`, restored in its
+# trap) instead of declining on narrow terminals. `make status` stays plain.
 #
 # The budget is a TOTAL, not a per-character delay. The obvious spelling --
 # 50ms a character, as the React components this came from do -- gets slower

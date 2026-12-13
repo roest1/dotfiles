@@ -138,3 +138,26 @@ every runner and failed the row asserting the animation happens. `stty` reads
 the ioctl and never consults terminfo, so it answers in strictly more places.
 It has to read `/dev/tty` rather than fd 1: inside `$( )` fd 1 is the capture
 pipe, so `stty size <&1` reports *"Inappropriate ioctl for device"*.
+
+## The `make install` transient stream drawer (`lib/install_ui.sh`)
+
+`make install` shares `TTY_ANIM` with `make help` (tty, `TERM != dumb`, `NO_COLOR`
+unset, UTF-8 locale, and `VERBOSE` unset) to draw an ephemeral per-section
+drawer (braille spinner, active step label + live elapsed timer, up to 3 lines
+of cleaned output, and a statusline-style `▉` gradient/sheen progress bar) that
+collapses into one permanent summary row when each section finishes.
+
+- **Auto-wrap off while drawing (`TTY_NOWRAP` / `TTY_WRAP`):** Wide glyphs
+  (`✅`, `⚠️`, `❌`) take 2 terminal columns for 1 character, so length-based
+  truncation can still wrap on narrow (60-col) terminals and break cursor-up
+  math. Wrapping is disabled for the draw call and restored immediately after
+  and in `INT`/`TERM`/`EXIT` traps alongside `TTY_SHOW`.
+- **Regular-file log tailing + `$rc_file` completion:** Steps write to a regular
+  temp file rather than a pipe, and partial lines are joined across reads. A
+  leaked background child holding stdout open cannot stall the drawer waiting
+  for pipe EOF.
+- **Unified prompt pausing (`install_ui_pause` / `install_ui_resume` in
+  `lib/tty.sh`):** Marker-file handshake with a 0.6s timeout so `sudo`
+  (all three sites in `lib/pkg.sh`) and SSH prompts (`submodules.sh`,
+  `plugins.sh`, `tui/deps.sh`) clear the drawer even when their own stdout is
+  redirected, and a dead UI can never hang the install.
