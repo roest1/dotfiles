@@ -429,6 +429,20 @@ PY
   fi
 }
 
+# ── 10b. No terminal under POSIX sh: _sudo_prime_tty returns, never exits ────
+# CI's container steps run `sh -e`, which is bash in POSIX mode, with no
+# controlling terminal. A failed redirection on a special builtin (`:`) exits
+# the shell there, which killed the neovim-floor job mid-install.
+test_sudo_prime_no_tty_posix() {
+  local out
+  out="$(setsid -w sh -c '. "$1/lib/pkg.sh"; _sudo_prime_tty; echo "rc=$?"' _ "$ROOT" </dev/null 2>&1)" || true
+  if [[ "$out" == *"rc=0"* ]]; then
+    ok "_sudo_prime_tty returns 0 under POSIX sh with no terminal"
+  else
+    fail "_sudo_prime_tty killed or failed its POSIX sh caller with no terminal (got: ${out:-nothing})"
+  fi
+}
+
 # ── 11. bat uses --theme=ansi (no OSC 11 terminal probe / 1s stall) ──────────
 test_bat_no_osc_query() {
   if ! command -v bat >/dev/null 2>&1; then
@@ -601,6 +615,7 @@ test_standalone_plugins_run
 test_provenance_warning_kept
 test_wezterm_warning_marker
 test_sudo_prime_inside_tool_loop
+test_sudo_prime_no_tty_posix
 test_bat_no_osc_query
 test_makefile_flow_cleans_run_dir
 test_narrow_pty_panel_width

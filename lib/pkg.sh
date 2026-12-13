@@ -104,8 +104,13 @@ dnf_max_parallel_downloads() {
 # Checks whether /dev/tty can be opened rather than `-t 0`: inside
 # `run_install`'s tool loop, fd 0 is the `manifest_lines` process-substitution
 # pipe even on an interactive terminal.
+#
+# `true`, never `:`. `:` is a POSIX special builtin, and in POSIX mode (bash
+# run as `sh`, which is how CI's container steps run) a failed redirection on
+# one exits the whole shell. With no terminal, `{ : </dev/tty; }` killed the
+# caller silently instead of returning here.
 _sudo_prime_tty() {
-  { : </dev/tty; } 2>/dev/null || return 0
+  { true </dev/tty; } 2>/dev/null || return 0
   sudo -n true 2>/dev/null && return 0
   { sudo -v; } </dev/tty >/dev/tty 2>/dev/tty || return 1
 }
