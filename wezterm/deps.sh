@@ -4,9 +4,13 @@ set -euo pipefail
 # ─── [wezterm] platform fixups ───────────────────────────────────────────────
 #
 # The manifest declares `pkg||manual wezterm`. Neither Fedora nor RHEL
-# packages wezterm in their default repos; `pkg` serves it once upstream's
-# nightly COPR is enabled, which is the install this prints and the one the
-# machines run. This fills the gap with the fonts and the install advice.
+# packages wezterm in their default repos; `pkg` serves it once a COPR is
+# enabled. On Fedora that is roest1/wezterm-daily, the build of the fork
+# github.com/roest1/wezterm (branch daily: wezterm main plus the changes its
+# .github/README.md lists, rebuilt daily). It covers only the Fedora releases
+# ticked in that COPR project, Fedora 45 today. Elsewhere, and once that README
+# says the fork adds nothing, upstream's wezfurlong/wezterm-nightly. This fills
+# the gap with the fonts and the install advice.
 #
 # Prints the COPR command but never runs it: enabling a third-party repo with
 # root is the owner's call, not a side effect of `make install`. Until then
@@ -144,6 +148,15 @@ fi
 # resolution) and `theme` shows the carrier line for the half only an eye can
 # read. See status_fonts in lib/status.sh.
 if command -v wezterm >/dev/null 2>&1; then
+  # Installed from upstream's COPR: point at the fork's, which also has to
+  # replace it as a repo. With both enabled, dnf takes whichever build is
+  # newer, so upstream's next nightly would undo the fork's.
+  if [[ "$(rpm -q --qf '%{VENDOR}' wezterm-gui 2>/dev/null)" == *"user wezfurlong"* ]]; then
+    echo "  ⚠️  wezterm comes from upstream's COPR, not the fork's. To switch:"
+    echo "      sudo dnf copr disable wezfurlong/wezterm-nightly"
+    echo "      sudo dnf copr enable roest1/wezterm-daily"
+    echo "      sudo dnf distro-sync wezterm wezterm-gui wezterm-common wezterm-mux-server"
+  fi
   echo "  ✅ wezterm ($(wezterm --version 2>/dev/null | head -1))"
   echo "     font lanes: make status wezterm"
   exit 0
@@ -153,13 +166,15 @@ echo ""
 echo "  ⚠️  wezterm is not installed and isn't in this platform's default repos."
 echo ""
 cat <<'EOF'
-    Fedora and RHEL don't package wezterm. Upstream's nightly COPR does, and
-    `dnf upgrade` keeps it current (https://wezterm.org/install/linux.html):
+    Fedora and RHEL don't package wezterm. The fork's COPR does for Fedora,
+    and `dnf upgrade` keeps it current (https://github.com/roest1/wezterm).
+    On RHEL, or a Fedora release the COPR doesn't build, use upstream's
+    wezfurlong/wezterm-nightly instead (https://wezterm.org/install/linux.html):
 
 EOF
 # Quoted echo, not heredoc text: dots' sudo scan (tui/dots/src/repo.rs) skips
 # quoted strings as printed advice but reads a heredoc line as a call.
-echo "      sudo dnf copr enable wezfurlong/wezterm-nightly"
+echo "      sudo dnf copr enable roest1/wezterm-daily"
 echo "      sudo dnf install wezterm"
 cat <<'EOF'
 
@@ -167,7 +182,7 @@ cat <<'EOF'
     copy: repeat it to upgrade, and `make status` shows it as `manual`.
 
       # download wezterm-*.rpm for your release from
-      #   https://copr.fedorainfracloud.org/coprs/wezfurlong/wezterm-nightly/
+      #   https://copr.fedorainfracloud.org/coprs/roest1/wezterm-daily/
       mkdir -p ~/.local/wezterm-root
       rpm2cpio wezterm-*.rpm | (cd ~/.local/wezterm-root && cpio -idmv)
       ln -sf ~/.local/wezterm-root/usr/bin/wezterm{,-gui,-mux-server} ~/.local/bin/
