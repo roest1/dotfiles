@@ -68,9 +68,25 @@ for crate in "${crates[@]}"; do
     failed=1
     continue
   fi
+  # Two steps, so only the network can prompt. `cargo fetch` is the one that
+  # reaches GitHub over SSH (tui-core), where a host key or passphrase may be
+  # asked for on /dev/tty, so an active `make install` drawer pauses for it
+  # alone. The build is then `--offline` and runs with the drawer ticking: one
+  # pause around the whole install left the drawer blank for minutes, the
+  # silent step its elapsed timer exists for. Nothing to download is the usual
+  # case, and then the fetch takes well under a second.
+  #
   # Quiet on success, but never discarded: a failure prints cargo's own error,
   # because a rerun can succeed and take the only copy of the cause with it.
-  if cargo install --locked --path "$HERE/$crate" >"$log" 2>&1; then
+  install_ui_pause
+  fetch_rc=0
+  cargo fetch --locked --manifest-path "$HERE/$crate/Cargo.toml" >"$log" 2>&1 || fetch_rc=$?
+  install_ui_resume
+  if (( fetch_rc != 0 )); then
+    echo "  ❌ cargo fetch for tui/$crate failed (offline, or no access to roest1/tui-core?):"
+    tail -n 20 "$log" | sed 's/^/       /'
+    failed=1
+  elif cargo install --locked --offline --path "$HERE/$crate" >"$log" 2>&1; then
     echo "  ✅ $crate"
   else
     echo "  ❌ cargo install --path $HERE/$crate failed:"

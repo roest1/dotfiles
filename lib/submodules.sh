@@ -26,13 +26,20 @@ submodules_missing() {
     done
 }
 
+HERE_SUBMODULES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=./tty.sh
+source "$HERE_SUBMODULES/tty.sh"
+
 # Check each of them out. Needs the network; a failure is reported, not fatal.
 submodules_checkout_missing() {
-  local root="$1" sub
+  local root="$1" sub rc
   while IFS= read -r sub; do
     [[ -n "$sub" ]] || continue
     echo "  ➡️  checking out submodule $sub"
-    git -C "$root" submodule update --init --quiet -- "$sub" \
-      || echo "  ⚠️  submodule $sub: could not check out (offline?) — links into it are skipped"
+    install_ui_pause
+    rc=0
+    git -C "$root" submodule update --init --quiet -- "$sub" || rc=$?
+    install_ui_resume
+    (( rc == 0 )) || echo "  ⚠️  submodule $sub: could not check out (offline?) — links into it are skipped"
   done < <(submodules_missing "$root")
 }

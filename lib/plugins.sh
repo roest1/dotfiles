@@ -28,6 +28,8 @@
 
 HERE_PLUGINS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOTFILES_CORE="$(cd "$HERE_PLUGINS/.." && pwd)"
+# shellcheck source=./tty.sh
+source "$HERE_PLUGINS/tty.sh"
 DOTFILES_PLUGINS_FILE="${DOTFILES_PLUGINS_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/plugins}"
 DOTFILES_PLUGIN_HOME="${DOTFILES_PLUGIN_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/plugins}"
 
@@ -63,7 +65,11 @@ plugins_fetch() {
       continue
     fi
     echo "  ➡️  cloning plugin $name -> ${dir/#$HOME/\~}"
-    if ! git clone --quiet "$url" "$dir" 2>/dev/null; then
+    install_ui_pause
+    local clone_rc=0
+    git clone --quiet "$url" "$dir" 2>/dev/null || clone_rc=$?
+    install_ui_resume
+    if (( clone_rc != 0 )); then
       echo "  ↷  plugin $name: could not clone $url (no access, or offline) — skipped"
     fi
   done < <(plugins_list)

@@ -42,6 +42,14 @@ _install_ui_fmt_dur() {
   fi
 }
 
+# Pure-bash elapsed formatting for animation frames (zero forks per tick).
+_install_ui_fmt_dur_fast() {
+  local ms="${1:-0}" tenths
+  (( ms < 100 )) && { printf -v "$2" '0.1s'; return; }
+  tenths=$(( (ms + 50) / 100 ))
+  printf -v "$2" '%d.%ds' "$(( tenths / 10 ))" "$(( tenths % 10 ))"
+}
+
 _install_ui_tilde() {
   local s="$1"
   printf '%s' "${s//"$HOME"/\~}"
@@ -108,6 +116,16 @@ install_ui_init() {
   fi
   export INSTALL_UI_PLAIN
 
+  # Ephemeral Transient Stream animation: gated on TTY_ANIM (tty, TERM != dumb,
+  # NO_COLOR unset), non-plain, and a UTF-8 locale (for ▉ and braille spinner).
+  INSTALL_UI_ANIM=0
+  if [[ "$INSTALL_UI_PLAIN" == 0 && "${TTY_ANIM:-0}" == 1 ]]; then
+    case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+      *UTF-8*|*utf-8*|*UTF8*|*utf8*) INSTALL_UI_ANIM=1 ;;
+    esac
+  fi
+  export INSTALL_UI_ANIM
+
   if [[ -z "${DOTFILES_RUN_DIR:-}" || ! -d "${DOTFILES_RUN_DIR:-}" ]]; then
     DOTFILES_RUN_DIR="$(mktemp -d)"
     export DOTFILES_RUN_DIR
@@ -125,6 +143,14 @@ install_ui_init() {
     _install_ui_now_ms >"$DOTFILES_RUN_DIR/start_ms"
   fi
 
+  if [[ "$INSTALL_UI_ANIM" == 1 ]]; then
+    export DOTFILES_UI_PAUSE_REQ="$DOTFILES_RUN_DIR/pause.req"
+    export DOTFILES_UI_PAUSE_ACK="$DOTFILES_RUN_DIR/pause.ack"
+    rm -f "$DOTFILES_UI_PAUSE_REQ" "$DOTFILES_UI_PAUSE_ACK"
+  else
+    unset DOTFILES_UI_PAUSE_REQ DOTFILES_UI_PAUSE_ACK
+  fi
+
   if [[ -z "${DOTFILES_INSTALL_LOG:-}" ]]; then
     local default_log="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/install.log"
     if mkdir -p "$(dirname "$default_log")" 2>/dev/null && : >"$default_log" 2>/dev/null; then
@@ -139,9 +165,371 @@ install_ui_init() {
 }
 
 install_ui_cleanup() {
+  if [[ "${INSTALL_UI_ANIM:-0}" == 1 ]]; then
+    printf '%s%s' "$TTY_WRAP" "$TTY_SHOW"
+  fi
   if [[ "${INSTALL_UI_OWNED:-0}" == 1 && -n "${DOTFILES_RUN_DIR:-}" && -d "$DOTFILES_RUN_DIR" ]]; then
     rm -rf "$DOTFILES_RUN_DIR"
   fi
+}
+
+# ─── Ephemeral Transient Stream drawer & statusline-style ▉ sheen bar ────────
+#
+# Modeled on claude/statusline/statusline.sh:
+#   - `CELL=▉` (1-column block glyph WezTerm draws itself; zero width ambiguity)
+#   - Truecolor gradient interpolated smoothly across stops (blue -> iris ->
+#     foam -> green; top end shifts to gold on warnings or love-red on failure)
+#   - Travelling sheen lifting one lit cell 60% toward white each frame so even
+#     silent steps (like tui/deps.sh redirecting cargo to a temp log) visibly
+#     tick alongside the step label and live elapsed timer.
+#   - DECAWM (`TTY_NOWRAP` / `TTY_WRAP`) disabled around each draw so wide
+#     emojis (✅/⚠️/❌) on narrow (60-col) terminals never wrap and break
+#     cursor-up math.
+
+_UI_DRAWN=0
+_UI_TICK=0
+_UI_SHOWN=0
+_UI_LIT=0
+_UI_COLS=76
+_UI_REPO="dotfiles"
+_UI_DONE=0
+_UI_TOTAL=1
+_UI_REPO_T0=0
+_UI_SEC=""
+_UI_STEP=""
+_UI_STEP_T0=0
+_UI_SEC_T0=0
+_UI_WORKER_PID=""
+_UI_BAR=""
+_UI_TAIL=()
+
+_UI_SPINNER=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+_UI_CELL='▉'
+_UI_UNLIT=''
+[[ -n "$TTY_OFF" ]] && _UI_UNLIT=$'\033[38;5;237m'
+
+# Interpolate truecolor foreground for permille $2 (0..1000) into var $1.
+# Optional $3 non-empty lifts the cell 60% toward white for the travelling sheen.
+# Optional $4 selects ramp tone: ok | warn | fail.
+_install_ui_bar_color() {
+  local p=$2 sheen="${3:-}" tone="${4:-ok}"
+  local -a stops
+  case "$tone" in
+    fail) stops=(0 135 175 215  400 196 167 231  750 246 193 119  1000 235 111 146) ;;
+    warn) stops=(0 135 175 215  400 175 135 255  750 156 207 216  1000 246 193 119) ;;
+    *)    stops=(0 135 175 215  333 175 135 255  666 156 207 216  1000 136 212 171) ;;
+  esac
+  (( p < 0 )) && p=0
+  (( p > 1000 )) && p=1000
+  local i r=135 g=175 b=215 p0 span t
+  for (( i = 4; i < ${#stops[@]}; i += 4 )); do
+    (( p <= stops[i] )) || continue
+    p0=${stops[i-4]}
+    span=$(( stops[i] - p0 ))
+    t=$(( (p - p0) * 1000 / span ))
+    r=$(( stops[i-3] + (stops[i+1] - stops[i-3]) * t / 1000 ))
+    g=$(( stops[i-2] + (stops[i+2] - stops[i-2]) * t / 1000 ))
+    b=$(( stops[i-1] + (stops[i+3] - stops[i-1]) * t / 1000 ))
+    break
+  done
+  if [[ -n "$sheen" ]]; then
+    r=$(( r + (255 - r) * 6 / 10 ))
+    g=$(( g + (255 - g) * 6 / 10 ))
+    b=$(( b + (255 - b) * 6 / 10 ))
+  fi
+  printf -v "$1" '\033[38;2;%d;%d;%dm' "$r" "$g" "$b"
+}
+
+# Build the statusline-style ▉ bar into _UI_BAR (zero subshell forks).
+# Grows smoothly one whole ▉ block at a time (monotonic easing + within-section
+# elapsed creep, capped to +1 block per frame so it never jumps chunks), with
+# the latest loaded block lifted toward white.
+_install_ui_build_bar() {
+  local done="$1" total="$2" w="$3" sec_ms="${4:-0}"
+  (( total > 0 )) || total=1
+  (( w < 8 )) && w=8
+
+  local tone="ok" f
+  for f in "$DOTFILES_RUN_DIR/failures"/*.title; do
+    if [[ -f "$f" ]]; then tone="fail"; break; fi
+  done
+  if [[ "$tone" == ok ]]; then
+    for f in "$DOTFILES_RUN_DIR/warnings"/*.title; do
+      if [[ -f "$f" ]]; then tone="warn"; break; fi
+    done
+  fi
+
+  # Target in permille (0..1000): completed sections + asymptotic creep (up to
+  # 92% of the active section's slice) as the active section runs.
+  local target=1000
+  if (( done < total )); then
+    local base=$(( done * 1000 / total ))
+    local slice=$(( 1000 / total ))
+    local creep=0
+    if (( sec_ms > 0 )); then
+      creep=$(( slice * 92 * sec_ms / (100 * (sec_ms + 600)) ))
+    fi
+    target=$(( base + creep ))
+    (( target > 995 )) && target=995
+  fi
+
+  if (( _UI_SHOWN < target )); then
+    _UI_SHOWN=$(( _UI_SHOWN + (target - _UI_SHOWN + 2) / 3 ))
+  fi
+
+  local want_lit=$(( (_UI_SHOWN * w + 500) / 1000 ))
+  (( want_lit < 1 )) && want_lit=1
+  (( want_lit > w )) && want_lit=$w
+
+  # Advance strictly one whole ▉ block at a time per frame.
+  if (( _UI_LIT == 0 )); then
+    _UI_LIT=1
+  elif (( _UI_LIT < want_lit )); then
+    _UI_LIT=$(( _UI_LIT + 1 ))
+  fi
+  local lit=$_UI_LIT
+  (( lit > w )) && lit=$w
+
+  # Highlight the latest loaded block (lit - 1) lifted toward white.
+  local lead=$(( lit - 1 ))
+  local wm1=$(( w > 1 ? w - 1 : 1 ))
+  local i c sh s=""
+  for (( i = 0; i < w; i++ )); do
+    if (( i < lit )); then
+      sh=""
+      (( i == lead )) && sh=s
+      _install_ui_bar_color c $(( i * 1000 / wm1 )) "$sh" "$tone"
+      s+="${c}${_UI_CELL}"
+    else
+      s+="${_UI_UNLIT}${_UI_CELL}"
+    fi
+  done
+  _UI_BAR="${s}${TTY_OFF}"
+}
+
+_install_ui_drawer_clear() {
+  if (( _UI_DRAWN > 0 )); then
+    printf '\033[%dA\r\033[J' "$_UI_DRAWN"
+    _UI_DRAWN=0
+  fi
+}
+
+_install_ui_drawer_draw() {
+  local now_ms step_dur repo_dur sp bar_w tline sec_ms
+  now_ms="$(_install_ui_now_ms)"
+  _install_ui_fmt_dur_fast "$(( now_ms - _UI_STEP_T0 ))" step_dur
+  _install_ui_fmt_dur_fast "$(( now_ms - _UI_REPO_T0 ))" repo_dur
+  sec_ms=$(( now_ms - _UI_SEC_T0 ))
+
+  bar_w=$(( _UI_COLS - ${#_UI_REPO} - 24 ))
+  (( bar_w < 8 )) && bar_w=8
+  (( bar_w > 24 )) && bar_w=24
+  _install_ui_build_bar "$_UI_DONE" "$_UI_TOTAL" "$bar_w" "$sec_ms"
+
+  sp="${_UI_SPINNER[_UI_TICK % 10]}"
+
+  _install_ui_drawer_clear
+  printf '%s' "$TTY_NOWRAP"
+  printf '  %s%s%s %s%-15s%s %s%s · %s%s\033[K\n' \
+    "$TTY_ACCENT" "$sp" "$TTY_OFF" \
+    "$TTY_BOLD" "$_UI_SEC" "$TTY_NORM" \
+    "$TTY_DIM" "$_UI_STEP" "$step_dur" "$TTY_NORM"
+  local lines=1
+  for tline in "${_UI_TAIL[@]}"; do
+    printf '  %s│%s %s%s%s\033[K\n' \
+      "$TTY_ACCENT" "$TTY_OFF" "$TTY_DIM" "$tline" "$TTY_NORM"
+    lines=$(( lines + 1 ))
+  done
+  printf '  %s%s%s  %s%d/%d%s  %s  %s%s%s\033[K\n' \
+    "$TTY_INFO" "$_UI_REPO" "$TTY_OFF" \
+    "$TTY_DIM" "$_UI_DONE" "$_UI_TOTAL" "$TTY_NORM" \
+    "$_UI_BAR" "$TTY_DIM" "$repo_dur" "$TTY_NORM"
+  lines=$(( lines + 1 ))
+  printf '%s' "$TTY_WRAP"
+  _UI_DRAWN=$lines
+}
+
+_install_ui_tail_push() {
+  local line="$1"
+  local clean
+  clean="$(_install_ui_clean_line "$line")"
+  clean="${clean#"${clean%%[![:space:]]*}"}"
+  clean="${clean%"${clean##*[![:space:]]}"}"
+  [[ -n "$clean" ]] || return 0
+  _UI_TAIL+=("$clean")
+  if (( ${#_UI_TAIL[@]} > 3 )); then
+    _UI_TAIL=("${_UI_TAIL[@]: -3}")
+  fi
+}
+
+install_ui_repo_begin() {
+  _UI_REPO="$1"
+  _UI_TOTAL="$2"
+  _UI_DONE=0
+  _UI_DRAWN=0
+  _UI_TICK=0
+  _UI_SHOWN=0
+  _UI_LIT=0
+  _UI_TAIL=()
+  _UI_REPO_T0="$(_install_ui_now_ms)"
+  _UI_COLS="$(_install_ui_cols)"
+}
+
+install_ui_repo_end() {
+  if [[ "${INSTALL_UI_ANIM:-0}" == 1 ]]; then
+    _install_ui_drawer_clear
+    printf '%s%s' "$TTY_WRAP" "$TTY_SHOW"
+  fi
+}
+
+install_ui_section_begin() {
+  _UI_SEC="$1"
+  _UI_STEP="starting"
+  _UI_SEC_T0="$(_install_ui_now_ms)"
+  _UI_STEP_T0="$_UI_SEC_T0"
+  _UI_TAIL=()
+  _UI_COLS="$(_install_ui_cols)"
+}
+
+install_ui_section_commit() {
+  local section="$1" status="$2" summary="$3" dur_ms="$4"
+  if [[ "${INSTALL_UI_ANIM:-0}" == 1 ]]; then
+    _install_ui_drawer_clear
+  fi
+  install_ui_print_section_row "$section" "$status" "$summary" "$dur_ms"
+  _UI_DONE=$(( _UI_DONE + 1 ))
+}
+
+# Handle SIGINT / SIGTERM while the ephemeral drawer is active: restore
+# auto-wrap and cursor, clear the partial drawer, stop the active worker, and
+# re-raise the signal cleanly.
+_install_ui_on_signal() {
+  local sig="$1"
+  if [[ -n "${_UI_WORKER_PID:-}" ]]; then
+    kill -TERM "$_UI_WORKER_PID" 2>/dev/null || true
+    _UI_WORKER_PID=""
+  fi
+  _install_ui_drawer_clear
+  printf '%s%s' "$TTY_WRAP" "$TTY_SHOW"
+  install_ui_cleanup
+  trap - "$sig"
+  kill -s "$sig" $$
+}
+
+# Run one step with live ephemeral drawer (when INSTALL_UI_ANIM=1), or direct
+# capture/stream (when INSTALL_UI_ANIM=0).
+#
+# Usage: install_ui_run_step <step_label> <log_file> <cmd...>
+install_ui_run_step() {
+  local step_label="$1" log_file="$2"; shift 2
+  local rc=0
+
+  if [[ "${INSTALL_UI_ANIM:-0}" != 1 ]]; then
+    if [[ "${INSTALL_UI_PLAIN:-0}" == 1 ]]; then
+      "$@" 2>&1 | tee "$log_file"
+      rc="${PIPESTATUS[0]}"
+    else
+      "$@" >"$log_file" 2>&1 || rc=$?
+    fi
+    return "$rc"
+  fi
+
+  _UI_STEP="$step_label"
+  _UI_STEP_T0="$(_install_ui_now_ms)"
+  _UI_TAIL=()
+  _UI_COLS="$(_install_ui_cols)"
+
+  local rc_file="$DOTFILES_RUN_DIR/step.rc"
+  : >"$log_file"
+  rm -f "$rc_file"
+
+  local prev_int prev_term
+  prev_int="$(trap -p INT)"
+  prev_term="$(trap -p TERM)"
+  trap '_install_ui_on_signal INT' INT
+  trap '_install_ui_on_signal TERM' TERM
+
+  # Worker writes directly to $log_file (regular file) and writes its exit
+  # code to $rc_file the instant "$@" returns. That way a leaked background
+  # child holding stdout open can never stall the drawer waiting for pipe EOF.
+  (
+    wrc=0
+    "$@" >>"$log_file" 2>&1 || wrc=$?
+    printf '%d\n' "$wrc" >"$rc_file"
+  ) &
+  _UI_WORKER_PID=$!
+
+  printf '%s' "$TTY_HIDE"
+  exec 4<"$log_file"
+
+  local part_buf="" chunk got paused=0
+  while true; do
+    # Pause handshake for interactive prompts (sudo password/fingerprint, SSH).
+    if [[ -n "${DOTFILES_UI_PAUSE_REQ:-}" && -f "$DOTFILES_UI_PAUSE_REQ" ]]; then
+      if (( paused == 0 )); then
+        _install_ui_drawer_clear
+        printf '%s%s' "$TTY_WRAP" "$TTY_SHOW"
+        : >"$DOTFILES_UI_PAUSE_ACK"
+        paused=1
+      fi
+      if [[ -f "$rc_file" ]]; then
+        rm -f "$DOTFILES_UI_PAUSE_REQ" "$DOTFILES_UI_PAUSE_ACK"
+        paused=0
+      else
+        sleep 0.05
+        continue
+      fi
+    elif (( paused == 1 )); then
+      printf '%s' "$TTY_HIDE"
+      _UI_DRAWN=0
+      paused=0
+    fi
+
+    # Drain available bytes from $log_file, joining partial lines across reads.
+    got=0
+    while true; do
+      if IFS= read -r chunk <&4; then
+        _install_ui_tail_push "${part_buf}${chunk}"
+        part_buf=""
+        got=1
+      else
+        if [[ -n "$chunk" ]]; then
+          part_buf+="$chunk"
+          got=1
+        fi
+        break
+      fi
+    done
+
+    if [[ -f "$rc_file" ]]; then
+      # Final drain pass in case the last line landed right before $rc_file.
+      while IFS= read -r chunk <&4; do
+        _install_ui_tail_push "${part_buf}${chunk}"
+        part_buf=""
+      done
+      [[ -n "$chunk" ]] && part_buf+="$chunk"
+      [[ -n "$part_buf" ]] && _install_ui_tail_push "$part_buf"
+      break
+    fi
+
+    _install_ui_drawer_draw
+    _UI_TICK=$(( _UI_TICK + 1 ))
+    (( got == 0 )) && sleep 0.06
+  done
+
+  exec 4<&-
+  if ! kill -0 "$_UI_WORKER_PID" 2>/dev/null; then
+    wait "$_UI_WORKER_PID" 2>/dev/null || true
+  fi
+  _UI_WORKER_PID=""
+
+  read -r rc <"$rc_file" 2>/dev/null || rc=1
+  rm -f "$rc_file"
+
+  if [[ -n "$prev_int" ]]; then eval "$prev_int"; else trap - INT; fi
+  if [[ -n "$prev_term" ]]; then eval "$prev_term"; else trap - TERM; fi
+
+  return "$rc"
 }
 
 # ─── Headers & section rows ──────────────────────────────────────────────────

@@ -18,6 +18,10 @@
 #   pkg_detect          # sets $PM
 #   pkg_install rg
 
+HERE_PKG="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=./tty.sh
+source "$HERE_PKG/tty.sh"
+
 # ─── Does this tool apply on this host? ──────────────────────────────────────
 
 # Is this tool ours to install on THIS host? Consulted by run_tools, run_check
@@ -112,7 +116,11 @@ dnf_max_parallel_downloads() {
 _sudo_prime_tty() {
   { true </dev/tty; } 2>/dev/null || return 0
   sudo -n true 2>/dev/null && return 0
-  { sudo -v; } </dev/tty >/dev/tty 2>/dev/tty || return 1
+  install_ui_pause
+  local rc=0
+  { sudo -v; } </dev/tty >/dev/tty 2>/dev/tty || rc=$?
+  install_ui_resume
+  return "$rc"
 }
 
 ensure_dnf_parallel() {

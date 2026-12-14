@@ -14,6 +14,8 @@
 HERE_LINK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./manifest.sh
 source "$HERE_LINK/manifest.sh"
+# shellcheck source=./submodules.sh
+source "$HERE_LINK/submodules.sh"
 
 # Link one repo file into place.
 #
@@ -162,8 +164,6 @@ link_prepare_submodules() {
   if [[ "$(git -C "$root" config --local --get submodule.recurse 2>/dev/null)" != true ]]; then
     git -C "$root" config --local submodule.recurse true 2>/dev/null || true
   fi
-  # shellcheck source=./submodules.sh
-  source "$HERE_LINK/submodules.sh"
   if [[ "${DOTFILES_FETCH_SUBMODULES:-}" == 1 ]]; then
     submodules_checkout_missing "$root"
   else
