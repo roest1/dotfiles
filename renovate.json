@@ -9,9 +9,14 @@
     "first days after a release are when a hijacked one is usually caught.",
     "If the host cannot run `mise lock`, the PR bumps mise.toml alone and CI fails",
     "it (tools/gen-mise.sh --check: lock version != pin). Run `make mise-lock` on",
-    "the PR branch and push. See docs/decisions/toolchain-policy.md."
+    "the PR branch and push. See docs/decisions/toolchain-policy.md.",
+    "The schedule is the 1st to 3rd of each month, not schedule:monthly's four hours",
+    "on the 1st: the hosted app gives no fixed run times, so a four-hour window can",
+    "pass with no run in it. The dependency dashboard is an issue listing what",
+    "Renovate sees and holds back, so a silent month shows up as such."
   ],
-  "extends": ["schedule:monthly"],
+  "extends": [":dependencyDashboard"],
+  "schedule": ["* * 1-3 * *"],
   "enabledManagers": ["mise"],
   "minimumReleaseAge": "7 days",
   "internalChecksFilter": "strict",

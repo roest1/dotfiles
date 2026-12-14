@@ -55,7 +55,8 @@ of what each curl line would lose:
   mise's registry default, a vfox plugin, which records a URL and no hash, so the
   one binary this repo depends on most was the one installed unchecked.
   `tools/gen-mise.sh` now pins such a tool under its `aqua:` backend
-  (`"aqua:neovim"`, the same upstream tarball), and `--check` fails CI if
+  (`"aqua:neovim/neovim"`, the same upstream tarball; the long form because
+  Renovate cannot look up the short one, see `mise_key`), and `--check` fails CI if
   any tool in `mise.lock` lacks a linux-x64 sha256. Verified with a tampered hash:
   `mise use -g` from the repo root refuses it.
 - **One update route.** A bump is one line in `mise.toml` and `make mise-lock`, and
