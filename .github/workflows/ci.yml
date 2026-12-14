@@ -1355,30 +1355,28 @@ jobs:
           fi
           echo "clean: no node shim"
 
-      # Not Ubuntu's 0.9.5: this config needs 0.12. Pinned and sha256-verified;
-      # bump the version and hash together.
-      - name: Install neovim (pinned)
-        env:
-          NVIM_VERSION: v0.12.4
-          NVIM_SHA256: 012bf3fcac5ade43914df3f174668bf64d05e049a4f032a388c027b1ebd78628
+      # Not Ubuntu's 0.9.5: this config needs 0.12. The version, URL and sha256
+      # come from mise.lock (tools/mise-lock-asset.sh), so a Renovate bump is
+      # what this job tests. Until 2026-12-14 they were written here, and CI
+      # kept testing 0.12.4 after the pin moved to 0.12.7.
+      - name: Install neovim (as mise.lock pins it)
         run: |
           set -euo pipefail
-          url="https://github.com/neovim/neovim/releases/download/${NVIM_VERSION}/nvim-linux-x86_64.tar.gz"
+          asset="$(tools/mise-lock-asset.sh aqua:neovim/neovim)"
+          read -r url sha <<<"$asset"
           curl -fsSL -o /tmp/nvim.tar.gz "$url"
-          echo "${NVIM_SHA256}  /tmp/nvim.tar.gz" | sha256sum -c -
+          echo "${sha}  /tmp/nvim.tar.gz" | sha256sum -c -
           sudo tar -xzf /tmp/nvim.tar.gz -C /opt
           echo "/opt/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
 
       # nvim/.stylua.toml is the style; nothing checked it, and two test files
       # drifted from it unnoticed (2026-12-04 to 12-14). The binary, its URL
-      # and its sha256 come from mise.lock, so a Renovate bump is what CI runs.
+      # and its sha256 come from mise.lock, as for neovim above.
       - name: Lua under nvim/ is formatted (stylua, as mise.lock pins it)
         run: |
           set -euo pipefail
-          entry="$(awk '/^\[tools\.stylua\."platforms\.linux-x64"\]/{f=1;next} /^\[/{f=0} f' mise.lock)"
-          url="$(sed -n 's/^url = "\(.*\)"$/\1/p' <<<"$entry")"
-          sha="$(sed -n 's/^checksum = "sha256:\(.*\)"$/\1/p' <<<"$entry")"
-          [[ -n "$url" && -n "$sha" ]] || { echo "no linux-x64 stylua url/checksum in mise.lock"; exit 1; }
+          asset="$(tools/mise-lock-asset.sh stylua)"
+          read -r url sha <<<"$asset"
           curl -fsSL -o /tmp/stylua.zip "$url"
           echo "${sha}  /tmp/stylua.zip" | sha256sum -c -
           unzip -q -o /tmp/stylua.zip -d /tmp/stylua
