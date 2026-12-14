@@ -105,17 +105,18 @@ sections: ## List sections declared in deps.conf
 # cloned but never clones one -- it promises no network.
 PLUGINS := source "$(DOTFILES_DIR)/lib/plugins.sh" &&
 
-# A step that fails does not stop the others. Every failed step is listed again
-# at the very end, with its cause printed where it happened, and the install
-# exits non-zero. (One shell for the whole recipe, so every step shares the
-# DOTFILES_FAILURES list; see run_failures in lib/run.sh.)
+# Links the whole repo first (before any sudo or network step), then runs each
+# section's tools, platform fixups, post steps and verification together. A
+# failing step never stops the other sections: full output is written to
+# ~/.local/state/dotfiles/install.log, and every failure, change and manual
+# action is printed together at the end (exiting non-zero on any failure).
 install: ## Link config + install tools (optionally: make install <section>...)
-	@export DOTFILES_FAILURES="$$(mktemp)"; trap 'rm -f "$$DOTFILES_FAILURES"' EXIT; \
-	DOTFILES_FETCH_SUBMODULES=1 bash "$(DOTFILES_DIR)/install.sh" $(ARGS) || exit; \
-	source "$(DOTFILES_DIR)/lib/run.sh" && run_tools $(ARGS) && run_post $(ARGS) || exit; \
+	@source "$(DOTFILES_DIR)/lib/run.sh"; \
+	install_ui_init; \
+	trap 'install_ui_cleanup' EXIT; \
+	DOTFILES_FETCH_SUBMODULES=1 run_install $(ARGS) || exit; \
 	$(if $(ARGS),:,( $(PLUGINS) plugins_fetch && plugins_run install ) || true); \
-	$(MAKE) --no-print-directory check $(ARGS); \
-	run_failures
+	install_ui_render_summary
 
 link: ## Symlink config only — no sudo, no network, nothing installed
 	@bash "$(DOTFILES_DIR)/install.sh" $(ARGS)
@@ -130,7 +131,7 @@ status: ## Sync status: is the machine what deps.conf says? (declared vs. actual
 	@$(if $(ARGS),:,$(PLUGINS) plugins_run status || true)
 
 plugins: ## Clone + install the plugins in ~/.config/dotfiles/plugins
-	@$(PLUGINS) plugins_fetch && plugins_run install && plugins_run check
+	@$(PLUGINS) plugins_fetch && plugins_run install
 
 # No file list here either — tools/lint.sh holds it, and .githooks/pre-commit
 # and the CI job call the same script. This is the whole-tree sweep, which is

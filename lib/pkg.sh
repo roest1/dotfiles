@@ -94,6 +94,27 @@ dnf_max_parallel_downloads() {
   printf '%s\n' "$dump" | sed -n '/^max_parallel_downloads *= */{s///p;q}'
 }
 
+# Prime sudo directly on /dev/tty before running a sudo command whose output
+# may be captured into install.log. pam_fprintd writes "Place your finger on
+# the fingerprint reader" to stderr while sudo's password prompt goes to
+# /dev/tty, so priming here keeps both visible and avoids a silent stall.
+# Costs nothing when credentials are already cached, and is never called unless
+# a step actually needs sudo.
+#
+# Checks whether /dev/tty can be opened rather than `-t 0`: inside
+# `run_install`'s tool loop, fd 0 is the `manifest_lines` process-substitution
+# pipe even on an interactive terminal.
+#
+# `true`, never `:`. `:` is a POSIX special builtin, and in POSIX mode (bash
+# run as `sh`, which is how CI's container steps run) a failed redirection on
+# one exits the whole shell. With no terminal, `{ : </dev/tty; }` killed the
+# caller silently instead of returning here.
+_sudo_prime_tty() {
+  { true </dev/tty; } 2>/dev/null || return 0
+  sudo -n true 2>/dev/null && return 0
+  { sudo -v; } </dev/tty >/dev/tty 2>/dev/tty || return 1
+}
+
 ensure_dnf_parallel() {
   command -v dnf >/dev/null 2>&1 || { echo "  ↷  no dnf on this machine"; return 0; }
   local want="$DNF_MAX_PARALLEL_DOWNLOADS" have
@@ -103,6 +124,7 @@ ensure_dnf_parallel() {
     return 0
   fi
   echo "  ➡️  dnf max_parallel_downloads ${have:-?} -> $want..."
+  _sudo_prime_tty || { echo "  ⚠️  could not authenticate sudo for max_parallel_downloads"; return 1; }
   if dnf_is_dnf5; then
     sudo dnf config-manager setopt "max_parallel_downloads=$want"
   else
@@ -177,6 +199,7 @@ pkg_install() {
     # stderr turns fingerprint auth into a silent 30-second stall.
     dnf)
       [[ -n "$pkg" && "$pkg" != "$cmd" ]] || pkg=$(dnf_pkg_name "$cmd")
+      _sudo_prime_tty || { echo "  ⚠️  dnf install $pkg failed"; return 1; }
       sudo dnf install -y "$pkg" || { echo "  ⚠️  dnf install $pkg failed"; return 1; }
       ;;
     *)
@@ -353,7 +376,10 @@ pkg_upgrade() {
   local pkg="$1"
 
   case "$PM" in
-    dnf) sudo dnf upgrade -y "$pkg" >/dev/null 2>&1 || return 1 ;;
+    dnf)
+      _sudo_prime_tty || return 1
+      sudo dnf upgrade -y "$pkg" >/dev/null 2>&1 || return 1
+      ;;
     *)   return 1 ;;
   esac
 }

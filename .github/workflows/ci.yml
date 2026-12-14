@@ -480,6 +480,9 @@ jobs:
           [ $fail -eq 0 ] || { echo "$out"; exit 1; }
           echo "ok: dead link relinked in place; both configs backed up under their own folders"
 
+      - name: Install results engine (log, ❌/⚠️ capture, resolved warnings, backup guard)
+        run: ./tools/test-install-results.sh
+
       # A wrong "not here" silently stops a tool installing.
       - name: tool_applies_here suppresses only a server whose toolchain is absent
         run: |

@@ -77,22 +77,34 @@ plugins_fetch() {
 # select none of them (see lib/manifest.sh). To skip a plugin, remove its line.
 plugins_run() {
   local verb="$1" name url dir rc=0
+  local own_ui=0
+
+  # Standalone callers (`make plugins`, CI tests) invoke `plugins_run install`
+  # without `Makefile`'s `install:` having initialized DOTFILES_RUN_DIR. Own
+  # the run directory here so every plugin shares one log and final summary.
+  if [[ "$verb" == install && ( -z "${DOTFILES_RUN_DIR:-}" || ! -d "${DOTFILES_RUN_DIR:-}" ) ]]; then
+    # shellcheck source=./install_ui.sh
+    source "$DOTFILES_CORE/lib/install_ui.sh"
+    install_ui_init
+    own_ui="$INSTALL_UI_CREATED"
+  fi
+
   while IFS=$'\t' read -r name url dir; do
     [[ -d "$dir" ]] || continue
     if [[ ! -f "$dir/deps.conf" ]]; then
       echo "  ⚠️  plugin $name: no deps.conf in ${dir/#$HOME/\~} — skipped"
       continue
     fi
-    echo ""
-    echo "═══ plugin: $name (${dir/#$HOME/\~}) ═══"
+    if [[ "$verb" != install ]]; then
+      echo ""
+      echo "═══ plugin: $name (${dir/#$HOME/\~}) ═══"
+    fi
     (
       export MANIFEST_FILE="$dir/deps.conf" DOTFILES_SECTIONS_FILE=""
       case "$verb" in
         link)    bash "$DOTFILES_CORE/install.sh" ;;
-        # No check here: `make install` runs `make check` last, which covers
-        # plugins, and `make plugins` asks for it separately.
-        install) DOTFILES_FETCH_SUBMODULES=1 bash "$DOTFILES_CORE/install.sh" &&
-                   bash -c 'source "$0/lib/run.sh" && run_tools && run_post' "$DOTFILES_CORE" ;;
+        install) export DOTFILES_REPO_LABEL="plugin: $name" DOTFILES_FETCH_SUBMODULES=1
+                 bash -c 'source "$0/lib/run.sh" && run_install' "$DOTFILES_CORE" ;;
         check)   bash -c 'source "$0/lib/run.sh" && run_check' "$DOTFILES_CORE" ;;
         status)  bash -c 'source "$0/lib/status.sh" && STATUS_DRIFT=0 && status_links && status_tools &&
                           (( STATUS_DRIFT == 0 ))' "$DOTFILES_CORE" ;;
@@ -100,5 +112,10 @@ plugins_run() {
       esac
     ) || rc=1
   done < <(plugins_list)
+
+  if (( own_ui )); then
+    install_ui_render_summary || rc=1
+    install_ui_cleanup
+  fi
   return $rc
 }

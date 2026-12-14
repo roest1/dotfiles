@@ -49,20 +49,30 @@ fi
 # has not asked for more. TTY_ANIM stays separate above so the two can diverge
 # if that ever turns out to be wrong.
 if [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ] && [ -z "${NO_COLOR+x}" ]; then
-  TTY_OK=$'\033[32m'    # green — matches what the manifest declares
-  TTY_BAD=$'\033[31m'   # red   — drift, and the summary will name it
-  TTY_NA=$'\033[33m'    # yellow — not applicable / not checked here
+  TTY_OK=$'\033[32m'     # green   — matches what the manifest declares
+  TTY_BAD=$'\033[31m'    # red     — drift or failure, and the summary will name it
+  TTY_NA=$'\033[33m'     # yellow  — not applicable / warning / action needed
+  TTY_INFO=$'\033[36m'   # cyan    — changes applied, informational highlights
+  TTY_ACCENT=$'\033[35m' # magenta — repo and section labels
+  TTY_DIM=$'\033[2m'     # dim     — secondary metadata and timings
+  TTY_BOLD=$'\033[1m'    # bold    — panel headings
   # 39 (default foreground), NOT 0. A full reset would also clear the Science
   # Gothic carrier, and lib/status.sh wraps whole lines in $SG ... $SG_OFF with
   # these marks INSIDE. Resetting the color must not silently drop the font
-  # halfway along the line. Not 22;39 either: nothing here sets bold, so
-  # cancelling it would only risk clobbering a caller's.
+  # halfway along the line. TTY_NORM cancels bold/dim (22) separately so
+  # callers that set weight can clear it without dropping the carrier either.
   TTY_OFF=$'\033[39m'
+  TTY_NORM=$'\033[22m'
 else
   TTY_OK=''
   TTY_BAD=''
   TTY_NA=''
+  TTY_INFO=''
+  TTY_ACCENT=''
+  TTY_DIM=''
+  TTY_BOLD=''
   TTY_OFF=''
+  TTY_NORM=''
   TTY_ANIM=0
 fi
 
