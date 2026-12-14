@@ -74,23 +74,25 @@ existing_pin() {
 # A rule rather than a neovim special case, so the next tool whose registry
 # default is a plugin is caught the same way.
 #
-# Spelled "aqua:<registry name>" ("aqua:neovim"), not aqua's own
-# "aqua:neovim/neovim". mise locks both to the same URL and sha256, but
-# Renovate's mise manager reads only the short form: its docs give
-# `aqua:helm/helm` as unsupported and `aqua:helm` as supported. The long
-# form would have been a pin no bot ever bumped.
+# Spelled as the registry gives it, aqua's own "aqua:<owner>/<repo>"
+# ("aqua:neovim/neovim"). mise locks the short and long forms to the same URL
+# and sha256, but Renovate reads them differently. Its mise manager resolves a
+# short "aqua:<name>" only when <name> is in Renovate's own tool table;
+# otherwise it falls back to github-tags with <name> as the package, which for
+# "aqua:neovim" is a repo with no owner. Found 2026-12-14 in the Mend portal:
+# "Failed to look up github-tags package neovim: no-result", so the pin had
+# never been bumped. The long form makes that fallback the real repo. The
+# docs' `aqua:helm/helm` counterexample is about aqua's http package type,
+# which a github-tags lookup cannot follow; neovim's is github_release.
 mise_key() {
-  local name="$1" backends first
+  local name="$1" backends first aqua
   backends="$(mise registry "$name" 2>/dev/null || true)"
   first="${backends%% *}"
   case "$first" in
     aqua:*|core:*|"") echo "$name"; return ;;
   esac
-  if tr ' ' '\n' <<<"$backends" | grep -q '^aqua:'; then
-    echo "aqua:$name"
-  else
-    echo "$name"
-  fi
+  aqua="$(tr ' ' '\n' <<<"$backends" | grep -m1 '^aqua:' || true)"
+  echo "${aqua:-$name}"
 }
 
 # mise's registry name is not reliably either field of a deps.conf tool line.
