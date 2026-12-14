@@ -98,9 +98,18 @@ What `make install` applies, by lane:
 | `tui/` crates | yes, `cargo install --locked --path` |
 | distro packages | no: tier 1, the distro's own upgrade (`dnf upgrade`) |
 | uv | no: `uv self update` |
+| uv tools (ruff, ty, sqruff) | yes, `uv tool install --reinstall` at `uv/tools.txt`'s pin |
 
 uv is the exception that proves the rule. Its own installer is preferred over both
 mise and `pkg` because only that build can `uv self update` (see `[uv]`).
+
+The tools uv installs are pinned like mise's: `uv/tools.txt` holds one `name==version`
+per uv tool in `deps.conf` (CI checks the two lists match), and Renovate's
+`pip_requirements` manager bumps it on the mise schedule. Unpinned, each machine kept
+whatever was newest on its first install; on 2026-12-14 ty was 1.4.0 on one and 0.0.114
+on the other. `uv_install` also rebuilds an environment that a distro Python upgrade
+broke (`uv_tool_drift`, lib/pkg.sh), because `uv.toml`'s `python-preference = "system"`
+builds every tool on Fedora's Python, and Fedora moves it a minor version a year.
 
 ## dnf: one key, never the file
 
