@@ -82,7 +82,7 @@ print 'no file'
 T.setup()
 check('each lane is its repo default', T.state.ui == 'dracula' and T.state.editor == 'onedark')
 check('and transparent', T.state.ui_t == true and T.state.editor_t == true and normal().bg == nil)
-check('two schemes, so a file window gets the editor lane\'s namespace', editor_ns() ~= 0)
+check("two schemes, so a file window gets the editor lane's namespace", editor_ns() ~= 0)
 check('nothing was warned about', #warned == 0)
 
 print 'valid lanes'
@@ -99,7 +99,7 @@ T.reload()
 check('the ui lane is what the file names', T.state.ui == 'dracula' and vim.g.colors_name == 'dracula')
 check('the ui lane is transparent', normal().bg == nil and hex(normal().fg) == '#f8f8f2')
 check('the editor lane is what the file names', T.state.editor == 'onedark')
-check('a file window has the editor lane\'s namespace', editor_ns() ~= 0)
+check("a file window has the editor lane's namespace", editor_ns() ~= 0)
 check('where the text is the editor scheme, with its own background', hex(normal(editor_ns()).fg) == '#abb2bf' and hex(normal(editor_ns()).bg) == '#282c34')
 check('and the gutter is left to the ui lane', next(vim.api.nvim_get_hl(editor_ns(), { name = 'LineNr' })) == nil)
 check('keys for other readers are ignored, not warned about', #warned == 0)
@@ -133,7 +133,7 @@ check('mangled lines are skipped without stopping', T.state.ui == 'dracula' and 
 print 'the spelling from before the fonts moved in'
 write { 'nvim.ui = dracula', 'nvim.editor = onedark', 'nvim.editor.transparent = false' }
 T.reload()
-check('a bare lane is still that lane\'s colorscheme', T.state.ui == 'dracula' and T.state.editor == 'onedark')
+check("a bare lane is still that lane's colorscheme", T.state.ui == 'dracula' and T.state.editor == 'onedark')
 write { 'nvim.ui = dracula', 'nvim.ui.colors = onedark' }
 T.reload()
 check('the new key wins where a file has both', T.state.ui == 'onedark')

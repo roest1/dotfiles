@@ -159,7 +159,7 @@ check('the plugin answers, with everything it was asked', back == 'N' and back_h
 check('for a name it had no icon for as well', devicons.get_icon 'notes' == 'N')
 check('oil has its plain column back', vim.deep_equal(columns, { 'icon' }))
 local plain, plain_hl = provider('directory', 'src', { directory = 'X' })
-check('and a folder is oil\'s own again', plain == 'X' and plain_hl == 'OilDirIcon')
+check("and a folder is oil's own again", plain == 'X' and plain_hl == 'OilDirIcon')
 I.apply 'nerd'
 I.apply 'something-later'
 check('a value this does not know is the default, material', I.set == 'material')

@@ -1369,6 +1369,22 @@ jobs:
           sudo tar -xzf /tmp/nvim.tar.gz -C /opt
           echo "/opt/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
 
+      # nvim/.stylua.toml is the style; nothing checked it, and two test files
+      # drifted from it unnoticed (2026-12-04 to 12-14). The binary, its URL
+      # and its sha256 come from mise.lock, so a Renovate bump is what CI runs.
+      - name: Lua under nvim/ is formatted (stylua, as mise.lock pins it)
+        run: |
+          set -euo pipefail
+          entry="$(awk '/^\[tools\.stylua\."platforms\.linux-x64"\]/{f=1;next} /^\[/{f=0} f' mise.lock)"
+          url="$(sed -n 's/^url = "\(.*\)"$/\1/p' <<<"$entry")"
+          sha="$(sed -n 's/^checksum = "sha256:\(.*\)"$/\1/p' <<<"$entry")"
+          [[ -n "$url" && -n "$sha" ]] || { echo "no linux-x64 stylua url/checksum in mise.lock"; exit 1; }
+          curl -fsSL -o /tmp/stylua.zip "$url"
+          echo "${sha}  /tmp/stylua.zip" | sha256sum -c -
+          unzip -q -o /tmp/stylua.zip -d /tmp/stylua
+          /tmp/stylua/stylua --version
+          /tmp/stylua/stylua --check nvim
+
       # Also the two readers of theme.conf, nvim's and wezterm's: no file, a
       # valid one, a name that is gone, and the spelling from before the fonts
       # moved in. wezterm's runs here because nvim is the Lua it is run with.
