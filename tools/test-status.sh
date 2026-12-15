@@ -153,6 +153,18 @@ hasnt "they suggest no dnf command" "$out" "dnf upgrade" "sudo"
 out="$(run 'status_ui_init; rm "$HOME/.local/bin/dangling"; uname() { echo 2.0-1.x; }; status_machine 0; cat "$DOTFILES_STATUS_DIR/findings.tsv"; status_ui_cleanup')"
 [[ "$out" == "rc=0" ]] && ok "a current machine has no notes" || fail "notes on a current machine" "$out"
 
+# The merge it prints is run here: it must lose nothing and stay private.
+printf 'export A=1' >"$D/home/.bash_local"; chmod 644 "$D/home/.bash_local"
+echo 'export B=2' >"$D/home/.bash_password_commands"
+out="$(run 'status_ui_init; status_machine 0; cut -f1,4,5 "$DOTFILES_STATUS_DIR/findings.tsv"; status_ui_cleanup')"
+has "an old secrets file needs merging" "$out" "warn" "is now part of ~/.bash_local" "rm ~/.bash_password_commands"
+cmd="$(grep -o '(umask 077.*chmod 600 ~/.bash_local' <<<"$out")"
+HOME="$D/home" bash -c "$cmd"
+[[ "$(HOME="$D/home" bash -c '. ~/.bash_local; echo $A$B; stat -c %a ~/.bash_local' | paste -sd' ')" == "12 600" ]] \
+  && ok "the merge command keeps both files' lines" || fail "the merge command lost something" "$(cat "$D/home/.bash_local")"
+rm "$D/home/.bash_password_commands"
+hasnt "a merged machine is quiet" "$(run 'status_ui_init; status_machine 0; cat "$DOTFILES_STATUS_DIR/findings.tsv"; status_ui_cleanup')" "password"
+
 # ── Fonts: an empty font directory is drift ──────────────────────────────────
 new_env fonts
 : >"$D/repo/deps.conf"

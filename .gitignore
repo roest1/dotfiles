@@ -25,6 +25,6 @@ nvim/diagrams/node_modules
 nvim/diagrams/bunfig.toml
 
 # Rust build output. Not a secret and not in the spirit of the lines above —
-# it is here because tui/ is the repo's first compiled tree and `cargo build`
-# drops a multi-hundred-megabyte target/ next to the sources.
+# left by the `dots` workspace that was here until 2026-12-15. tui/deps.sh
+# deletes it; drop this line once no machine has one.
 tui/target/

@@ -161,7 +161,10 @@ export EDITOR=nvim
 # against your own PATH — no need for an absolute path here.
 export SUDO_EDITOR=nvim
 
-# Machine-local config (env vars needed before package managers init)
+# Machine-local config: paths, exports, prompt colors, secrets. The one file for
+# all of it, outside the repo so git cannot see it. It runs BEFORE the package
+# managers below, so a line that calls a tool from mise or cargo has to name its
+# full path.
 [[ -f ~/.bash_local ]] && source ~/.bash_local
 
 #####################################################################
@@ -221,6 +224,8 @@ source ~/.bash_theme
 # submodule but before `make install` checked it out, there is no file yet,
 # and a missing prompt beats an error in every new shell.
 [[ -f ~/.bash_prompt ]] && source ~/.bash_prompt
+# Merged into ~/.bash_local on 2026-12-15; `make status` says how to move it.
+# Read until no machine has one, or a pull would silently drop its secrets.
 [[ -f ~/.bash_password_commands ]] && source ~/.bash_password_commands
 source ~/.bash_productivity
 source ~/.bash_git

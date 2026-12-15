@@ -29,8 +29,8 @@ trade even when each payment is small.
   asset and `pngpaste`. `nvim/lua/external/pasteimg.lua`: the `save_macos`
   backend. `health.lua`: its check.
 - `Makefile`: the Darwin half of `make shell` (dscl, `/etc/shells`, a brew
-  bash). The Linux half now goes through `sudo chsh` so the target still
-  escalates and `dots` still detaches it -- see the comment on the recipe.
+  bash). The Linux half now goes through `sudo chsh` -- see the comment on the
+  recipe.
 - `install.sh`: the "your default shell is zsh" note.
 
 ## What stayed, and why
