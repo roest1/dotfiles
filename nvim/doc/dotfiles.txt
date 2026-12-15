@@ -57,7 +57,7 @@ Completion~
     <C-e>           Dismiss
 
 Small things~
-    <Esc>           Clear search highlighting
+    <Esc>           Clear search highlighting and extra cursors (|Q|, nvim 0.13)
     :%y             Yank the whole buffer to the system clipboard
 
 ==============================================================================

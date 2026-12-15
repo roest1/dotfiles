@@ -185,6 +185,10 @@ test: ## Run the Lua unit tests (no plugins, no network)
 		| tee "$${TMPDIR:-/tmp}/dotfiles-usage-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-usage-test.txt" || { echo "usage tests failed"; exit 1; }
 	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+		-c "luafile $(DOTFILES_DIR)/nvim/tests/keymaps_spec.lua" -c "qa!" 2>&1 \
+		| tee "$${TMPDIR:-/tmp}/dotfiles-keymaps-test.txt"
+	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-keymaps-test.txt" || { echo "keymap tests failed"; exit 1; }
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/plugins_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-plugins-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-plugins-test.txt" || { echo "plugin list and nvim-pack-lock.json disagree"; exit 1; }
