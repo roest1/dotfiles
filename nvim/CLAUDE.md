@@ -37,7 +37,7 @@ with a real LSP handshake.
 - `lua/external/findreplace.lua` — `:Find` and `:FindReplace` using rg/fd
 - `lua/external/pasteimg.lua` — paste an image from the clipboard into a buffer
 - `lua/external/altfont.lua` — renders file buffers in a different terminal font from oil and the rest of the UI. See below.
-- `lua/external/wezterm.lua` — seamless `<C-h/j/k/l>` across Neovim splits and WezTerm panes (sets `IS_NVIM` user var + calls `wezterm cli activate-pane-direction` at split edges).
+- `lua/external/wezterm.lua` — seamless `<C-h/j/k/l>` across Neovim splits and WezTerm panes (sets the `IS_NVIM` user var, and `NVIM_NAV` at split edges for `wezterm.lua` to act on; never `wezterm cli`, which cannot reach the terminal over ssh).
 - `lua/external/usage.lua` — `:KeymapUsage`, counts real presses of each mapping into `stdpath('state')`, outside the work tree. See "Pruning is measured" below.
 - `lua/external/oilgit.lua` — `:OilGit`, the diffstat column in oil; loaded from `plugins/oil.lua`, not `init.lua`.
 - `lua/external/theme.lua` — colorscheme lanes (`nvim.ui`, `nvim.editor`) read from machine-local `~/.config/dotfiles/theme.conf`; the editor lane is a per-window highlight namespace. Loaded from `plugins/theme.lua`'s `setup`, not `init.lua`. See "The color lanes" below.
