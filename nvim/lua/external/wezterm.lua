@@ -7,8 +7,13 @@
 --      pane (cleared on suspend/exit), so WezTerm passes <C-h/j/k/l> through
 --      to nvim instead of intercepting them — even over ssh.
 --   2. When <C-h/j/k/l> hits the edge of nvim's own splits (wincmd did not
---      change the current window), hands focus to the adjacent WezTerm pane
---      via `wezterm cli activate-pane-direction`.
+--      change the current window), asks WezTerm to focus the adjacent pane, by
+--      setting a second user var, NVIM_NAV, to the direction.
+--
+-- Both travel as escape sequences in nvim's own output, so they work wherever
+-- nvim runs. `wezterm cli` did the second half until 2026-12-15 and cannot: over
+-- ssh there is no WEZTERM_PANE and no socket to the terminal, while half 1 still
+-- claimed the keys (ssh forwards TERM_PROGRAM here), so focus was stuck in nvim.
 --
 -- Outside WezTerm, both halves are no-ops and <C-h/j/k/l> is plain wincmd.
 
@@ -21,21 +26,20 @@ local DIRS = {
   l = 'Right',
 }
 
--- Base64 for "true" ("dHJ1ZQ=="); empty string clears the user var.
-local function set_user_var(val)
-  if vim.env.TERM_PROGRAM ~= 'WezTerm' then
-    return
-  end
+-- Overridable in tests, which have no terminal to send to.
+M._send = function(seq)
   if #vim.api.nvim_list_uis() == 0 then
     return
   end
-  pcall(vim.api.nvim_ui_send, '\027]1337;SetUserVar=IS_NVIM=' .. val .. '\007')
+  pcall(vim.api.nvim_ui_send, seq)
 end
 
--- Overridable in tests so unit tests can assert the CLI call without spawning
--- wezterm.
-M._run = function(cmd)
-  vim.system(cmd)
+-- WezTerm takes the value in base64; an empty string clears the variable.
+local function set_user_var(name, val)
+  if vim.env.TERM_PROGRAM ~= 'WezTerm' then
+    return
+  end
+  M._send(('\027]1337;SetUserVar=%s=%s\007'):format(name, vim.base64.encode(val)))
 end
 
 function M.navigate(dir)
@@ -56,10 +60,7 @@ function M.navigate(dir)
     return
   end
 
-  local pane = vim.env.WEZTERM_PANE
-  if pane and pane ~= '' then
-    M._run { 'wezterm', 'cli', 'activate-pane-direction', wez_dir }
-  end
+  set_user_var('NVIM_NAV', wez_dir)
 end
 
 function M.setup()
@@ -67,20 +68,20 @@ function M.setup()
     return
   end
 
-  set_user_var 'dHJ1ZQ=='
+  set_user_var('IS_NVIM', 'true')
 
   local group = vim.api.nvim_create_augroup('external.wezterm', { clear = true })
   vim.api.nvim_create_autocmd('VimResume', {
     group = group,
     callback = function()
-      set_user_var 'dHJ1ZQ=='
+      set_user_var('IS_NVIM', 'true')
     end,
     desc = 'Re-announce IS_NVIM to WezTerm after resume',
   })
   vim.api.nvim_create_autocmd({ 'VimLeavePre', 'VimSuspend' }, {
     group = group,
     callback = function()
-      set_user_var ''
+      set_user_var('IS_NVIM', '')
     end,
     desc = 'Clear IS_NVIM user var in WezTerm on exit or suspend',
   })
