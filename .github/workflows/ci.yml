@@ -15,6 +15,11 @@ on:
     - cron: '0 6 * * 1'
     - cron: '0 6 * * 0,2-6'
 
+# Every job only reads. Stated here so a change to the repo's default token
+# permissions cannot hand these jobs a token that writes.
+permissions:
+  contents: read
+
 # mise resolves releases through the GitHub API; the token lifts the shared
 # 60/hour anonymous limit that once failed the nvim floor job (issue #12).
 env:
