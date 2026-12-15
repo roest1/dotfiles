@@ -70,9 +70,9 @@ manifest_sections() {
 # as deps.conf, because there is no second one worth learning.
 #
 # `-` rather than `:-`: set to the EMPTY string, there is no file, so every
-# section runs. lib/plugins.sh relies on that -- this machine's sections file
-# names core sections, and read against a plugin's manifest it would skip all
-# of the plugin's.
+# section runs. lib/plugins.sh sets it per plugin, to sections.<name> beside this
+# one -- this file names core sections, and read against a plugin's manifest it
+# would skip all of the plugin's.
 DOTFILES_SECTIONS_FILE="${DOTFILES_SECTIONS_FILE-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/sections}"
 
 manifest_enabled() {

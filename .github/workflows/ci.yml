@@ -402,7 +402,7 @@ jobs:
             echo "links drifted immediately after make link"; exit 1
           fi
 
-      # A plugin links from its own clone, ignores the core's sections file, is
+      # A plugin links from its own clone, ignores the core's sections file, obeys its own, is
       # skipped if it cannot be cloned, and is left alone when a section is named.
       - name: Plugins run through the same engine, and the core needs none
         run: |
@@ -429,6 +429,16 @@ jobs:
           rm "$HOME/.config/demo/demo.conf"
           if plugins_run status >/dev/null; then echo "status missed a plugin link that is gone"; exit 1; fi
           out=$(make link bash); if grep -q 'plugin:' <<<"$out"; then echo "a named section ran plugins"; exit 1; fi
+          # sections.<plugin> picks from the plugin's manifest, for links and for post steps.
+          printf '[demo]\nlink  cfg/demo.conf  ~/.config/demo/demo.conf\n[other]\nlink  cfg/demo.conf  ~/.config/other/demo.conf\npost  touch "$HOME/other-ran"\n' > "$HOME/demo-plugin/deps.conf"
+          printf 'demo\n# other\n' > "$HOME/.config/dotfiles/sections.demo"
+          plugins_run install
+          [ -L "$HOME/.config/demo/demo.conf" ] || { echo "a section named in sections.demo was not linked"; exit 1; }
+          [ ! -e "$HOME/.config/other" ] && [ ! -e "$HOME/other-ran" ] || { echo "a section left out of sections.demo still ran"; exit 1; }
+          plugins_run status >/dev/null || { echo "status counts a plugin section that is off as drift"; exit 1; }
+          rm "$HOME/.config/dotfiles/sections.demo"
+          plugins_run install
+          [ -L "$HOME/.config/other/demo.conf" ] || { echo "no sections.demo must mean every section"; exit 1; }
           # `make install <section>` exists only for the core's sections, so check must not suggest it here.
           printf '[demo]\ntool  pkg  no-such-tool\n[byhand]\ntool  manual  no-such-tool\n' > "$HOME/demo-plugin/deps.conf"
           mkdir -p "$HOME/demo-plugin/byhand"; touch "$HOME/demo-plugin/byhand/deps.sh"

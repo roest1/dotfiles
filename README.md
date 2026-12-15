@@ -157,11 +157,12 @@ roest    git@github.com:roest1/roest.git    ~/roest
 
 `make install` clones what is missing and installs it; `make link`, `check` and `status`
 include plugins; naming a section (`make install bash`) leaves them alone. No file means no
-plugins, and one you cannot clone is skipped — the core never needs any. To move a plugin,
-`mv` its clone, change its clone dir here, then `make install`; leave the line unchanged
-and `make install` clones a fresh copy at the old path. A plugin adds shell
-code by linking a `*.bash` file into `~/.config/dotfiles/bashrc.d/`, which `~/.bashrc`
-sources last.
+plugins, and one you cannot clone is skipped — the core never needs any. To run only some of
+a plugin's sections on one machine, name them in `~/.config/dotfiles/sections.<plugin>`, one
+a line. Write it before the first `make install`: no file means all of them. To move a
+plugin, `mv` its clone, change its clone dir here, then `make install`; leave the line
+unchanged and `make install` clones a fresh copy at the old path. A plugin adds shell code by
+linking a `*.bash` file into `~/.config/dotfiles/bashrc.d/`, which `~/.bashrc` sources last.
 
 ## Machine-local config
 
