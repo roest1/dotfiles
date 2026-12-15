@@ -23,7 +23,7 @@ source of truth for the toolchain) then `make sync` (plugins at the commits in
 `nvim-pack-lock.json`, plus tree-sitter parsers, headless). Both are idempotent. Verify with
 `:checkhealth external` inside nvim.
 
-**Installs:** neovim, git, make, unzip, ripgrep, fd, stylua, tree-sitter, ruff, plus the language servers — clangd, lua-language-server and lemminx as native binaries, and six JavaScript-based servers from `lsp-servers/package.json` installed with `bun`. `prettier` comes from that same manifest and is run the same way.
+**Installs:** neovim, git, make, unzip, ripgrep, fd, stylua, tree-sitter, ruff, plus the language servers — clangd, lua-language-server and lemminx as native binaries, and six JavaScript-based servers from `lsp-servers/package.json` installed with `bun`. `prettier` and `biome` come from that same manifest and are run the same way, behind a project's own copies.
 
 There is no Mason, and no node, npm or pip anywhere in the toolchain. Every server is declared ahead of time rather than fetched at first launch — see the "No node, npm or pip" footgun in the parent repo's `CLAUDE.md` for why.
 

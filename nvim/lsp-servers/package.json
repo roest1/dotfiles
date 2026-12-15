@@ -4,6 +4,7 @@
   "private": true,
   "description": "JavaScript-based language servers for the nvim config, installed with bun and run with bun. Tracked here so versions are pinned in bun.lock and visible to Dependabot.",
   "dependencies": {
+    "@biomejs/biome": "^2.6.10",
     "bash-language-server": "^5.8.1",
     "prettier": "^3.10.2",
     "typescript": "^7.0.2",
