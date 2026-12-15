@@ -90,8 +90,10 @@ what a program can prove ([`lib/CLAUDE.md`](lib/CLAUDE.md)).
 **Don't add install logic.** `lib/pkg.sh` holds the only implementation of "install a tool"
 (`pkg_install`, `uv_install`, `mise_install`, `cargo_install`), dispatched by
 `lib/providers.sh`. Every helper short-circuits on `command -v`, which makes overlapping
-tools safe. `mise_install` is the exception: it reinstalls when the global mise entry is not
-`mise.toml`'s pin, or a bumped pin would never reach a machine that has the tool.
+tools safe. `mise_install` and `uv_install` are the exceptions: each reinstalls when the
+installed version is not the pin (`mise.toml`, `uv/tools.txt`), or a bumped pin would never
+reach a machine that has the tool. `uv_install` also rebuilds an environment a distro
+Python upgrade broke.
 
 - Prefer `pkg` for anything the distro ships, `mise` for what distros don't reliably carry,
   and `||` chains over conditionals. Which provider goes first is a rule:

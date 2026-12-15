@@ -99,6 +99,11 @@ provider_of() {
          | awk -v c="$cmd" '$1 == c || $0 == "- " c { found = 1 } END { exit !found }'; then
       echo "uv"; return
     fi
+    # A broken uv environment drops out of `uv tool list`, but its link still
+    # points into uv's tool dir. It is uv's copy, broken, not a manual one:
+    # answering "manual" here hid four broken tools on 2026-12-14.
+    # uv_tool_drift says what is wrong with it.
+    if [[ -n "$(_uv_tool_env "$cmd")" ]]; then echo "uv"; return; fi
   fi
 
   case "$resolved" in
@@ -272,6 +277,12 @@ status_tools() {
     # machines do not run is not tracking anything. Same bucket as a stale
     # pin, same remedy.
     elif [[ "$actual" == "mise" ]] && drift="$(mise_global_drift "$cmd" "$pkg")" \
+         && [[ -n "$drift" ]]; then
+      printf "%s  $MARK_BAD %-14s %s%s\n" "$SG" "$cmd" "$drift" "$SG_OFF"
+      _drift_stale
+    # The uv lane's equivalent: off the uv/tools.txt pin, or an environment
+    # broken by a distro Python upgrade. Same bucket, same remedy (make install).
+    elif [[ "$actual" == "uv" ]] && drift="$(uv_tool_drift "$cmd" "$pkg")" \
          && [[ -n "$drift" ]]; then
       printf "%s  $MARK_BAD %-14s %s%s\n" "$SG" "$cmd" "$drift" "$SG_OFF"
       _drift_stale
@@ -506,9 +517,10 @@ status_all() {
       echo "  $MARK_BAD links ($STATUS_DRIFT_LINKS) — run 'make link' to repoint them"
     fi
     if [[ $STATUS_DRIFT_STALE -gt 0 ]]; then
-      echo "  $MARK_BAD pins ($STATUS_DRIFT_STALE) — this machine does not run the version mise.toml pins."
+      echo "  $MARK_BAD pins ($STATUS_DRIFT_STALE) — this machine does not run the version mise.toml or uv/tools.txt pins."
       echo "             Run 'make install'. It moves each mise tool's global entry to the"
-      echo "             pin and installs it, checked against mise.lock."
+      echo "             pin and installs it, checked against mise.lock, and reinstalls each"
+      echo "             uv tool at its pin, rebuilding an environment a Python upgrade broke."
     fi
     if [[ $STATUS_DRIFT_DNF -gt 0 ]]; then
       echo "  $MARK_BAD dnf ($STATUS_DRIFT_DNF) — max_parallel_downloads is not $DNF_MAX_PARALLEL_DOWNLOADS."

@@ -1260,6 +1260,25 @@ jobs:
           [ $bad -eq 0 ] && echo "ok: uv comes from Astral's installer, with pkg as the fallback"
           exit $bad
 
+      # deps.conf says which tools the uv provider installs; uv/tools.txt pins
+      # their versions, and Renovate bumps that file. A tool in one and not the
+      # other is either unpinned (each machine keeps whatever was newest on its
+      # first install) or a pin nothing installs.
+      - name: Every uv tool in deps.conf is pinned in uv/tools.txt, and nothing else is
+        run: |
+          set -euo pipefail
+          source lib/manifest.sh
+          declared="$(manifest_lines tool | awk -F'\t' '{ n = split($2, p, /\|\|/); for (i = 1; i <= n; i++) if (p[i] == "uv") { print ($4 != "" ? $4 : $3); break } }' | sort -u)"
+          pinned="$(sed 's/#.*//; s/[[:space:]]//g' uv/tools.txt | awk -F'==' 'NF == 2 && $2 != "" { print $1 }' | sort -u)"
+          bad="$(sed 's/#.*//; s/[[:space:]]//g' uv/tools.txt | awk -F'==' 'NF > 0 && $0 != "" && (NF != 2 || $2 == "")')"
+          echo "declared: $(echo $declared)"; echo "pinned:   $(echo $pinned)"
+          fail=0
+          [ -z "$bad" ] || { echo "uv/tools.txt lines that are not name==version: $bad"; fail=1; }
+          d="$(comm -3 <(echo "$declared") <(echo "$pinned"))"
+          [ -z "$d" ] || { echo "deps.conf and uv/tools.txt differ (left: only declared, right: only pinned):"; echo "$d"; fail=1; }
+          [ $fail -eq 0 ] && echo "ok: every uv tool is pinned"
+          exit $fail
+
   # ── [nvim] ─────────────────────────────────────────────────────────────────
   # The help matches the config, and the servers run under bun: nothing may
   # bring back node, npm, pip or a node shim.

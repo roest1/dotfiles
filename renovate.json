@@ -1,9 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
-    "Renovate is here for ONE thing: the mise pins. Dependabot has no mise",
-    "ecosystem, and it already covers bun, cargo and Actions (.github/dependabot.yml),",
-    "so every other manager is off to avoid two bots opening the same PR.",
+    "Renovate is here for TWO things: the mise pins (mise.toml) and the uv tool pins",
+    "(uv/tools.txt, read by its pip_requirements manager). Dependabot has no mise",
+    "ecosystem and its pip ecosystem is not configured here; it covers bun, cargo",
+    "and Actions (.github/dependabot.yml), so every other manager is off to avoid",
+    "two bots opening the same PR.",
     "minimumReleaseAge matches nvim/Makefile's SERVER_COOLDOWN and dependabot.yml's",
     "cooldown: a release must be a week old before a PR proposes it, because the",
     "first days after a release are when a hijacked one is usually caught.",
@@ -17,17 +19,33 @@
   ],
   "extends": [":dependencyDashboard"],
   "schedule": ["* * 1-3 * *"],
-  "enabledManagers": ["mise"],
+  "enabledManagers": ["mise", "pip_requirements"],
+  "pip_requirements": {
+    "managerFilePatterns": ["/^uv/tools\\.txt$/"]
+  },
   "minimumReleaseAge": "7 days",
   "internalChecksFilter": "strict",
   "labels": ["dependencies"],
-  "commitMessagePrefix": "mise:",
   "packageRules": [
     {
-      "description": "One PR a month for minor and patch bumps; each major arrives alone, as in dependabot.yml.",
+      "description": "Commit prefix per lane, so a PR's title says which pin file it touches.",
+      "matchManagers": ["mise"],
+      "commitMessagePrefix": "mise:"
+    },
+    {
+      "matchManagers": ["pip_requirements"],
+      "commitMessagePrefix": "uv:"
+    },
+    {
+      "description": "One PR a month per lane for minor and patch bumps; each major arrives alone, as in dependabot.yml.",
       "matchManagers": ["mise"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "mise tools"
+    },
+    {
+      "matchManagers": ["pip_requirements"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "uv tools"
     }
   ]
 }

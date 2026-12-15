@@ -344,25 +344,109 @@ ensure_uv() {
   command -v uv >/dev/null 2>&1
 }
 
-# Install a Python tool with uv. Usage: uv_install <command> [package]
+# Install a Python tool with uv, at the version uv/tools.txt pins.
+# Usage: uv_install <command> [package]
 #
 # uv installs tools into isolated environments and is made
 # by the same people as ruff. Where uv itself comes from is ensure_uv's call.
+#
+# Like mise_install, a tool already on PATH is not simply accepted: if uv owns
+# that copy and it is not the pin, or its environment is broken, it is
+# reinstalled. A copy another provider installed (dnf's ruff, under `uv||pkg`)
+# is left alone, as everywhere else in this file.
 uv_install() {
   local cmd="$1"
   local pkg="${2:-$1}"
+  local pin spec drift err
+  pin="$(uv_pin "$pkg")"
+  spec="$pkg${pin:+==$pin}"
 
   if command -v "$cmd" >/dev/null 2>&1; then
-    echo "  ✅ $cmd"
-    return 0
+    drift="$(uv_tool_drift "$cmd" "$pkg")"
+    if [[ -z "$drift" ]]; then
+      echo "  ✅ $cmd"
+      return 0
+    fi
+    echo "  ➡️  $cmd: $drift"
   fi
 
   ensure_uv || { echo "  ⚠️  uv unavailable — skipping $pkg"; return 1; }
+  [[ -n "$pin" ]] || echo "  ⚠️  $pkg is not pinned in uv/tools.txt — installing the newest"
 
-  echo "  ➡️  Installing $pkg via uv..."
-  uv tool install "$pkg" 2>/dev/null || { echo "  ⚠️  uv tool install $pkg failed"; return 1; }
+  echo "  ➡️  Installing $spec via uv..."
+  # --reinstall rebuilds the environment, which a pin change alone would not
+  # do for a broken one. stderr is printed only on failure, as in mise_install.
+  if ! err="$(uv tool install --reinstall "$spec" 2>&1 >/dev/null)"; then
+    echo "  ⚠️  uv tool install $spec failed"
+    [[ -n "$err" ]] && printf '%s\n' "$err" | sed 's/^/      /'
+    return 1
+  fi
   # uv puts shims in ~/.local/bin
   ensure_local_bin_on_path
+}
+
+# uv_pin <package>: the version uv/tools.txt pins, or nothing.
+uv_pin() {
+  local root
+  root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  [[ -f "$root/uv/tools.txt" ]] || return 0
+  awk -v p="$1" '
+    { sub(/#.*/, ""); gsub(/[ \t]/, "") }
+    index($0, "==") { split($0, a, "=="); if (a[1] == p) { print a[2]; exit } }
+  ' "$root/uv/tools.txt"
+}
+
+# _uv_tool_env <command>: the uv tool environment <command> runs from, or
+# nothing when uv does not own it. Read from the path, not from `uv tool list`,
+# because a broken environment drops out of that list (uv prints "Failed find
+# package") while its link in ~/.local/bin still points into it.
+_uv_tool_env() {
+  local path resolved tooldir rest
+  command -v uv >/dev/null 2>&1 || return 0
+  path="$(command -v "$1" 2>/dev/null)" || return 0
+  resolved="$(readlink -f "$path" 2>/dev/null)" || return 0
+  tooldir="$(uv tool dir 2>/dev/null)" || return 0
+  [[ -n "$tooldir" && "$resolved" == "$tooldir"/* ]] || return 0
+  rest="${resolved#"$tooldir"/}"
+  echo "$tooldir/${rest%%/*}"
+}
+
+# uv_tool_drift <command> [package]
+#
+# Empty when there is nothing to converge, otherwise a one-line reason. Nothing
+# to converge when uv does not own the copy on PATH. Otherwise drift is:
+#   - a broken environment. uv builds a tool's environment on an interpreter
+#     and keeps its packages in lib/python3.N. When the distro moves that
+#     interpreter to another minor version (Fedora 3.14 -> 3.15, found
+#     2026-12-14), the packages stop loading: sqruff died with
+#     ModuleNotFoundError, while ruff and ty kept running only because their
+#     entry points are compiled. uv.toml's python-preference = "system" means
+#     this recurs at every Fedora Python upgrade. Checked first, because a
+#     broken environment also hides the installed version.
+#   - no pin, or a version that is not the pin.
+uv_tool_drift() {
+  local cmd="$1" pkg="${2:-$1}" env built runs pin have
+  env="$(_uv_tool_env "$cmd")"
+  [[ -n "$env" ]] || return 0
+
+  # Broken = no site-packages for the Python the environment runs now. Not
+  # "the lib/python3.N folder differs": uv's --reinstall adds the new folder
+  # and leaves the old one behind, so a repaired environment holds both.
+  runs="$("$env/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
+  if [[ -z "$runs" || ! -d "$env/lib/python$runs/site-packages" ]]; then
+    built="$(find "$env/lib" -maxdepth 1 -name 'python3.*' -printf '%f\n' 2>/dev/null | sort -V | tail -1)"
+    built="${built#python}"
+    echo "environment built on Python ${built:-?}, its interpreter is now ${runs:-gone}"
+    return 0
+  fi
+
+  pin="$(uv_pin "$pkg")"
+  have="$(uv tool list 2>/dev/null | awk -v p="$pkg" '$1 == p { sub(/^v/, "", $2); print $2; exit }')"
+  if [[ -z "$pin" ]]; then
+    echo "not pinned in uv/tools.txt (uv has ${have:-?})"
+  elif [[ "$have" != "$pin" ]]; then
+    echo "pinned $pin, uv has ${have:-?}"
+  fi
 }
 
 # Install a tool with mise. Usage: mise_install <command> [tool-name]
@@ -488,7 +572,17 @@ mise_global_drift() {
     n=$((n + 1))
     [[ "$key@$val" == "$spec" ]] || other="${other:+$other, }$key=$val"
   done < <(_mise_toml_entries "$(_mise_global_config)" "$cmd" "$pkg")
-  [[ $n -eq 0 ]] && return 0
+  if [[ $n -eq 0 ]]; then
+    # No global entry usually means another provider owns the copy on PATH.
+    # Not when that copy is mise's own shim: with no global version, a shim
+    # runs only where a mise.toml pins the tool, which is inside this clone,
+    # so `make` (run from here) sees it working while every other directory
+    # gets "No version is set for shim". Found 2026-12-14 with bun, which a
+    # self-updating ~/.bun/bin copy had been covering for.
+    [[ "$(command -v "$cmd" 2>/dev/null)" == */mise/shims/* ]] \
+      && echo "a mise shim with no global version: it runs only inside the dotfiles clone"
+    return 0
+  fi
   if [[ -n "$other" ]]; then
     echo "global mise has $other, repo pins $spec"
   elif ! mise where "$spec" >/dev/null 2>&1; then
