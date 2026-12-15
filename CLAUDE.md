@@ -74,8 +74,10 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
 
 `make check` asks "does this command exist". `make status` asks "is this machine what the
 manifest says": link targets, per-tool provenance, and the font lanes. Prefer `status`
-when the question is whether the repo still tells the truth. Its font block counts only
-what a program can prove ([`lib/CLAUDE.md`](lib/CLAUDE.md)).
+when the question is whether the repo still tells the truth. It only reads, and it looks
+like `make install`: a row per section, then each finding with its fix. `✗` is drift and the
+only thing that counts; `⚠` needs you but is not drift; `·` is a note. How to add a check,
+and why the font check counts only what a program can prove: [`lib/CLAUDE.md`](lib/CLAUDE.md).
 
 - It does **not** report "installed but not declared". Nothing distinguishes a dotfiles
   dependency from a project-scoped tool, and suppressing the noise meant naming unrelated

@@ -2,6 +2,8 @@
 # ─── Install results state, output classifier & final summary panels ─────────
 #
 # Shared by `make install` (core + plugins) and standalone `plugins_run install`.
+# `make status` (lib/status.sh) prints its rows, rules and commands with the
+# helpers here, and keeps its own findings: it never opens the install log.
 #
 # Responsibilities:
 #   1. Persistent log: writes every step's full, uncollapsed stdout+stderr to
@@ -535,12 +537,13 @@ install_ui_run_step() {
 # ─── Headers & section rows ──────────────────────────────────────────────────
 
 install_ui_banner() {
+  local verb="${1:-install}"
   [[ "${DOTFILES_BANNER_SHOWN:-0}" == 1 ]] && return 0
   export DOTFILES_BANNER_SHOWN=1
   if [[ "${INSTALL_UI_PLAIN:-0}" == 1 ]]; then
-    printf '\n=== dotfiles — install ===\n'
+    printf '\n=== dotfiles — %s ===\n' "$verb"
   else
-    printf '\n%s%sdotfiles — install%s%s\n' "$SG_B" "$TTY_ACCENT" "$TTY_OFF" "$SG_OFF"
+    printf '\n%s%sdotfiles — %s%s%s\n' "$SG_B" "$TTY_ACCENT" "$verb" "$TTY_OFF" "$SG_OFF"
   fi
 }
 
@@ -549,7 +552,7 @@ install_ui_repo_header() {
   local disp_path=""
   [[ -n "$path" ]] && disp_path=" ($(_install_ui_tilde "$path"))"
 
-  printf '\n=== %s%s ===\n' "$label" "$disp_path" >>"$DOTFILES_INSTALL_LOG"
+  printf '\n=== %s%s ===\n' "$label" "$disp_path" >>"${DOTFILES_INSTALL_LOG:-/dev/null}"
 
   if [[ "${INSTALL_UI_PLAIN:-0}" == 1 ]]; then
     printf '\n═══ %s%s ═══\n' "$label" "$disp_path"
@@ -562,18 +565,20 @@ install_ui_repo_header() {
 
 install_ui_print_section_row() {
   local section="$1" status="$2" summary="$3" dur_ms="$4"
-  local sym color name_pre name_post dur
-  dur="$(_install_ui_fmt_dur "$dur_ms")"
+  local sym color name_pre name_post dur=""
+  # `make status` has no per-section time worth showing and passes it empty.
+  [[ -n "$dur_ms" ]] && dur="  $(_install_ui_fmt_dur "$dur_ms")"
 
   case "$status" in
     fail)    sym="✗"; color="$TTY_BAD";  name_pre="$TTY_BOLD"; name_post="$TTY_NORM" ;;
     warn)    sym="⚠"; color="$TTY_NA";   name_pre="$TTY_BOLD"; name_post="$TTY_NORM" ;;
     changed) sym="✦"; color="$TTY_INFO"; name_pre="$TTY_BOLD"; name_post="$TTY_NORM" ;;
+    none)    sym="·"; color="$TTY_DIM";  name_pre="";          name_post="$TTY_NORM" ;;
     *)       sym="✓"; color="$TTY_OK";   name_pre="";          name_post="" ;;
   esac
 
   if [[ "${INSTALL_UI_PLAIN:-0}" == 1 ]]; then
-    printf '  [%s] %s %s (%s)\n' "$section" "$sym" "$summary" "$dur"
+    printf '  [%s] %s %s (%s)\n' "$section" "$sym" "$summary" "${dur#  }"
   else
     local detail_color=""
     case "$status" in
@@ -582,7 +587,7 @@ install_ui_print_section_row() {
       changed) detail_color="$TTY_INFO" ;;
       *)       detail_color="$TTY_DIM" ;;
     esac
-    printf '  %s%s%s %s%-15s%s %s%s%s%s  %s%s%s\n' \
+    printf '  %s%s%s %s%-15s%s %s%s%s%s%s%s%s\n' \
       "$color" "$sym" "$TTY_OFF" \
       "$name_pre" "$section" "$name_post" \
       "$detail_color" "$summary" "$TTY_OFF" "$TTY_NORM" \
