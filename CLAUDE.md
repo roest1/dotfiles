@@ -48,7 +48,8 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
   because the list names private repos). Every path resolves from `MANIFEST_ROOT`, the
   manifest's own directory; never reintroduce a hard-coded repo root. Bare
   `make install`/`link`/`check`/`status` include plugins, a named section never does, and
-  `make link` never clones. **The core must work with zero plugins**: no file means none,
+  `make link` never clones. `~/.config/dotfiles/sections.<plugin>` narrows one plugin the way
+  `sections` narrows the core. **The core must work with zero plugins**: no file means none,
   and one that cannot be cloned is skipped. Personal things (the global `CLAUDE.md`,
   employer URL rules, ssh config, the agent git identity) belong in a private plugin; CI
   rejects a global prompt coming back. A plugin's shell code goes in
@@ -73,8 +74,10 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
 
 `make check` asks "does this command exist". `make status` asks "is this machine what the
 manifest says": link targets, per-tool provenance, and the font lanes. Prefer `status`
-when the question is whether the repo still tells the truth. Its font block counts only
-what a program can prove ([`lib/CLAUDE.md`](lib/CLAUDE.md)).
+when the question is whether the repo still tells the truth. It only reads, and it looks
+like `make install`: a row per section, then each finding with its fix. `✗` is drift and the
+only thing that counts; `⚠` needs you but is not drift; `·` is a note. How to add a check,
+and why the font check counts only what a program can prove: [`lib/CLAUDE.md`](lib/CLAUDE.md).
 
 - It does **not** report "installed but not declared". Nothing distinguishes a dotfiles
   dependency from a project-scoped tool, and suppressing the noise meant naming unrelated
@@ -173,7 +176,7 @@ Python upgrade broke.
   screens are Rust TUIs. History: roest1/github-tui's
   [`docs/decisions/github-tui.md`](https://github.com/roest1/github-tui/blob/main/docs/decisions/github-tui.md).
 - **There are no interactive fzf commands left**, and fzf has no version floor. Only fzf's
-  own Ctrl+R / Ctrl+T / Alt+C remain. Don't add a floor back without a caller that needs it:
+  own Ctrl+R / Ctrl+F / Alt+C remain. Don't add a floor back without a caller that needs it:
   a floor cannot fail safe. If an fzf screen is ever wanted again, restore the menu
   wrappers *and* their CI row from git history together.
 - **Pruning is measured, and the measurements live in `$HOME`.** `~/.bash_history`

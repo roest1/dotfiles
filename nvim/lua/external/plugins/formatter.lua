@@ -3,6 +3,7 @@ return {
   add = { 'https://github.com/stevearc/conform.nvim' },
   setup = function()
     local conform = require 'conform'
+    local web = require 'external.web_formatters'
     conform.setup {
       formatters_by_ft = {
         -- To see what your <key> = { '...' } should be for a language, open a
@@ -16,28 +17,26 @@ return {
         -- is what made that feel slow, not the language server.
         lua = { 'stylua' },
 
-        -- prettierd is gone with node — it was an npm global. prettier itself is
-        -- declared in nvim/lsp-servers/package.json and run through bun, the
-        -- same way the language servers are. See the `prettier` entry below.
+        -- Biome in a project that has a biome.json, prettier everywhere else, each
+        -- at the project's own version: external/web_formatters.lua.
+        --
+        -- jsonc is listed because tsconfig*.json and friends open as jsonc. Without
+        -- it they fell through to jsonls via `lsp_format = 'fallback'`, which
+        -- reindents to shiftwidth (4) and explodes every array onto its own line.
+        typescript = web.code,
+        typescriptreact = web.code,
+        javascript = web.code,
+        javascriptreact = web.code,
+        json = web.code,
+        jsonc = web.code,
+        css = web.code,
+        -- Always prettier: Biome's support for these is experimental or partial.
         --
         -- `bash` and `toml` are deliberately absent: prettier has no parser for
-        -- either, so those mappings only ever produced "No parser could be
-        -- inferred". They were dead when they were written, not broken by the
-        -- node removal. Every filetype listed here was checked against the
-        -- pinned prettier build.
-        typescript = { 'prettier' },
-        typescriptreact = { 'prettier' },
-        javascript = { 'prettier' },
-        javascriptreact = { 'prettier' },
-        json = { 'prettier' },
-        -- tsconfig*.json and friends open as jsonc, not json. Without this entry
-        -- they fell through to jsonls via `lsp_format = 'fallback'`, which
-        -- reindents to shiftwidth (4) and explodes every array onto its own line.
-        jsonc = { 'prettier' },
+        -- either.
         markdown = { 'prettier' },
         html = { 'prettier' },
         yaml = { 'prettier' },
-        css = { 'prettier' },
         -- ruff_format is ruff's black-compatible formatter. This entry said
         -- `ruff` from 2026-10 to 2026-11, which conform treats as a deprecated
         -- name for ruff_fix (`ruff check --fix`): lint autofixes ran on save
@@ -45,28 +44,7 @@ return {
         -- ruff's language server; apply a fix with gra.
         python = { 'ruff_format' },
       },
-      -- Define the unknown formatter here
-      formatters = {
-        -- prettier under bun, matching how the JS language servers are invoked.
-        -- js_bin_dir() lives in external/lsp_servers.lua and is the one place
-        -- that knows where `bun install --cwd nvim/lsp-servers` puts binaries —
-        -- duplicating that path here is how the two drift apart.
-        ['prettier'] = {
-          command = 'bun',
-          args = {
-            vim.fs.joinpath(require('external.lsp_servers').js_bin_dir(), 'prettier'),
-            '--write',
-            '$FILENAME',
-          },
-          -- NOT stdin, and this is load-bearing. prettier's --stdin-filepath
-          -- exits 0 and writes NOTHING under bun, while working correctly under
-          -- node — a genuine bun/prettier incompatibility. This is exactly why
-          -- the repo refuses to alias node to bun: behind a shim it would have
-          -- surfaced as "formatting silently does nothing" with no hint where to
-          -- look. --write on conform's temp file works for every filetype above.
-          stdin = false,
-        },
-      },
+      formatters = web.formatters,
     }
 
     -- FORMAT-ON-SAVE IS NOT HERE. It's a BufWritePre autocmd in lua/options.lua,

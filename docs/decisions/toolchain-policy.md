@@ -86,7 +86,14 @@ disk) runs `mise use -g <pin>` from the repo root, so `mise.lock` is enforced. I
 then retires the old entry with `mise unuse -g`, after the new one is in. A tool
 the global config does not list is left alone: mise does not manage it on that
 machine, and tier 1 says the distro's copy is fine. `make status` reports the same
-comparison under `pins`.
+comparison as `off pin`.
+
+That leaves a gap on a mise-**first** chain, where a caller does want the pinned version:
+the distro's copy satisfies `mise||pkg`, and nothing installs the pin. Since 2026-12-15
+`make status` says so (`⚠ pin bypassed`) when the version running is not the pin. It is
+not drift, because the chain allows it, and `make install` does not change it, because
+which copy to keep is your call. `manual` is exempt: naming it accepts an installer that
+updates itself.
 
 What `make install` applies, by lane:
 

@@ -330,14 +330,14 @@ jobs:
           fail=0
 
           out=$(DOTFILES_SECTIONS_FILE=$tmp/sections make status 2>&1)
-          ! grep -q '^\[wezterm\]' <<<"$out" || { echo "opted-out [wezterm] still reported"; fail=1; }
+          ! grep -q '^  [^ ]* wezterm ' <<<"$out" || { echo "opted-out [wezterm] still reported"; fail=1; }
           grep -q 'not selected here: wezterm' <<<"$out" || { echo "the skip must be named, not silent"; fail=1; }
 
           out=$(DOTFILES_SECTIONS_FILE=$tmp/sections make status wezterm 2>&1)
-          grep -q '^\[wezterm\] links' <<<"$out" || { echo "naming a section must still check it"; fail=1; }
+          grep -q '^  [^ ]* wezterm ' <<<"$out" || { echo "naming a section must still check it"; fail=1; }
 
           out=$(DOTFILES_SECTIONS_FILE=$tmp/none make status 2>&1)
-          grep -q '^\[wezterm\] links' <<<"$out" || { echo "no file must still mean every section"; fail=1; }
+          grep -q '^  [^ ]* wezterm ' <<<"$out" || { echo "no file must still mean every section"; fail=1; }
           ! grep -q 'not selected here' <<<"$out" || { echo "no file, nothing skipped"; fail=1; }
 
           [ $fail -eq 0 ] && echo "ok: status honors the sections file the way install does"
@@ -399,10 +399,11 @@ jobs:
           # Only the link half — tools legitimately aren't installed in this job.
           status_links
           if [ "$STATUS_DRIFT" -ne 0 ]; then
-            echo "links drifted immediately after make link"; exit 1
+            echo "links drifted immediately after make link"
+            printf '%s\n' "${STATUS_LINES[@]}"; exit 1
           fi
 
-      # A plugin links from its own clone, ignores the core's sections file, is
+      # A plugin links from its own clone, ignores the core's sections file, obeys its own, is
       # skipped if it cannot be cloned, and is left alone when a section is named.
       - name: Plugins run through the same engine, and the core needs none
         run: |
@@ -429,6 +430,16 @@ jobs:
           rm "$HOME/.config/demo/demo.conf"
           if plugins_run status >/dev/null; then echo "status missed a plugin link that is gone"; exit 1; fi
           out=$(make link bash); if grep -q 'plugin:' <<<"$out"; then echo "a named section ran plugins"; exit 1; fi
+          # sections.<plugin> picks from the plugin's manifest, for links and for post steps.
+          printf '[demo]\nlink  cfg/demo.conf  ~/.config/demo/demo.conf\n[other]\nlink  cfg/demo.conf  ~/.config/other/demo.conf\npost  touch "$HOME/other-ran"\n' > "$HOME/demo-plugin/deps.conf"
+          printf 'demo\n# other\n' > "$HOME/.config/dotfiles/sections.demo"
+          plugins_run install
+          [ -L "$HOME/.config/demo/demo.conf" ] || { echo "a section named in sections.demo was not linked"; exit 1; }
+          [ ! -e "$HOME/.config/other" ] && [ ! -e "$HOME/other-ran" ] || { echo "a section left out of sections.demo still ran"; exit 1; }
+          plugins_run status >/dev/null || { echo "status counts a plugin section that is off as drift"; exit 1; }
+          rm "$HOME/.config/dotfiles/sections.demo"
+          plugins_run install
+          [ -L "$HOME/.config/other/demo.conf" ] || { echo "no sections.demo must mean every section"; exit 1; }
           # `make install <section>` exists only for the core's sections, so check must not suggest it here.
           printf '[demo]\ntool  pkg  no-such-tool\n[byhand]\ntool  manual  no-such-tool\n' > "$HOME/demo-plugin/deps.conf"
           mkdir -p "$HOME/demo-plugin/byhand"; touch "$HOME/demo-plugin/byhand/deps.sh"
@@ -485,6 +496,9 @@ jobs:
 
       - name: Install transient stream animation (Ctrl-C, sudo pause, 60-col PTY, NO_COLOR)
         run: ./tools/test-install-animation.sh
+
+      - name: make status (rows, panels, pins, units, sources, fonts, machine notes)
+        run: ./tools/test-status.sh
 
       # A wrong "not here" silently stops a tool installing.
       - name: tool_applies_here suppresses only a server whose toolchain is absent
@@ -1726,14 +1740,12 @@ jobs:
           # Comments stripped first: the file explains why the floor is gone.
           grep -v '^[[:space:]]*#' wezterm/deps.sh | grep -q 'MIN_VERSION' \
             && { echo "wezterm/deps.sh reads MIN_VERSION again"; bad=1; }
-          grep -q '^status_fonts()' lib/status.sh \
-            || { echo "lib/status.sh no longer defines status_fonts"; bad=1; }
-          grep -q 'status_fonts "\${scope\[@\]}"' lib/status.sh \
-            || { echo "status_all no longer calls status_fonts with its scope"; bad=1; }
-          # Only the provable half may count as drift; the carrier is unreadable off a wezterm tty.
-          grep -q '_drift_font' lib/status.sh \
-            || { echo "status_fonts records no drift at all -- the provable half should"; bad=1; }
-          [ $bad -eq 0 ] && echo "ok: no floor, and status_fonts asks only answerable questions"
+          # status_fonts itself is tested in tools/test-status.sh; this is that [wezterm] calls it.
+          # Captured first: grep -q under pipefail SIGPIPEs make.
+          st=$(make status wezterm)
+          grep -q 'wezterm/fonts: ' <<<"$st" \
+            || { echo "make status wezterm no longer runs status_fonts"; bad=1; }
+          [ $bad -eq 0 ] && echo "ok: no floor, and make status asks the font question"
           exit $bad
 
       # The committed .ttf files must exist while the config names them; a

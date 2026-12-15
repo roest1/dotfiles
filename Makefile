@@ -126,9 +126,19 @@ check: ## Verify enabled tools are present (optionally: make check <section>...)
 	@source "$(DOTFILES_DIR)/lib/run.sh" && run_check $(ARGS) || true
 	@$(if $(ARGS),:,$(PLUGINS) plugins_run check || true)
 
+# One row per section, then what is wrong with the command that fixes it, in the
+# same style as `make install`. Reads only: it never changes the machine.
+#   ✗  the machine is not what deps.conf says
+#   ⚠  it is, and something still needs you: a bypassed pin, a clone behind
+#   ·  worth knowing, nothing to fix
+# Name a section, or set VERBOSE=1, to see every link and tool in it.
 status: ## Sync status: is the machine what deps.conf says? (declared vs. actual)
-	@source "$(DOTFILES_DIR)/lib/status.sh" && status_all $(ARGS) || true
-	@$(if $(ARGS),:,$(PLUGINS) plugins_run status || true)
+	@source "$(DOTFILES_DIR)/lib/status.sh"; \
+	status_ui_init; \
+	trap 'status_ui_cleanup' EXIT; \
+	status_all $(ARGS) || true; \
+	$(if $(ARGS),:,( $(PLUGINS) plugins_run status ) || true); \
+	status_render || true
 
 plugins: ## Clone + install the plugins in ~/.config/dotfiles/plugins
 	@$(PLUGINS) plugins_fetch && plugins_run install
@@ -185,9 +195,17 @@ test: ## Run the Lua unit tests (no plugins, no network)
 		| tee "$${TMPDIR:-/tmp}/dotfiles-usage-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-usage-test.txt" || { echo "usage tests failed"; exit 1; }
 	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+		-c "luafile $(DOTFILES_DIR)/nvim/tests/keymaps_spec.lua" -c "qa!" 2>&1 \
+		| tee "$${TMPDIR:-/tmp}/dotfiles-keymaps-test.txt"
+	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-keymaps-test.txt" || { echo "keymap tests failed"; exit 1; }
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/plugins_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-plugins-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-plugins-test.txt" || { echo "plugin list and nvim-pack-lock.json disagree"; exit 1; }
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+		-c "luafile $(DOTFILES_DIR)/nvim/tests/web_formatters_spec.lua" -c "qa!" 2>&1 \
+		| tee "$${TMPDIR:-/tmp}/dotfiles-web-formatters-test.txt"
+	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-web-formatters-test.txt" || { echo "choosing Biome or prettier failed"; exit 1; }
 	@# The two readers of ~/.config/dotfiles/theme.conf. Both set XDG_CONFIG_HOME
 	@# to a scratch directory themselves, so neither sees this machine's picks.
 	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \

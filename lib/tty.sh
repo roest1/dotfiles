@@ -135,7 +135,8 @@ install_ui_resume() {
 # fixed body so it declines when any line would wrap; `make install` streams
 # arbitrary step output in an ephemeral drawer (`lib/install_ui.sh`), so it
 # turns off terminal auto-wrap (`TTY_NOWRAP` / `TTY_WRAP`, restored in its
-# trap) instead of declining on narrow terminals. `make status` stays plain.
+# trap) instead of declining on narrow terminals. `make status` shares
+# the install rows and panels but has nothing to animate: it takes seconds.
 #
 # The budget is a TOTAL, not a per-character delay. The obvious spelling --
 # 50ms a character, as the React components this came from do -- gets slower

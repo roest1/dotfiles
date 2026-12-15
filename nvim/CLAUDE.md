@@ -15,12 +15,13 @@ Run `:checkhealth external` to verify tool availability — logic in `lua/extern
 **JavaScript tools run under bun, with no node**, except one: mermaid-cli, in
 `diagrams/package.json`, which `:Render` uses to draw Mermaid blocks where there is a
 node, and which `[wezterm]` installs, not `[nvim]`. It does not run on bun; see
-`diagrams/README.md` before changing that. The six JS language servers and `prettier`
+`diagrams/README.md` before changing that. The six JS language servers, `prettier` and Biome
 live in `lsp-servers/package.json`, installed by `bun` and run as `bun <path>`: servers via
-explicit `cmd` overrides in `lua/external/lsp_servers.lua`, prettier via the `formatters`
-block in `plugins/formatter.lua`. Mason was removed because it installs npm packages by
+explicit `cmd` overrides in `lua/external/lsp_servers.lua`, the two formatters via
+`lua/external/web_formatters.lua`, which picks Biome where the project has a `biome.json` and
+runs the project's own copy of either before this repo's. Mason was removed because it installs npm packages by
 shelling out to `npm`, which only exists if node does. Prettier's `--stdin-filepath` exits
-0 and writes *nothing* under bun while working under node, which is why `formatter.lua` uses
+0 and writes *nothing* under bun while working under node, which is why `web_formatters.lua` uses
 `--write` on a temp file. Don't "tidy" it back to stdin. The server args are not uniform
 (`bash-language-server` wants `start`, not `--stdio`); `lsp-servers/verify.ts` proves each
 with a real LSP handshake.
@@ -152,7 +153,7 @@ the session. `theme` (in bash) picks which family the lane maps to.
 - Leader key MUST be set before any plugins load (done in `init.lua` before any `require`)
 - Plugin files return `{ add, setup, build }`; the header of `plugins/init.lua` defines the three
 - LSP servers are defined in `lua/external/lsp_servers.lua` (a plain table, kept out of the plugin spec so `nvim/tests/lsp_servers_spec.lua` can assert on it under `--clean`) and wired up in `lua/external/plugins/lsp.lua`. There is no Mason: native servers are declared in `../deps.conf`, JS ones in `lsp-servers/package.json` and run as `bun <path>` via explicit `cmd` overrides. TypeScript's `tsc` (TS 7, native) also comes from `lsp-servers/package.json` but runs as the platform binary directly, with no runtime
-- Formatters are configured in `lua/external/plugins/formatter.lua` (conform.nvim) by filetype
+- Formatters are configured in `lua/external/plugins/formatter.lua` (conform.nvim) by filetype; Biome or prettier is the project's choice (`lua/external/web_formatters.lua`, `nvim/tests/web_formatters_spec.lua`)
 - There is no lint plugin. Lint is a language server's diagnostics (`ruff` for Python, `sqruff` for SQL, shellcheck through `bashls`); nvim-lint was removed in 2026-11 when its one linter, ruff, moved to `ruff server`
 - `plugins/lsp.lua` enables a server only if its binary is on PATH, so a machine that has not run `make install nvim` degrades instead of erroring; `:checkhealth external` names what is off
 - There is no completion plugin. Completion is nvim's own (`vim.lsp.completion.enable` with `autotrigger`, set up in `plugins/lsp.lua`), which opens on a server's trigger characters. `blink.cmp` sat in the list as `enabled = false` from 2026-06 to 2026-10 and was deleted rather than kept off
