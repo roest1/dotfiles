@@ -32,3 +32,11 @@
 	required = true
 [init]
 	defaultBranch = main
+; When main has diverged from the remote, replay local commits on top instead
+; of stopping with "Need to specify how to reconcile divergent branches".
+; Safe because local commits on main are unpushed; a conflict still stops.
+; autoStash sets uncommitted changes aside for the replay and restores them.
+[pull]
+	rebase = true
+[rebase]
+	autoStash = true
