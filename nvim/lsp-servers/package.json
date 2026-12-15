@@ -6,7 +6,7 @@
   "dependencies": {
     "@biomejs/biome": "^2.6.10",
     "bash-language-server": "^5.8.1",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "typescript": "^7.0.2",
     "vscode-langservers-extracted": "^4.10.0",
     "yaml-language-server": "^2.0.0"
