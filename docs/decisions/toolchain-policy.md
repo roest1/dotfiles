@@ -128,8 +128,7 @@ rewrite. `make status` reports the *effective* value, as dnf resolves it after a
 drop-in.
 
 It lives in `[bash]` rather than in a section of its
-own. A section with no link and no tool is a section the `dots` console treats as
-doing nothing, and no machine would opt out of this anyway.
+own. That section would have no link and no tool, and no machine would opt out of this anyway.
 
 ## What is not a provider
 
@@ -174,7 +173,7 @@ rule makes on purpose: the distro's security stream is tier 1's screen.
 | Lane | Screened by | State |
 | --- | --- | --- |
 | `nvim/lsp-servers/yarn.lock` (bun's tree, regenerated) | Dependabot | working — see `.github/dependabot.yml` |
-| `tui/Cargo.lock` | Dependabot | working, alerts and monthly version PRs (`cargo` in `dependabot.yml`) |
+| the TUIs' `Cargo.lock` | Dependabot, in roest1/theme-tui and roest1/github-tui | working, monthly version PRs there |
 | GitHub Actions | Dependabot | working |
 | `mise.toml` / `mise.lock` | Renovate (`renovate.json`), version bumps only | configured; needs the Renovate GitHub app on the repo. No advisory database covers these as CLI tools |
 | distro packages | the distro | `dnf updateinfo --security` / `apt list --upgradable` |

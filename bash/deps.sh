@@ -25,8 +25,7 @@ ensure_local_bin_on_path
 # dnf: one setting, max_parallel_downloads, through dnf's own setter. System
 # config, sudo only when the value is wrong, a no-op without dnf -- and here
 # because every machine installs
-# [bash]. A section of its own would declare no link and no tool, which the
-# `dots` console treats as a section that does nothing.
+# [bash]. A section of its own would declare no link and no tool.
 ensure_dnf_parallel || true
 
 # ── fzf: no version floor any more ───────────────────────────────────────────

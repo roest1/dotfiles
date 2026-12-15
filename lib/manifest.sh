@@ -61,13 +61,18 @@ manifest_sections() {
 # someone rewriting .gitignore. Inside the tree it would be protected only by a
 # rule that `git add -f` overrides.
 #
-# Absent — the normal case, and every fresh machine — means EVERY section. The
-# catalogue stays the default; this file only ever narrows it.
+# One name a line. A commented name is off: the same idiom as deps.conf, because
+# there is no second one worth learning. A name that is in neither form is
+# decided by the `*` line, which stands for every section the file does not name:
 #
-# Seed it with the command that prints exactly this list:
-#   mkdir -p ~/.config/dotfiles && make sections > ~/.config/dotfiles/sections
-# then comment out what this machine does not want. Commenting, the same idiom
-# as deps.conf, because there is no second one worth learning.
+#   *      on. A section added to deps.conf later arrives on.
+#   # *    off. The machine runs what it names and nothing arrives unasked.
+#   (no * line)   off, as `# *`. That is a file from before 2026-12, or one
+#          written by hand to narrow a machine, and both meant "exactly these".
+#
+# So deleting a name does not skip it where `*` is live. No file at all is every
+# section. `make install` and `make link` write the file and keep it complete
+# (lib/machine.sh); nothing here depends on their having run.
 #
 # `-` rather than `:-`: set to the EMPTY string, there is no file, so every
 # section runs. lib/plugins.sh sets it per plugin, to sections.<name> beside this
@@ -75,30 +80,59 @@ manifest_sections() {
 # would skip all of the plugin's.
 DOTFILES_SECTIONS_FILE="${DOTFILES_SECTIONS_FILE-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/sections}"
 
-manifest_enabled() {
-  local raw line
+# Sort the file's lines into SECTIONS_ON and SECTIONS_OFF (space-padded lists, so
+# " $name " matches whole names), SECTIONS_NEW (on, off, or empty with no * line)
+# and SECTIONS_BAD (live lines that cannot be a name). A comment of more than one
+# word is prose, and ## lines are lib/machine.sh's.
+# shellcheck disable=SC2034  # read by lib/machine.sh too
+sections_read() {
+  SECTIONS_ON=" " SECTIONS_OFF=" " SECTIONS_NEW="" SECTIONS_BAD=()
+  if [[ ! -f "$DOTFILES_SECTIONS_FILE" ]]; then SECTIONS_NEW=on; return 0; fi
 
-  if [[ ! -f "$DOTFILES_SECTIONS_FILE" ]]; then
-    manifest_sections
-    return 0
-  fi
-
+  local raw line off
   while IFS= read -r raw || [[ -n "$raw" ]]; do
-    line="${raw%%#*}"
+    line="${raw#"${raw%%[![:space:]]*}"}"
+    off=0
+    if [[ "$line" == '#'* ]]; then off=1 line="${line#\#}"; fi
+    line="${line%%#*}"
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     [[ -z "$line" ]] && continue
 
-    # A name that is not in the manifest is a typo, and a typo that silently
-    # installs nothing is the failure this file exists to prevent. Said on
-    # stderr so it cannot land in `make sections`'s output or in a pipe CI
-    # greps; the names that ARE real still run.
-    if manifest_has_section "$line"; then
-      printf '%s\n' "$line"
+    if [[ "$line" == '*' ]]; then
+      if (( ! off )); then SECTIONS_NEW=on; elif [[ -z "$SECTIONS_NEW" ]]; then SECTIONS_NEW=off; fi
+    elif [[ "$line" == *[[:space:]]* ]]; then
+      (( off )) || SECTIONS_BAD+=("$line")
+    elif (( off )); then
+      SECTIONS_OFF+="$line "
     else
-      echo "warning: $DOTFILES_SECTIONS_FILE names '$line', which is not a section in deps.conf" >&2
+      SECTIONS_ON+="$line "
     fi
   done < "$DOTFILES_SECTIONS_FILE"
+}
+
+# This machine's sections, in deps.conf's order.
+manifest_enabled() {
+  local s all=" " name
+  sections_read
+  while IFS= read -r s; do
+    all+="$s "
+    if [[ "$SECTIONS_ON" == *" $s "* ]]; then
+      printf '%s\n' "$s"
+    elif [[ "$SECTIONS_NEW" == on && "$SECTIONS_OFF" != *" $s "* ]]; then
+      printf '%s\n' "$s"
+    fi
+  done < <(manifest_sections)
+
+  # A name that is not in the manifest is a typo, and a typo that silently
+  # installs nothing is the failure this file exists to prevent. Said on stderr
+  # so it cannot land in a pipe CI greps; the names that ARE real still run.
+  local -a live
+  read -ra live <<<"$SECTIONS_ON"
+  for name in ${live[@]+"${live[@]}"} ${SECTIONS_BAD[@]+"${SECTIONS_BAD[@]}"}; do
+    [[ "$all" == *" $name "* ]] && continue
+    echo "warning: $DOTFILES_SECTIONS_FILE names '$name', which is not a section in deps.conf" >&2
+  done
 }
 
 # The sections a command should act on: the ones asked for, or this machine's

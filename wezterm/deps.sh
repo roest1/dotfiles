@@ -172,8 +172,6 @@ cat <<'EOF'
     wezfurlong/wezterm-nightly instead (https://wezterm.org/install/linux.html):
 
 EOF
-# Quoted echo, not heredoc text: dots' sudo scan (tui/dots/src/repo.rs) skips
-# quoted strings as printed advice but reads a heredoc line as a call.
 echo "      sudo dnf copr enable roest1/wezterm-daily"
 echo "      sudo dnf install wezterm"
 cat <<'EOF'

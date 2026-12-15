@@ -17,7 +17,7 @@ interchangeable, and choosing the wrong one costs either the pin or the privacy.
 | For | public pieces you want identical everywhere | private things that cannot be in a public tree |
 
 **Default is everything on.** A component arrives on every machine. Opting out is per
-machine and never a tracked diff: leave the section out of `~/.config/dotfiles/sections`,
+machine and never a tracked diff: comment the section out of `~/.config/dotfiles/sections`,
 or `git config submodule.<name>.update none`. An opt-in list would have to be rewritten
 on every new machine, which is the drift this repo exists to remove.
 
@@ -64,12 +64,10 @@ In this repo, in one commit:
 
 ## A library shared by components is a Cargo dependency, not a submodule
 
-`roest1/tui-core` is used by `dots` here and by theme-tui and github-tui. Each declares
+`roest1/tui-core` is used by theme-tui and github-tui. Each declares
 `tui-core = { git = "https://github.com/roest1/tui-core", branch = "main" }`, identically,
-and each `Cargo.lock` pins the commit. Nested submodules would check it out twice at two
-paths, which Cargo treats as two crates (`dots` pushes theme-tui's screen onto its own
-stack, so their types must match), and Dependabot cannot bump a nested pin. Dependabot's
-cargo ecosystem bumps a git dependency's lock to its branch head.
+and each `Cargo.lock` pins the commit. Nested submodules would check it out twice, and
+Dependabot cannot bump a nested pin. Dependabot's cargo ecosystem bumps a git dependency's lock to its branch head.
 
 ## What a plugin must have
 

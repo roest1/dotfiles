@@ -500,6 +500,10 @@ jobs:
       - name: make status (rows, panels, pins, units, sources, fonts, machine notes)
         run: ./tools/test-status.sh
 
+      # The files are people's own: what a sync must not drop, move or turn on.
+      - name: The files in ~/.config/dotfiles are completed, never overwritten
+        run: ./tools/test-machine.sh
+
       # A wrong "not here" silently stops a tool installing.
       - name: tool_applies_here suppresses only a server whose toolchain is absent
         run: |
@@ -1903,7 +1907,6 @@ jobs:
           exit $fail
 
   # ── the Rust TUIs ──────────────────────────────────────────────────────────
-  # fmt and clippy are gates: a warning nobody fails on is a warning nobody reads.
   tui:
     name: tui (rust)
     needs: changes
@@ -1913,20 +1916,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: true
-      - name: Toolchain
-        run: rustup component add rustfmt clippy
-      - name: Format
-        working-directory: tui
-        run: cargo fmt --all --check
-      - name: Clippy
-        working-directory: tui
-        run: cargo clippy --all-targets --locked -- -D warnings
-      - name: Tests
-        working-directory: tui
-        run: cargo test --locked
-      - name: Release build
-        working-directory: tui
-        run: cargo build --release --locked
       # The submodules run their own fmt, clippy and test suites. Here we prove
       # what dotfiles depends on: theme builds and passes its tests (its prompt
       # test reads ps1/ two levels up), and github builds and launches at the

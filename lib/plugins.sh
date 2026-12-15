@@ -20,8 +20,8 @@
 #
 # Which of a plugin's sections a machine runs is machine-local too, in
 # ~/.config/dotfiles/sections.<name>, with the same rules as the core's
-# ~/.config/dotfiles/sections: no file means every section, a file means exactly
-# the names in it.
+# ~/.config/dotfiles/sections (lib/manifest.sh). `make install` and `make link`
+# write it and keep it complete (lib/machine.sh).
 #
 # The core works with ZERO plugins: no file means no plugins, and a plugin that
 # cannot be cloned -- no access, no network -- is skipped with a message, never
@@ -35,6 +35,8 @@ HERE_PLUGINS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOTFILES_CORE="$(cd "$HERE_PLUGINS/.." && pwd)"
 # shellcheck source=./tty.sh
 source "$HERE_PLUGINS/tty.sh"
+# shellcheck source=./machine.sh
+source "$HERE_PLUGINS/machine.sh"
 DOTFILES_PLUGINS_FILE="${DOTFILES_PLUGINS_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/plugins}"
 DOTFILES_PLUGIN_SECTIONS="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/sections"
 DOTFILES_PLUGIN_HOME="${DOTFILES_PLUGIN_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/plugins}"
@@ -74,6 +76,9 @@ plugins_fetch() {
     install_ui_pause
     local clone_rc=0
     git clone --quiet "$url" "$dir" 2>/dev/null || clone_rc=$?
+    if [[ -f "$dir/deps.conf" ]]; then
+      machine_sync_sections "$dir/deps.conf" "$DOTFILES_PLUGIN_SECTIONS.$name" "$name"
+    fi
     install_ui_resume
     if (( clone_rc != 0 )); then
       echo "  ↷  plugin $name: could not clone $url (no access, or offline) — skipped"
@@ -86,7 +91,7 @@ plugins_fetch() {
 #
 # DOTFILES_SECTIONS_FILE points at the plugin's OWN file, sections.<name>: the
 # core's names core sections, and read against a plugin's manifest it would
-# select none of them (see lib/manifest.sh). To skip a plugin, remove its line.
+# select none of them (see lib/manifest.sh). To skip a plugin, comment its line out.
 plugins_run() {
   local verb="$1" name url dir rc=0
   local own_ui=0

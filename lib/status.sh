@@ -654,6 +654,15 @@ status_machine() {
     fi
   fi
 
+  # Merged into ~/.bash_local on 2026-12-15. bashrc still reads it, so a machine
+  # keeps its secrets until someone moves them; drop both once no machine has one.
+  # The old file goes in a separate step, after a new shell has proved the move.
+  if [[ -f "$HOME/.bash_password_commands" ]]; then
+    # shellcheck disable=SC2088  # text for a person, not a path
+    _st_warn "old secrets file" "~/.bash_password_commands is now part of ~/.bash_local" \
+      "(umask 077; { echo; cat ~/.bash_password_commands; } >> ~/.bash_local) && chmod 600 ~/.bash_local"$'\036'"then, once a new shell works: rm ~/.bash_password_commands"
+  fi
+
   broken="$(find "$HOME/.local/bin" -maxdepth 1 -xtype l -printf '%f\n' 2>/dev/null | sort | paste -sd' ')"
   [[ -n "$broken" ]] && _st_note "broken link(s) in ~/.local/bin: ${broken// /, }"
   return 0

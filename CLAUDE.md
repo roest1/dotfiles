@@ -20,7 +20,7 @@ installs. Docs for a pillar live next to its code; this file holds only what cro
 | `[uv]` | Astral's self-updating uv and its config | "Providers" below |
 | `[nvim]` | the editor, its plugins and language servers | [`nvim/CLAUDE.md`](nvim/CLAUDE.md) |
 | `[wezterm]` | the terminal, Science Gothic Mono, the `mux` domain, what nvim needs to draw pictures in it | [`wezterm/CLAUDE.md`](wezterm/CLAUDE.md) |
-| `[tui]` | Rust TUIs: `dots`, plus `theme` (roest1/theme-tui at `tui/theme`) and `github` (roest1/github-tui at `tui/github`) | [`tui/CLAUDE.md`](tui/CLAUDE.md) |
+| `[tui]` | Rust TUIs: `theme` (roest1/theme-tui at `tui/theme`) and `github` (roest1/github-tui at `tui/github`) | [`tui/CLAUDE.md`](tui/CLAUDE.md) |
 | `[claude]` | Claude Code settings and hooks | the `[claude]` comment block in `deps.conf` |
 | `[git-autofetch]` | a timer that fetches and prunes (never pulls) this clone, its plugins and `~/github`, and says when a machine is behind | the `[git-autofetch]` comment block in `deps.conf` |
 
@@ -36,13 +36,18 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
   bootstrap.sh edits. If you are editing those to add a tool, you're doing it wrong.
 - **Toggling is commenting.** No `WITHOUT=` flag, no profiles, no "areas"; that abstraction
   was removed because it earned nothing over a section named after the program.
-- **Skipping a section on ONE machine goes in `~/.config/dotfiles/sections`**, never in
-  `deps.conf`, where it would be a tracked diff. Seed it with
-  `make sections > ~/.config/dotfiles/sections`. Absent means every section; present means
-  exactly the names in it, so a section added later arrives **off** there. Naming a section
+- **Skipping a section on ONE machine is commenting its line in
+  `~/.config/dotfiles/sections`**, never in `deps.conf`, where it would be a tracked diff.
+  Deleting the line does not skip it: the file's `*` line decides for every section it does
+  not name, on (`*`) or off (`# *`, and a file with no `*` line). Naming a section
   (`make install claude`) always wins. An unknown name warns; an all-commented file refuses
-  rather than falling through to "all". `make status` names the sections it skipped. `dots`
-  writes this file and shows which of the two states is in force ([`tui/CLAUDE.md`](tui/CLAUDE.md)).
+  rather than falling through to "all". `make status` names the sections it skipped.
+- **`lib/machine.sh` keeps the files in `~/.config/dotfiles` complete** (`make install`,
+  `make link`, `make config`). It owns the lines that start with `##` and never touches
+  another. It adds a new section as the `*` line says, and never turns on one a machine was
+  running without: a work box narrows itself this way. A new `theme.conf` key is listed
+  behind `##` with its default, not written live, because a live line would hold the machine
+  to that default after the repo's changes. `plugins` gets no names: this repo is public.
 - **Plugins are other repos run through this engine** (`lib/plugins.sh`): a git repo with
   its own `deps.conf`, listed per machine in `~/.config/dotfiles/plugins` (machine-local,
   because the list names private repos). Every path resolves from `MANIFEST_ROOT`, the
@@ -185,8 +190,9 @@ Python upgrade broke.
   repo or under `~/.config/nvim` (a symlink into it). One machine's zero is one machine's
   evidence.
 - **Machine-local config lives in `$HOME`, never in the work tree:** `~/.bash_local`
-  (per-machine paths and exports) and `~/.bash_password_commands` (secrets), optionally
-  sourced by `bashrc` and deliberately absent from `deps.conf`. Don't "tidy" them into
-  `bash/` with a `.gitignore` entry; outside the tree git cannot see them at all.
+  (per-machine paths, exports and secrets), optionally sourced by `bashrc` and deliberately
+  absent from `deps.conf`. Don't "tidy" it into `bash/` with a `.gitignore` entry; outside
+  the tree git cannot see it at all. Secrets had their own `~/.bash_password_commands` until
+  2026-12-15; `bashrc` still reads one and `make status` says how to merge it.
 - **The README is concise**: install, pillars, layout, machine-local config. Explanations
   belong in a `CLAUDE.md` next to the code or in `docs/decisions/`.
