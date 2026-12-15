@@ -238,7 +238,7 @@ if [[ "$TARGET" == install && -f "$PLUGINS_FILE" ]] &&
       # gh took the admin:public_key scope to upload the key, and the token
       # KEEPS it. Decided 2026-11-25: `github` is to manage the account's keys
       # and would otherwise have to ask for the scope each time. What that
-      # costs, and how to hand it back, is in git/GITHUB_SETUP.md.
+      # costs, and how to hand it back, is in git/SSH_KEYS.md.
     else
       echo "  GitHub still does not accept a key from this machine — the plugin"
       echo "  will be skipped. Afterwards: gh auth login -h github.com -p ssh && make install"
