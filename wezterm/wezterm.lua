@@ -134,8 +134,8 @@ palette = themed(THEME["shell.colors"]) or palette
 -- it wears. That asymmetry is the whole shape of what follows.
 --
 --   BASE    config.font, swapped per window by the update-status handler at the
---           bottom of this file. It follows the FOCUSED pane: a Claude pane
---           pins `claude`, an nvim pane gets `ui`, anything else gets `shell`.
+--           bottom of this file. It follows the active TAB: one with an agent
+--           pane gets `claude`, else one with nvim gets `ui`, else `shell`.
 --           This is the lane carrying the compromise -- see the note there.
 --
 --   SGR 5   "slow blink", pinned to rate 0 below so it never animates, which
@@ -166,9 +166,9 @@ local FONT_STATE = CONFIG_HOME .. "/wezterm/fonts.conf"
 -- that neither has anything to do with `shell` or `claude`.
 --
 -- `nvim.ui` is NOT "oil". Oil is the most visible thing it draws, but the lane
--- is the window's base font while nvim holds focus, so it is also telescope,
--- the statusline, the gutter and every float. Naming it after oil would have
--- read as a promise that changing it leaves the statusline alone.
+-- is the window's base font while the tab has nvim and no agent, so it is also
+-- telescope, the statusline, the gutter and every float. Naming it after oil
+-- would have read as a promise that changing it leaves the statusline alone.
 local DEFAULT_FONTS = {
 	shell = "0xProto Nerd Font",
 	["nvim.ui"] = "0xProto Nerd Font",
@@ -293,7 +293,7 @@ local function apply(config)
 
 	-- The BASE lane's starting value. `shell` is what a pane that is neither Claude
 	-- nor nvim gets, and it is also what every window opens with before the first
-	-- update-status tick resolves the focused pane. Defaults to 0xProto Nerd Font,
+	-- update-status tick resolves the active tab. Defaults to 0xProto Nerd Font,
 	-- installed by wezterm/deps.sh. On a machine without it, the fallback chain
 	-- (plus wezterm's always-appended bundled fonts, including Symbols Nerd Font
 	-- for glyphs) keeps the terminal working — just in JetBrains Mono instead.
@@ -1132,33 +1132,33 @@ end)
 -- (with the live status appended) — that's what shows in the GNOME window
 -- switcher, keeping multiple Jarvis terminals tellable apart.
 
--- ─── The BASE lane: follow the focused pane ──────────────────────────────────
+-- ─── The BASE lane: follow the active tab ────────────────────────────────────
 --
--- This is where the compromise lives, and it is worth stating plainly rather
--- than discovering it later. wezterm has no per-pane font. The Pane object can
--- IDENTIFY a pane perfectly well — get_foreground_process_name, get_user_vars,
--- get_title are all there and all cheap — but the only thing that can carry a
--- font is the window, via set_config_overrides. So this resolves the base font
--- from whichever pane currently has focus and applies it window-wide.
+-- wezterm has no per-pane font. The Pane object can IDENTIFY a pane perfectly
+-- well — get_foreground_process_name, get_user_vars, get_title are all there and
+-- all cheap — but the only thing that can carry a font is the window, via
+-- set_config_overrides. So one font has to do for every pane on screen, and the
+-- only question is what picks it.
 --
--- What that buys, and what it costs:
+-- The TAB picks it, never the focused pane. Two fonts rarely share a cell size
+-- (Liberation Mono fits 66 rows where 0xProto fits 50), so a swap re-grids the
+-- window and every program in it gets a SIGWINCH. Until 2026-12-15 the focused
+-- pane picked, and each Ctrl+hjkl between a Claude pane and a shell resized all
+-- of them. What a tab contains does not change when focus moves inside it.
 --
---   Tabs are exact.       Only one pane in a tab is focused, so switching tabs
---                         between Claude and a shell lands on the right font.
+--   One pane in the tab   gets its own lane's font.
 --
---   Splits are not.       Two panes side by side share one base font, and it is
---                         the focused pane's. Focus the shell in a Claude/shell
---                         split and the Claude pane picks up the shell font
---                         until you focus back.
+--   A split               shares one: `claude` if any pane is an agent, else
+--                         `nvim.ui` if any is nvim, else `shell`. So a shell
+--                         beside Claude wears the claude font. Starting or
+--                         quitting the program that decides it still re-grids.
 --
---   nvim doesn't care.    Which is the point of the SGR 5 lane: file text is
---                         per-cell, so it stays in `editor` whether nvim's pane
---                         is focused, unfocused, or sharing a split. Only nvim's
---                         CHROME rides this lane.
+--   nvim's file text      is per cell (the SGR 5 lane), so it stays in `editor`
+--                         whatever shares the tab. Only nvim's CHROME rides here.
 --
--- Order matters. Claude is tested first because a Claude pane that has shelled
--- out to nvim reports nvim as its foreground process — the ✳ in its title is
--- what still gives it away, and the pin has to win.
+-- Agents are tested first because a Claude pane that has shelled out to nvim
+-- reports nvim as its foreground process — the ✳ in its title is what still
+-- gives it away, and the pin has to win.
 
 -- ─── Reader mode: side gutters ───────────────────────────────────────────────
 --
@@ -1177,31 +1177,42 @@ end)
 -- on every apply. If one percentage stops being right across two displays, THAT
 -- derivation is the fallback, not more levels.
 --
--- The gutters RIDE THE AGENT/READER LANE. They are applied only while the
--- focused pane is Claude Code (`is_claude_pane`) or Antigravity (`is_agy_pane`),
--- so a shell or an nvim tab keeps the full width it wants — a wide `git log`, a
+-- The gutters RIDE THE AGENT/READER LANE. They are applied only while the active
+-- tab holds Claude Code (`is_claude_pane`) or Antigravity (`is_agy_pane`), so a
+-- shell or an nvim tab keeps the full width it wants — a wide `git log`, a
 -- side-by-side diff and oil's column are all worse narrowed, and only chat
 -- prose is hurt by the long line.
 --
--- That is a FOLLOW, not a per-pane apply, and the difference shows up in
--- splits. set_config_overrides is a window-level API and wezterm has no
--- per-pane padding, so this inherits the base font lane's compromise exactly
--- (see the block above): tabs are exact, because only one pane in a tab has
--- focus — but in an agent/shell split the gutters belong to whichever pane you
--- focused last, and the whole window reflows when you cross between them.
--- Reader mode is therefore for a full-window agent tab; in a split it works,
--- it just moves under you.
+-- The tab decides, not the focused pane, for the reason in the block above:
+-- padding resizes the PTY just as a font swap does. set_config_overrides is a
+-- window-level API and wezterm has no per-pane padding, so in an agent/shell
+-- split the gutters sit at the window's edges whichever pane has focus. Reader
+-- mode is for a full-window agent tab; in a split it works, and holds still.
 --
--- Padding is the more expensive of the two overrides to flip, and it is worth
--- knowing before this feels like a bug: a font swap re-renders, but a padding
--- change resizes the PTY. Every program in the window gets a SIGWINCH and
--- reflows its scrollback. Alt-tabbing between an agent tab and a shell tab is
--- now a resize each way. That is the price of the follow, and it is why the
--- gutters go no wider than they have to.
+-- Switching between an agent tab and a shell tab is still a resize each way.
+-- That is the price of the follow, and it is why the gutters go no wider than
+-- they have to.
 local PAD_LEVELS = { 0, 15, 25 }
 
 local function pad_index(window)
 	return tonumber(wezterm.GLOBAL["pad_" .. tostring(window:window_id())]) or 1
+end
+
+-- What the active tab holds: `agent`, `nvim`, both or neither. `pane`, the one
+-- the event came with, stands in when the window has no tab to ask.
+local function tab_contents(window, pane)
+	local tab = window:active_tab()
+	local agent, nvim = false, false
+	for _, p in ipairs(tab and tab:panes() or { pane }) do
+		local title = p:get_title() or ""
+		local proc = p:get_foreground_process_name() or ""
+		if is_agent_pane(title, proc) then
+			agent = true
+		elseif proc:find(NVIM_PROC, 1, true) ~= nil then
+			nvim = true
+		end
+	end
+	return agent, nvim
 end
 
 local function apply_overrides(window, pane)
@@ -1209,22 +1220,15 @@ local function apply_overrides(window, pane)
 		return
 	end
 
-	local title, proc = "", ""
-	if pane ~= nil then
-		title = pane:get_title() or ""
-		proc = pane:get_foreground_process_name() or ""
-	end
-
 	-- Resolved ONCE and reused for both overrides, rather than asked again down
-	-- in the padding block. Two calls could not disagree today, but they are two
-	-- places to keep in step the moment either grows a condition — and the font
-	-- lane and the gutter lane being the same lane is the whole feature.
-	local reader = is_agent_pane(title, proc)
+	-- in the padding block: the font lane and the gutter lane being the same
+	-- lane is the whole feature.
+	local reader, nvim = tab_contents(window, pane)
 
 	local want
 	if reader then
 		want = FONTS.claude
-	elseif proc:find(NVIM_PROC, 1, true) ~= nil then
+	elseif nvim then
 		want = FONTS["nvim.ui"]
 	else
 		want = FONTS.shell
@@ -1252,9 +1256,9 @@ local function apply_overrides(window, pane)
 	--
 	-- `reader` is in the value SEPARATELY from `want`, which looks redundant and
 	-- is not. `want` is only a proxy for the lane — it is FONTS.claude on an
-	-- agent pane — and the proxy collapses the moment two lanes are assigned the
+	-- agent tab — and the proxy collapses the moment two lanes are assigned the
 	-- same font, which `theme` lets you do and which costs nothing until now.
-	-- With both lanes on one family, moving focus shell → agent would leave
+	-- With both lanes on one family, switching tabs shell → agent would leave
 	-- `want` unchanged, match the cache, and return: the font would be right
 	-- (it already was) and the gutters would silently never appear. The bug
 	-- would look like "reader mode stopped working" and point at nothing.
@@ -1275,7 +1279,7 @@ local function apply_overrides(window, pane)
 	-- override this config sets is decided here, in this function; if a third
 	-- one appears it goes in this table too, not in a second call somewhere else.
 	--
-	-- Level 0 and a non-agent pane both set no window_padding key AT ALL rather
+	-- Level 0 and a tab with no agent both set no window_padding key AT ALL rather
 	-- than restating wezterm's default, so "off" means the default whatever the
 	-- default becomes.
 	local overrides = { font = base_face(want) }
@@ -1316,12 +1320,12 @@ table.insert(config.keys, {
 		wezterm.GLOBAL["pad_" .. tostring(window:window_id())] = next_index
 		apply_overrides(window, pane)
 
-		-- The level is set whether or not THIS pane is Claude: refusing on a
-		-- non-Claude pane would leave you unable to arm it from the shell tab you
+		-- The level is set whether or not THIS tab has an agent: refusing without
+		-- one would leave you unable to arm it from the shell tab you
 		-- happen to be in. No toast says which level you landed on. It used to,
 		-- but GNOME keeps a notification up until it is dismissed (the timeout is
 		-- a hint it ignores), and the window resizing is answer enough. From a
-		-- shell tab nothing moves until a Claude pane has focus.
+		-- shell tab nothing moves until a tab with an agent is active.
 	end),
 })
 
