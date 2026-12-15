@@ -22,7 +22,7 @@ fn main() -> std::io::Result<()> {
             println!("~/.config/dotfiles/sections — never to deps.conf.");
             println!();
             println!("  j/k move · h/l close/open · gg/G ends");
-            println!("  ctrl-d/u page · enter run or open · space toggle · q quit");
+            println!("  ctrl-d/u page · enter run or open · space toggle · - back · ctrl-c quit");
         }
         _ => app::run(Box::new(Console::new()))?,
     }
