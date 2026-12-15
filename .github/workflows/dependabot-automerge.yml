@@ -1,0 +1,61 @@
+name: dependabot submodule automerge
+
+# Auto-merge Dependabot bump PRs for our own submodules:
+#   - ps1            (roest1/PS1)
+#   - wezterm/fonts  (roest1/fonts)
+#   - tui/github     (roest1/github-tui)
+#   - tui/theme      (roest1/theme-tui)
+#
+# Each of those repos is ours and runs its own CI on main, and this repo's
+# `ci ok` gate still runs and must pass before GitHub merges the PR.
+# Third-party ecosystems (bun, cargo, github-actions) stay manual.
+#
+# Uses pull_request_target because Dependabot's pull_request token is
+# read-only and cannot enable auto-merge. No PR code is checked out or run:
+# the job only inspects the changed file list via the GitHub API and calls
+# `gh pr merge --auto --merge`.
+#
+# Requires "Allow auto-merge" enabled in this repository's GitHub settings.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  automerge:
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable auto-merge for allowed submodule bumps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          if [[ -z "$files" ]]; then
+            echo "no files in PR #$PR; skipping"
+            exit 0
+          fi
+          while IFS= read -r f; do
+            case "$f" in
+              ps1 | wezterm/fonts | tui/github | tui/theme) ;;
+              *)
+                echo "PR #$PR touches '$f' (not in auto-merge allowlist); skipping"
+                exit 0
+                ;;
+            esac
+          done <<<"$files"
+          echo "all files in PR #$PR are in the submodule allowlist:"
+          echo "$files" | sed 's/^/  /'
+          gh pr merge --auto --merge "$PR" --repo "$REPO"

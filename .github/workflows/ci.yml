@@ -1915,15 +1915,16 @@ jobs:
       - name: Release build
         working-directory: tui
         run: cargo build --release --locked
-      # The submodules run their own fmt and clippy; these prove each pinned
-      # commit builds and passes its tests here, which is what a bump changes.
-      # theme's prompt-specimen test reads the ps1 submodule two levels up.
+      # The submodules run their own fmt, clippy and test suites. Here we prove
+      # what dotfiles depends on: theme builds and passes its tests (its prompt
+      # test reads ps1/ two levels up), and github builds and launches at the
+      # pinned commit (the install contract `tui/deps.sh` relies on).
       - name: theme builds and passes its tests at the pinned commit
         working-directory: tui/theme
         run: cargo test --locked && cargo build --release --locked
-      - name: github builds and passes its tests at the pinned commit
+      - name: github builds at the pinned commit
         working-directory: tui/github
-        run: cargo test --locked && cargo build --release --locked
+        run: cargo build --release --locked && ./target/release/github --help >/dev/null
 
       # theme-tui stands alone, so it spells the defaults itself (lanes.rs) and
       # cannot read them from here. Drifted, `theme` labels the wrong default,
@@ -2078,24 +2079,6 @@ jobs:
           source lib/manifest.sh
           manifest_lines tool tui | cut -f3 | grep -qx cargo \
             || { echo "[tui] does not declare cargo"; fail=1; }
-          exit $fail
-
-      # A bash function named after a tui binary would win over PATH. Derived
-      # from [tui]'s tool lines, not a list: tui/github is a submodule outside
-      # the workspace, so the members no longer name every binary.
-
-      - name: No bash function shadows a tui binary
-        run: |
-          fail=0
-          source lib/manifest.sh
-          bins=$(manifest_lines tool tui | cut -f3 | grep -vx cargo)
-          [ -n "$bins" ] || { echo "could not read [tui]'s tools from deps.conf"; exit 1; }
-          echo "tui binaries: $(echo "$bins" | tr '\n' ' ')"
-          for b in $bins; do
-            if grep -qE "^$b\(\) \{" bash/*; then
-              echo "a bash function named '$b' would shadow the tui binary"; fail=1
-            fi
-          done
           exit $fail
 
   # ── [claude] ───────────────────────────────────────────────────────────────

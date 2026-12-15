@@ -577,8 +577,8 @@ impl Screen for Console {
             };
         }
         match self.at(self.focus_sel) {
-            // No `q` hint here: app appends it from the stack depth, because
-            // only the stack knows whether q quits or goes back one screen.
+            // No back/quit hint here: app appends `- back` and `ctrl-c quit`
+            // from the stack depth.
             At::Target(_) => "enter run".into(),
             At::SectionVerb(i, _) => {
                 format!("enter run · space {}", self.switch_verb(i))

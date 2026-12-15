@@ -177,7 +177,9 @@ updates:
   # release, and these are ours. Daily because the lag is the cost: until the
   # pin moves, `make install` rebuilds tui/github and tui/theme from the old
   # commit and overwrites a newer local build. A newer commit supersedes an
-  # open bump PR rather than adding a second one. To bump without waiting, see
+  # open bump PR rather than adding a second one. Submodule bump PRs are
+  # enabled for auto-merge once `ci ok` passes by
+  # .github/workflows/dependabot-automerge.yml. To bump without waiting, see
   # README.md ("Use a piece on its own").
   - package-ecosystem: "gitsubmodule"
     directory: "/"
