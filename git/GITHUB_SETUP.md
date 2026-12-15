@@ -40,7 +40,7 @@ else below applies to both.
 | Allow squash merging                                                       | on        |                                   |
 | Allow rebase merging                                                       | on        |                                   |
 | Always suggest updating pull request branches                              | on        |                                   |
-| Allow auto-merge                                                           | off       |                                   |
+| Allow auto-merge                                                           | on        | needed for Dependabot auto-merge; PRs still wait on `ci ok` |
 | Automatically delete head branches                                         | on        |                                   |
 | **`Commits`**                                                              |           |                                   |
 | Require contributors to sign off on web-based commits                      | off       |                                   |
@@ -192,6 +192,33 @@ days:
     cooldown:
       default-days: 7
 ```
+
+### Auto-merging trusted Dependabot PRs
+
+For your own submodules (or other trusted bumps that already pass CI in their
+own repo), a small workflow can arm auto-merge so `ci ok` is the only gate:
+
+- Turn on **Allow auto-merge** in **Settings > General** above.
+- Trigger on `pull_request_target` (`opened`, `reopened`, `synchronize`) —
+  Dependabot's `pull_request` token is read-only and cannot call
+  `gh pr merge --auto`. **Never check out or execute PR code** in a
+  `pull_request_target` job: only inspect `gh api repos/$REPO/pulls/$PR/files`
+  (both `filename` and `previous_filename`), verify every path is in an
+  explicit allowlist and the author is `dependabot[bot]`, and run
+  `gh pr merge --auto --merge`. See
+  [`.github/workflows/dependabot-automerge.yml`](../.github/workflows/dependabot-automerge.yml).
+- **Interaction with `main-branch-rules`:** with `required approvals: 1` and
+  `require review from code owners: on`, `gh pr merge --auto` arms the PR
+  immediately, and it merges as soon as you click **Approve** and `ci ok`
+  passes (no waiting on CI before approving). For fully zero-click merges on a
+  single-maintainer repo, either:
+  1. Set `required approvals` to `0` in `main-branch-rules` (keeping `Require PR`
+     and `main-ci` active — GitHub already blocks outside contributors from
+     merging without write access), **or**
+  2. Put empty-owner overrides for only the allowlisted paths at the bottom of
+     `.github/CODEOWNERS` (last rule wins), enable **Allow GitHub Actions to
+     create and approve pull requests** in `/settings/actions`, and have the
+     workflow run `gh pr review --approve` before `gh pr merge --auto`.
 
 ---
 
