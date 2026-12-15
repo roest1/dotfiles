@@ -173,7 +173,7 @@ Python upgrade broke.
   screens are Rust TUIs. History: roest1/github-tui's
   [`docs/decisions/github-tui.md`](https://github.com/roest1/github-tui/blob/main/docs/decisions/github-tui.md).
 - **There are no interactive fzf commands left**, and fzf has no version floor. Only fzf's
-  own Ctrl+R / Ctrl+T / Alt+C remain. Don't add a floor back without a caller that needs it:
+  own Ctrl+R / Ctrl+F / Alt+C remain. Don't add a floor back without a caller that needs it:
   a floor cannot fail safe. If an fzf screen is ever wanted again, restore the menu
   wrappers *and* their CI row from git history together.
 - **Pruning is measured, and the measurements live in `$HOME`.** `~/.bash_history`

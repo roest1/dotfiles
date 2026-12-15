@@ -1011,8 +1011,8 @@ end
 config.keys = {
 	-- New tab on Ctrl+T, as in a browser. Ctrl+Shift+T stays wezterm's default
 	-- new tab: a browser reopens the closed tab there, and wezterm has no such
-	-- action. Ctrl+T no longer reaches the shell, so fzf's file picker (Ctrl+T)
-	-- is shadowed in this terminal.
+	-- action. Ctrl+T no longer reaches the shell, which is why bash_productivity
+	-- moves fzf's file picker to Ctrl+F.
 	{ key = "t", mods = "CTRL", action = act.SpawnTab("CurrentPaneDomain") },
 
 	-- Seamless split/pane navigation (matches nvim's Ctrl+h/j/k/l)

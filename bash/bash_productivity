@@ -24,6 +24,19 @@ fi
 # ─── fzf (fuzzy everything) ───────────────────────────────────────────────────
 if command -v fzf &>/dev/null; then
   eval "$(fzf --bash 2>/dev/null)" || source /usr/share/bash-completion/completions/fzf 2>/dev/null
+  # The file picker moves from Ctrl+T to Ctrl+F: wezterm opens a new tab on
+  # Ctrl+T, as a browser does, so the key never reaches the shell. Ctrl+T goes
+  # back to readline's transpose-chars for terminals that do pass it on. Ctrl+F
+  # was forward-char, which the right arrow also does. fzf binds the widget in
+  # all three keymaps, so all three are moved.
+  if declare -F fzf-file-widget &>/dev/null; then
+    for __m in emacs-standard vi-command vi-insert; do
+      bind -m "$__m" -r '\C-t'
+      bind -m "$__m" -x '"\C-f": fzf-file-widget'
+    done
+    bind -m emacs-standard '"\C-t": transpose-chars'
+    unset __m
+  fi
   export FZF_DEFAULT_OPTS='--height 40% --layout=reverse --border'
   if command -v fd &>/dev/null; then
     export FZF_DEFAULT_COMMAND="fd --type f --hidden --exclude .git"
@@ -43,7 +56,7 @@ fi
 # 2026-10-24) the wrappers were left with ZERO callers -- and a contract with
 # no implementers is not a convention, it is a second description of nothing.
 # `bash_git` never invoked fzf at all; the only fzf left in this file is the
-# shell integration below, which is fzf's own Ctrl+R / Ctrl+T / Alt+C.
+# shell integration below, which is fzf's own Ctrl+R / Ctrl+F / Alt+C.
 #
 # If an fzf screen is ever wanted again, this is in git history and the
 # argument for centralising it still holds. Do not reintroduce it empty.
@@ -957,10 +970,12 @@ h() {
 
   Keyboard Shortcuts                                       [fzf]
     Ctrl+R             Fuzzy search command history
-    Ctrl+T             Fuzzy file picker (inserts path)
+    Ctrl+F             Fuzzy file picker (inserts path)
     Alt+C              Fuzzy cd into subdirectory
 
   Terminal                                                    [wezterm]
+    Ctrl+T             New tab
+    Ctrl+Shift+T       New tab (a browser reopens the closed one; wezterm can't)
     theme              Pick the font and colors for each lane      [tui]
                        shell · nvim.ui · nvim.editor · claude
                        (theme show — also checks the lanes are live)
@@ -1033,7 +1048,8 @@ HELP
 
   Transforms three built-in keybindings:
     Ctrl+R  → fuzzy search command history (instead of reverse-i-search)
-    Ctrl+T  → fuzzy file picker, inserts path at cursor
+    Ctrl+F  → fuzzy file picker, inserts path at cursor (fzf's own is Ctrl+T;
+              moved because wezterm uses Ctrl+T for a new tab)
     Alt+C   → fuzzy cd into a subdirectory
 
   How it works: fzf reads lines from stdin (or a command), presents a
