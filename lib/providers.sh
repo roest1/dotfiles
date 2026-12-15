@@ -32,9 +32,18 @@ provider_install() {
   # mise_install makes its own check, and moves a tool that the global mise
   # config lists onto mise.toml's pin. Stopping here instead left every bumped
   # pin unapplied while printing ✅.
+  #
+  # The uv lane likewise, when uv owns the copy on PATH and it is off
+  # uv/tools.txt's pin or its environment is broken (uv_tool_drift). uv_install
+  # alone had that check, and on 2026-12-14 the Alienware's ty stayed at 0.0.114
+  # under a 1.3.0 pin while make install said "already in sync".
   if command -v "$cmd" >/dev/null 2>&1; then
     if [[ "|$spec|" == *"|mise|"* ]]; then
       mise_install "$cmd" "$pkg"
+      return
+    fi
+    if [[ "|$spec|" == *"|uv|"* ]] && [[ -n "$(uv_tool_drift "$cmd" "$pkg")" ]]; then
+      uv_install "$cmd" "$pkg"
       return
     fi
     echo "  ✅ $cmd"
