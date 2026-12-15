@@ -18,6 +18,11 @@
 # The clone dir defaults to ~/.local/share/dotfiles/plugins/<name>, which suits
 # a plugin you only consume. Give a path for one you edit.
 #
+# Which of a plugin's sections a machine runs is machine-local too, in
+# ~/.config/dotfiles/sections.<name>, with the same rules as the core's
+# ~/.config/dotfiles/sections: no file means every section, a file means exactly
+# the names in it.
+#
 # The core works with ZERO plugins: no file means no plugins, and a plugin that
 # cannot be cloned -- no access, no network -- is skipped with a message, never
 # fatal. A friend installing this repo must not trip over a repo they cannot
@@ -31,6 +36,7 @@ DOTFILES_CORE="$(cd "$HERE_PLUGINS/.." && pwd)"
 # shellcheck source=./tty.sh
 source "$HERE_PLUGINS/tty.sh"
 DOTFILES_PLUGINS_FILE="${DOTFILES_PLUGINS_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/plugins}"
+DOTFILES_PLUGIN_SECTIONS="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/sections"
 DOTFILES_PLUGIN_HOME="${DOTFILES_PLUGIN_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/plugins}"
 
 # One record per plugin: name<TAB>url<TAB>dir. Comments and blank lines are
@@ -78,8 +84,8 @@ plugins_fetch() {
 # Run one verb over every cloned plugin, each in its own subshell so one
 # plugin's MANIFEST_FILE can never leak into the next or back into the core.
 #
-# DOTFILES_SECTIONS_FILE is set EMPTY for the plugin: this machine's sections
-# file names core sections, and read against a plugin's manifest it would
+# DOTFILES_SECTIONS_FILE points at the plugin's OWN file, sections.<name>: the
+# core's names core sections, and read against a plugin's manifest it would
 # select none of them (see lib/manifest.sh). To skip a plugin, remove its line.
 plugins_run() {
   local verb="$1" name url dir rc=0
@@ -106,13 +112,14 @@ plugins_run() {
       echo "═══ plugin: $name (${dir/#$HOME/\~}) ═══"
     fi
     (
-      export MANIFEST_FILE="$dir/deps.conf" DOTFILES_SECTIONS_FILE=""
+      export MANIFEST_FILE="$dir/deps.conf" DOTFILES_SECTIONS_FILE="$DOTFILES_PLUGIN_SECTIONS.$name"
       case "$verb" in
         link)    bash "$DOTFILES_CORE/install.sh" ;;
         install) export DOTFILES_REPO_LABEL="plugin: $name" DOTFILES_FETCH_SUBMODULES=1
                  bash -c 'source "$0/lib/run.sh" && run_install' "$DOTFILES_CORE" ;;
         check)   bash -c 'source "$0/lib/run.sh" && run_check' "$DOTFILES_CORE" ;;
-        status)  bash -c 'source "$0/lib/status.sh" && STATUS_DRIFT=0 && status_links && status_tools &&
+        status)  bash -c 'source "$0/lib/status.sh" && STATUS_DRIFT=0 && manifest_scope_into &&
+                          status_links "${MANIFEST_SCOPE[@]}" && status_tools "${MANIFEST_SCOPE[@]}" &&
                           (( STATUS_DRIFT == 0 ))' "$DOTFILES_CORE" ;;
         *)       echo "plugins_run: unknown verb $verb" >&2; exit 2 ;;
       esac

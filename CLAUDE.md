@@ -48,7 +48,8 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
   because the list names private repos). Every path resolves from `MANIFEST_ROOT`, the
   manifest's own directory; never reintroduce a hard-coded repo root. Bare
   `make install`/`link`/`check`/`status` include plugins, a named section never does, and
-  `make link` never clones. **The core must work with zero plugins**: no file means none,
+  `make link` never clones. `~/.config/dotfiles/sections.<plugin>` narrows one plugin the way
+  `sections` narrows the core. **The core must work with zero plugins**: no file means none,
   and one that cannot be cloned is skipped. Personal things (the global `CLAUDE.md`,
   employer URL rules, ssh config, the agent git identity) belong in a private plugin; CI
   rejects a global prompt coming back. A plugin's shell code goes in
