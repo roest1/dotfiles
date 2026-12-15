@@ -114,7 +114,7 @@ post  bun install --cwd nvim/lsp-servers --frozen-lockfile
 | `make install nvim` | one section (repeatable: `make install bash nvim`) |
 | `make link` | symlinks only — no sudo, no network, nothing downloaded |
 | `make check` | is each enabled tool present? |
-| `make status` | is this machine what `deps.conf` says — links, and which provider installed each tool? |
+| `make status` | is this machine what `deps.conf` says? One row per section, then each problem with the command that fixes it. Name a section, or set `VERBOSE=1`, to list every link and tool |
 | `make sections` | list sections |
 | `make help` | everything else |
 

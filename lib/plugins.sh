@@ -93,6 +93,11 @@ plugins_run() {
     source "$DOTFILES_CORE/lib/install_ui.sh"
     install_ui_init
     own_ui="$INSTALL_UI_CREATED"
+  elif [[ "$verb" == status && ! -d "${DOTFILES_STATUS_DIR:-}" ]]; then
+    # shellcheck source=./status.sh
+    source "$DOTFILES_CORE/lib/status.sh"
+    status_ui_init
+    own_ui="$STATUS_UI_CREATED"
   fi
 
   while IFS=$'\t' read -r name url dir; do
@@ -101,7 +106,7 @@ plugins_run() {
       echo "  ⚠️  plugin $name: no deps.conf in ${dir/#$HOME/\~} — skipped"
       continue
     fi
-    if [[ "$verb" != install ]]; then
+    if [[ "$verb" != install && "$verb" != status ]]; then
       echo ""
       echo "═══ plugin: $name (${dir/#$HOME/\~}) ═══"
     fi
@@ -112,14 +117,17 @@ plugins_run() {
         install) export DOTFILES_REPO_LABEL="plugin: $name" DOTFILES_FETCH_SUBMODULES=1
                  bash -c 'source "$0/lib/run.sh" && run_install' "$DOTFILES_CORE" ;;
         check)   bash -c 'source "$0/lib/run.sh" && run_check' "$DOTFILES_CORE" ;;
-        status)  bash -c 'source "$0/lib/status.sh" && STATUS_DRIFT=0 && status_links && status_tools &&
-                          (( STATUS_DRIFT == 0 ))' "$DOTFILES_CORE" ;;
+        status)  export DOTFILES_REPO_LABEL="plugin: $name"
+                 bash -c 'source "$0/lib/status.sh" && status_all' "$DOTFILES_CORE" ;;
         *)       echo "plugins_run: unknown verb $verb" >&2; exit 2 ;;
       esac
     ) || rc=1
   done < <(plugins_list)
 
-  if (( own_ui )); then
+  if (( own_ui )) && [[ "$verb" == status ]]; then
+    status_render || rc=1
+    status_ui_cleanup
+  elif (( own_ui )); then
     install_ui_render_summary || rc=1
     install_ui_cleanup
   fi

@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ─── Tests for `make status` (lib/status.sh) ─────────────────────────────────
+#
+# Synthetic manifests, a scratch $HOME and stub commands, so nothing here reads
+# or touches the real machine. Every check is tested in both directions: it
+# fires on the broken case and stays quiet on the healthy one.
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+PASS=0
+FAIL=0
+ok()   { echo "  ok: $1"; PASS=$(( PASS + 1 )); }
+fail() { echo "  FAIL: $1" >&2; [[ -z "${2:-}" ]] || sed 's/^/      | /' <<<"$2" >&2; FAIL=$(( FAIL + 1 )); }
+
+# has <name> <text> <line>...   every fixed string is in the text
+has() {
+  local name="$1" text="$2" want; shift 2
+  for want in "$@"; do
+    grep -qF -- "$want" <<<"$text" || { fail "$name: no '$want'" "$text"; return 0; }
+  done
+  ok "$name"
+}
+hasnt() {
+  local name="$1" text="$2" bad; shift 2
+  for bad in "$@"; do
+    ! grep -qF -- "$bad" <<<"$text" || { fail "$name: has '$bad'" "$text"; return 0; }
+  done
+  ok "$name"
+}
+
+# A scratch machine: $D/home, $D/repo (a plugin-like manifest root) and $D/bin,
+# first on PATH. systemctl, dnf and cargo are stubs that report nothing.
+new_env() {
+  D="$TMP/$1"
+  mkdir -p "$D/home/.config" "$D/repo" "$D/bin"
+  stub systemctl 'exit 0'
+  stub journalctl 'exit 0'
+  stub cargo 'exit 0'
+  stub dnf 'exit 0'
+}
+stub() { printf '#!/bin/sh\n%s\n' "$2" >"$D/bin/$1"; chmod +x "$D/bin/$1"; }
+
+# Run one snippet after sourcing status.sh in that machine. Prints its output,
+# then "rc=N".
+run() {
+  (
+    unset DOTFILES_STATUS_DIR DOTFILES_REPO_LABEL DOTFILES_BANNER_SHOWN XDG_CONFIG_HOME VERBOSE
+    export HOME="$D/home" PATH="$D/bin:$PATH"
+    export MANIFEST_FILE="${M:-$D/repo/deps.conf}" DOTFILES_SECTIONS_FILE="${SECTIONS_FILE:-}"
+    rc=0
+    bash -c 'source "$1/lib/status.sh"; eval "$2"' _ "$ROOT" "$1" 2>&1 || rc=$?
+    echo "rc=$rc"
+  )
+}
+
+# ── Layout: one row a section, shared fixes grouped, no escapes in a pipe ────
+new_env layout
+echo x >"$D/repo/a"; echo x >"$D/repo/b"
+cat >"$D/repo/deps.conf" <<'EOC'
+[good]
+link a ~/.a
+[bad]
+link a ~/.gone
+link b ~/.real
+tool pkg no-such-tool-xyz
+[postonly]
+post true
+EOC
+ln -s "$D/repo/a" "$D/home/.a"; echo mine >"$D/home/.real"
+out="$(run status_all)"
+has   "rows" "$out" "✓ good            1 link" "✗ bad             2 links · 1 tool · 2 wrong link · 1 missing" \
+      "· postonly        nothing to check" "✗ Failures (3)" "✗ 2/3 sections in sync · 3 failures" "rc=1"
+hasnt "a bare run prints no detail lines" "$out" "      ✓ ~/.a"
+hasnt "no escapes in a pipe" "$out" $'\033'
+[[ "$(grep -cx 'make link' <<<"$out")" == 1 ]] \
+  && ok "two findings with one fix print it once, flush left" || fail "shared fix not grouped" "$out"
+has   "naming a section shows its detail" "$(run 'status_all good')" "      ✓ ~/.a" "rc=0"
+has   "so does VERBOSE" "$(run 'VERBOSE=1 status_all')" "      ✓ ~/.a" "      ✗ ~/.real is a real file"
+[[ ! -e "$D/home/.local/state/dotfiles/install.log" ]] \
+  && ok "status never opens the install log" || fail "status wrote install.log"
+
+# ── A tool in two sections: both rows marked, one finding ────────────────────
+new_env twice
+printf '[one]\ntool pkg no-such-tool-xyz\n[two]\ntool pkg no-such-tool-xyz\n' >"$D/repo/deps.conf"
+has "a tool in two sections is counted once" "$(run status_all)" \
+  "✗ one             1 tool · 1 missing" "✗ two             1 tool · 1 missing" "✗ Failures (1)"
+
+# ── Pin bypassed: only mise-first, only another version, never `manual` ──────
+new_env pins
+: >"$D/repo/deps.conf"
+pin="$(sed -n 's/^stylua = "\(.*\)"/\1/p' "$ROOT/mise.toml")"
+stub stylua 'echo "stylua 9.9.9"'
+[[ "$(run 'mise_pin_bypassed "mise||cargo" stylua stylua cargo')" == $'9.9.9\tstylua@'"$pin"* ]] \
+  && ok "another version through a later provider is a bypassed pin" || fail "bypassed pin missed"
+quiet() { [[ "$(run "$2")" == "rc=0" ]] && ok "$1" || fail "$1" "$(run "$2")"; }
+quiet "mise's own copy is not"          'mise_pin_bypassed "mise||cargo" stylua stylua mise'
+quiet "an accepted manual copy is not"  'mise_pin_bypassed "mise||manual" stylua stylua manual'
+quiet "a pkg-first chain is not"        'mise_pin_bypassed "pkg||mise" stylua stylua pkg'
+stub stylua "echo 'stylua $pin'"
+quiet "the pinned version from elsewhere is not" 'mise_pin_bypassed "mise||cargo" stylua stylua cargo'
+
+# ── A warning is not drift: ⚠, and exit 0 ────────────────────────────────────
+out="$(run 'status_ui_init; STATUS_SEC=s; _st_warn "pin bypassed" "t: title" "prose"$'"'\\n'"'"make link"
+            echo ok >"$DOTFILES_STATUS_DIR/sections"; echo "drift=$STATUS_DRIFT"; status_render; status_ui_cleanup')"
+has "⚠ is not drift" "$out" "drift=0" "⚠ Action needed (1)" "✓ In sync · 1 need attention" "rc=0"
+
+# ── A binary this repo builds, installed from another folder ─────────────────
+new_env crates
+mkdir -p "$D/repo/tui/mine" "$D/other"; touch "$D/repo/tui/mine/Cargo.toml"
+: >"$D/repo/deps.conf"
+stub cargo "printf 'x v1.0.0:\n    x\nmine v0.1.0 ($D/other):\n    mine\n'"
+[[ "$(run 'crate_source_drift tui mine')" == "$D/other"* ]] \
+  && ok "a build from another clone is named" || fail "other source missed"
+stub cargo "printf 'mine v0.1.0 ($D/repo/tui/mine):\n    mine\n'"
+quiet "a build from this tree is quiet" 'crate_source_drift tui mine'
+quiet "a tool with no crate here is quiet" 'crate_source_drift tui cargo'
+
+# ── Failed units: linked ones and template instances, nobody else's ──────────
+new_env units
+echo x >"$D/repo/u"
+cat >"$D/repo/deps.conf" <<'EOC'
+[svc]
+link u ~/.config/systemd/user/mine.service
+link u ~/.config/systemd/user/tmpl@.service
+EOC
+mkdir -p "$D/home/.config/systemd/user"
+ln -s "$D/repo/u" "$D/home/.config/systemd/user/mine.service"
+ln -s "$D/repo/u" "$D/home/.config/systemd/user/tmpl@.service"
+has "healthy units are quiet" "$(run status_all)" "✓ svc             2 links" "rc=0"
+stub systemctl 'printf "%s loaded failed failed x\n" mine.service tmpl@a.service theirs.service'
+stub journalctl 'printf "%s\n" "start" "FAIL  ~/x: Repository not found" "fetched 3, skipped 0, failed 1" "skip ~/y"'
+out="$(run status_all)"
+has   "a failed linked unit says why" "$out" "mine.service failed: FAIL  ~/x: Repository not found" \
+      "journalctl --user -u mine.service -n 50" "tmpl@a.service failed" "2 failed unit" "rc=1"
+hasnt "a unit nobody linked is not ours" "$out" "theirs.service"
+
+# ── Machine notes: never drift, never a dnf command ──────────────────────────
+new_env machine
+: >"$D/repo/deps.conf"
+stub dnf 'printf "a.x86_64  1-2  updates\nb.noarch  3-4  updates\nObsoleting Packages\nc.x86_64  1  updates\n"; exit 100'
+[[ "$(run _status_dnf_pending)" == $'2\n'* ]] && ok "pending updates counted, obsoletes not" || fail "dnf count" "$(run _status_dnf_pending)"
+stub rpm 'case "$*" in *--qf*) echo 1.0-1.x; echo 2.0-1.x ;; esac; exit 0'
+stub uname 'echo 1.0-1.x'
+mkdir -p "$D/home/.local/bin"; ln -s /nowhere "$D/home/.local/bin/dangling"; ln -s /bin/sh "$D/home/.local/bin/fine"
+out="$(run 'status_ui_init; status_machine 2; echo ok >"$DOTFILES_STATUS_DIR/sections"; status_render; status_ui_cleanup')"
+has   "machine notes" "$out" "2 dnf update(s) pending" "kernel 2.0-1.x is installed, 1.0-1.x is running" \
+      "broken link(s) in ~/.local/bin: dangling" "✓ All 1/1 sections in sync" "rc=0"
+hasnt "they suggest no dnf command" "$out" "dnf upgrade" "sudo"
+out="$(run 'status_ui_init; rm "$HOME/.local/bin/dangling"; uname() { echo 2.0-1.x; }; status_machine 0; cat "$DOTFILES_STATUS_DIR/findings.tsv"; status_ui_cleanup')"
+[[ "$out" == "rc=0" ]] && ok "a current machine has no notes" || fail "notes on a current machine" "$out"
+
+# ── Fonts: an empty font directory is drift ──────────────────────────────────
+new_env fonts
+: >"$D/repo/deps.conf"
+stub wezterm 'exit 0'; stub theme 'exit 0'
+mkdir -p "$D/home/.config/wezterm/fonts"
+has "an empty font dir is drift" "$(run 'status_fonts; echo "drift=$STATUS_DRIFT"')" "drift=1"
+touch "$D/home/.config/wezterm/fonts/x.ttf"
+has "a filled one is not" "$(run 'status_fonts; echo "drift=$STATUS_DRIFT"')" "drift=0"
+stub theme 'exit 1'
+has "a lane naming a missing family is" "$(run 'status_fonts; echo "drift=$STATUS_DRIFT"')" "drift=1"
+
+# ── The real manifest, through make: plugins share one set of panels ─────────
+new_env whole
+mkdir -p "$D/home/.config/dotfiles" "$D/plug"
+git init -q "$D/plug"
+echo x >"$D/plug/f"; printf '[demo]\nlink f ~/.demo\n' >"$D/plug/deps.conf"
+printf 'demo https://invalid.example/x.git %s\n' "$D/plug" >"$D/home/.config/dotfiles/plugins"
+out="$(cd "$ROOT" && env -u XDG_CONFIG_HOME HOME="$D/home" PATH="$D/bin:$PATH" make --no-print-directory status 2>&1)"
+has "core and plugin in one report" "$out" "plugin: demo" "[plugin: demo/demo] ~/.demo is not linked"
+[[ "$(grep -c '✗ Failures' <<<"$out")" == 1 ]] && ok "one Failures panel" || fail "more than one Failures panel" "$out"
+out="$(cd "$ROOT" && env -u XDG_CONFIG_HOME HOME="$D/home" PATH="$D/bin:$PATH" make --no-print-directory status bash 2>&1)"
+hasnt "a named section leaves plugins out" "$out" "plugin: demo"
+
+echo ""
+echo "$PASS passed, $FAIL failed"
+(( FAIL == 0 ))

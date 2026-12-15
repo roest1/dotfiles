@@ -126,9 +126,19 @@ check: ## Verify enabled tools are present (optionally: make check <section>...)
 	@source "$(DOTFILES_DIR)/lib/run.sh" && run_check $(ARGS) || true
 	@$(if $(ARGS),:,$(PLUGINS) plugins_run check || true)
 
+# One row per section, then what is wrong with the command that fixes it, in the
+# same style as `make install`. Reads only: it never changes the machine.
+#   ✗  the machine is not what deps.conf says
+#   ⚠  it is, and something still needs you: a bypassed pin, a clone behind
+#   ·  worth knowing, nothing to fix
+# Name a section, or set VERBOSE=1, to see every link and tool in it.
 status: ## Sync status: is the machine what deps.conf says? (declared vs. actual)
-	@source "$(DOTFILES_DIR)/lib/status.sh" && status_all $(ARGS) || true
-	@$(if $(ARGS),:,$(PLUGINS) plugins_run status || true)
+	@source "$(DOTFILES_DIR)/lib/status.sh"; \
+	status_ui_init; \
+	trap 'status_ui_cleanup' EXIT; \
+	status_all $(ARGS) || true; \
+	$(if $(ARGS),:,( $(PLUGINS) plugins_run status ) || true); \
+	status_render || true
 
 plugins: ## Clone + install the plugins in ~/.config/dotfiles/plugins
 	@$(PLUGINS) plugins_fetch && plugins_run install

@@ -167,7 +167,7 @@ answered as follows:
    was not needed: the note says *where* the other copy is (`linuxbrew`, `~/.cargo/bin`,
    `/usr/bin`), which is what you need to remove it. Resolving matters. Without it,
    usrmerge's `/bin/gh` reports as a second `/usr/bin/gh`.
-2. **Advice.** It prints under the tool and in a `shadowed (N)` summary line, and does not
+2. **Advice.** It shows on the section's row and as one line under `Notes`, and does not
    touch `STATUS_DRIFT` or the exit code, as `uv/deps.sh` had already decided for uv.
 3. **A note in `status`, not `make doctor`.** It appears only under a tool `status`
    already reports, so it describes the repo's own dependencies and nothing else.
