@@ -1505,6 +1505,29 @@ jobs:
           if make status nvim | grep 'repo pins'; then echo "make status still reports pin drift"; exit 1; fi
           echo "ok: converged to $spec, idempotent, and make status agrees"
 
+      # The uv lane's version of the step above, also through provider_install:
+      # uv_install had the pin check while provider_install stopped before it.
+      - name: make install moves an existing uv tool onto the pin
+        run: |
+          set -euo pipefail
+          source lib/manifest.sh
+          source lib/providers.sh
+          lane=$(manifest_lines tool nvim | awk -F'\t' '$3=="ty" {print $2}')
+          pin=$(uv_pin ty)
+          echo "lane: $lane, pin: ty==$pin"
+          [ -n "$pin" ] || { echo "ty is not pinned"; exit 1; }
+          export PATH="$HOME/.local/bin:$PATH"
+          ensure_uv
+          old=$(curl -fsS https://pypi.org/pypi/ty/json | python3 -I -c 'import json,sys; p=sys.argv[1]; v=[k for k,f in json.load(sys.stdin)["releases"].items() if f and k!=p and not any(x.get("yanked") for x in f)]; print(v[-1])' "$pin")
+          uv tool install -q --reinstall "ty==$old"
+          echo "installed ty $old"
+          out=$(provider_install "$lane" ty ty); echo "$out"
+          grep -q "pinned $pin" <<<"$out" || { echo "the stale version was not noticed"; exit 1; }
+          ty --version | grep -q " $pin" || { echo "ty is not at the pin: $(ty --version)"; exit 1; }
+          out=$(provider_install "$lane" ty ty); echo "$out"
+          [ "$out" = "  ✅ ty" ] || { echo "second run did more than confirm"; exit 1; }
+          echo "ok: converged to $pin and idempotent"
+
       # Runtime, not a grep: a blink highlight reaches the terminal through nvim's
       # TUI and terminfo. Off wezterm, SGR 5 blinks a whole file.
       - name: nvim emits the alternate-font carrier only under wezterm
