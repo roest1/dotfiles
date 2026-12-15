@@ -919,7 +919,7 @@ config.unix_domains = {
 -- NOTE: this setting is the one thing here a config reload cannot apply. A
 -- window's decoration mode is fixed when the window is created, so changing
 -- it needs every wezterm window closed and relaunched, not SUPER+r.
-config.window_decorations = "NONE"
+config.window_decorations = "RESIZE"
 
 -- Registered separately from apply(): it installs event handlers rather than setting config keys.
 claude_tab_titles()
