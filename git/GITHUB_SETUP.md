@@ -199,10 +199,12 @@ For your own submodules (or other trusted bumps that already pass CI in their
 own repo), a small workflow can arm auto-merge so `ci ok` is the only gate:
 
 - Turn on **Allow auto-merge** in **Settings > General** above.
-- Trigger on `pull_request_target` (`opened`, `reopened`, `synchronize`) —
-  Dependabot's `pull_request` token is read-only and cannot call
-  `gh pr merge --auto`. **Never check out or execute PR code** in a
-  `pull_request_target` job: only inspect `gh api repos/$REPO/pulls/$PR/files`
+- Trigger on `pull_request` (`opened`, `reopened`, `synchronize`) and give the
+  job `contents: write` and `pull-requests: write`; Dependabot's token is
+  read-only without them. Not `pull_request_target`: GitHub blocks it on public
+  repos by default, and each PR then emails a "startup failure". **Never check
+  out or execute PR code** in this job, because its token can write: only
+  inspect `gh api repos/$REPO/pulls/$PR/files`
   (both `filename` and `previous_filename`), verify every path is in an
   explicit allowlist and the author is `dependabot[bot]`, and run
   `gh pr merge --auto --merge`. See
