@@ -212,6 +212,26 @@ alert_icon() {
 is "after a success" "$(alert_icon true)" terminal
 is "after a failure" "$(alert_icon false)" error
 
+# ── pw, _copy_secret ─────────────────────────────────────────────────────────
+echo "pw"
+P="$TMP/pw"; mkdir -p "$P/bin"
+# shellcheck disable=SC2016  # for the stub to expand
+printf '#!/bin/bash\n[[ $3 == stored ]] && printf s3cret\n' >"$P/bin/secret-tool"
+printf '#!/bin/bash\necho "args: $*" >"%s/args"; cat >"%s/clip"\n' "$P" "$P" >"$P/bin/wl-copy"
+chmod +x "$P/bin/"*
+cmds='a-vpn() { _copy_secret stored; }; b-root() { _copy_secret stored "Copied, paste it at the prompt."; }; gone() { _copy_secret nope; }; other() { :; }'
+pw_run() { rm -f "$P/clip" "$P/args"; run "$P" "PATH='$P/bin':\$PATH; $1"; }
+pw_run "$cmds; a-vpn";   is "copies the password" "$(cat "$P/clip")" s3cret
+is "for one paste, without a newline" "$(cat "$P/args")" "args: -n -o"
+is "says which command copied" "$OUT" "Copied a-vpn. It pastes once."
+pw_run "$cmds; b-root";  is "or says its own message" "$OUT" "Copied, paste it at the prompt."
+pw_run "$cmds; gone";    fails "a password that is not stored fails"
+has "and is named" "$OUT" "gone: no password named 'nope'"
+is "and leaves the clipboard alone" "$(ls "$P")" bin
+pw_run "$cmds; pw vpn";  is "pw runs a single match at once" "$OUT" "Copied a-vpn. It pastes once."
+pw_run "$cmds; pw other"; fails "pw offers only password commands"
+pw_run "pw";             has "pw with no commands says how to add one" "$OUT" "bash_local.example"
+
 # ── findword ─────────────────────────────────────────────────────────────────
 echo "findword"
 W="$TMP/w"; mkdir -p "$W/src" "$W/dist" "$W/cov" "$W/node_modules"
