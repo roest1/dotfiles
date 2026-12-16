@@ -3,6 +3,9 @@
   "attribution": {
     "commit": ""
   },
+  "env": {
+    "NVIM_LOG_FILE": "/dev/null"
+  },
   "hooks": {
     "Notification": [
       {
