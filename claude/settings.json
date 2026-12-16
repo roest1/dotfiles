@@ -96,7 +96,8 @@
       "Read(~/.ssh/**)",
       "Read(**/.ssh/**)",
       "Read(**/.env*)",
-      "Read(**/*password*)"
+      "Read(**/*password*)",
+      "Bash(secret-tool *)"
     ]
   },
   "remoteControlAtStartup": true,
