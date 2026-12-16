@@ -20,7 +20,7 @@ installs. Docs for a pillar live next to its code; this file holds only what cro
 | `[uv]` | Astral's self-updating uv and its config | "Providers" below |
 | `[nvim]` | the editor, its plugins and language servers | [`nvim/CLAUDE.md`](nvim/CLAUDE.md) |
 | `[wezterm]` | the terminal, Science Gothic Mono, the `mux` domain, what nvim needs to draw pictures in it | [`wezterm/CLAUDE.md`](wezterm/CLAUDE.md) |
-| `[tui]` | Rust TUIs: `dots`, plus `theme` (roest1/theme-tui at `tui/theme`) and `github` (roest1/github-tui at `tui/github`) | [`tui/CLAUDE.md`](tui/CLAUDE.md) |
+| `[tui]` | Rust TUIs: `theme` (roest1/theme-tui at `tui/theme`) and `github` (roest1/github-tui at `tui/github`) | [`tui/CLAUDE.md`](tui/CLAUDE.md) |
 | `[claude]` | Claude Code settings and hooks | the `[claude]` comment block in `deps.conf` |
 | `[git-autofetch]` | a timer that fetches and prunes (never pulls) this clone, its plugins and `~/github`, and says when a machine is behind | the `[git-autofetch]` comment block in `deps.conf` |
 
@@ -36,19 +36,25 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
   bootstrap.sh edits. If you are editing those to add a tool, you're doing it wrong.
 - **Toggling is commenting.** No `WITHOUT=` flag, no profiles, no "areas"; that abstraction
   was removed because it earned nothing over a section named after the program.
-- **Skipping a section on ONE machine goes in `~/.config/dotfiles/sections`**, never in
-  `deps.conf`, where it would be a tracked diff. Seed it with
-  `make sections > ~/.config/dotfiles/sections`. Absent means every section; present means
-  exactly the names in it, so a section added later arrives **off** there. Naming a section
+- **Skipping a section on ONE machine is commenting its line in
+  `~/.config/dotfiles/sections`**, never in `deps.conf`, where it would be a tracked diff.
+  Deleting the line does not skip it: the file's `*` line decides for every section it does
+  not name, on (`*`) or off (`# *`, and a file with no `*` line). Naming a section
   (`make install claude`) always wins. An unknown name warns; an all-commented file refuses
-  rather than falling through to "all". `make status` names the sections it skipped. `dots`
-  writes this file and shows which of the two states is in force ([`tui/CLAUDE.md`](tui/CLAUDE.md)).
+  rather than falling through to "all". `make status` names the sections it skipped.
+- **`lib/machine.sh` keeps the files in `~/.config/dotfiles` complete** (`make install`,
+  `make link`, `make config`). It owns the lines that start with `##` and never touches
+  another. It adds a new section as the `*` line says, and never turns on one a machine was
+  running without: a work box narrows itself this way. A new `theme.conf` key is listed
+  behind `##` with its default, not written live, because a live line would hold the machine
+  to that default after the repo's changes. `plugins` gets no names: this repo is public.
 - **Plugins are other repos run through this engine** (`lib/plugins.sh`): a git repo with
   its own `deps.conf`, listed per machine in `~/.config/dotfiles/plugins` (machine-local,
   because the list names private repos). Every path resolves from `MANIFEST_ROOT`, the
   manifest's own directory; never reintroduce a hard-coded repo root. Bare
   `make install`/`link`/`check`/`status` include plugins, a named section never does, and
-  `make link` never clones. **The core must work with zero plugins**: no file means none,
+  `make link` never clones. `~/.config/dotfiles/sections.<plugin>` narrows one plugin the way
+  `sections` narrows the core. **The core must work with zero plugins**: no file means none,
   and one that cannot be cloned is skipped. Personal things (the global `CLAUDE.md`,
   employer URL rules, ssh config, the agent git identity) belong in a private plugin; CI
   rejects a global prompt coming back. A plugin's shell code goes in
@@ -73,8 +79,10 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
 
 `make check` asks "does this command exist". `make status` asks "is this machine what the
 manifest says": link targets, per-tool provenance, and the font lanes. Prefer `status`
-when the question is whether the repo still tells the truth. Its font block counts only
-what a program can prove ([`lib/CLAUDE.md`](lib/CLAUDE.md)).
+when the question is whether the repo still tells the truth. It only reads, and it looks
+like `make install`: a row per section, then each finding with its fix. `✗` is drift and the
+only thing that counts; `⚠` needs you but is not drift; `·` is a note. How to add a check,
+and why the font check counts only what a program can prove: [`lib/CLAUDE.md`](lib/CLAUDE.md).
 
 - It does **not** report "installed but not declared". Nothing distinguishes a dotfiles
   dependency from a project-scoped tool, and suppressing the noise meant naming unrelated
@@ -90,8 +98,10 @@ what a program can prove ([`lib/CLAUDE.md`](lib/CLAUDE.md)).
 **Don't add install logic.** `lib/pkg.sh` holds the only implementation of "install a tool"
 (`pkg_install`, `uv_install`, `mise_install`, `cargo_install`), dispatched by
 `lib/providers.sh`. Every helper short-circuits on `command -v`, which makes overlapping
-tools safe. `mise_install` is the exception: it reinstalls when the global mise entry is not
-`mise.toml`'s pin, or a bumped pin would never reach a machine that has the tool.
+tools safe. `mise_install` and `uv_install` are the exceptions: each reinstalls when the
+installed version is not the pin (`mise.toml`, `uv/tools.txt`), or a bumped pin would never
+reach a machine that has the tool. `uv_install` also rebuilds an environment a distro
+Python upgrade broke.
 
 - Prefer `pkg` for anything the distro ships, `mise` for what distros don't reliably carry,
   and `||` chains over conditionals. Which provider goes first is a rule:
@@ -171,7 +181,7 @@ tools safe. `mise_install` is the exception: it reinstalls when the global mise 
   screens are Rust TUIs. History: roest1/github-tui's
   [`docs/decisions/github-tui.md`](https://github.com/roest1/github-tui/blob/main/docs/decisions/github-tui.md).
 - **There are no interactive fzf commands left**, and fzf has no version floor. Only fzf's
-  own Ctrl+R / Ctrl+T / Alt+C remain. Don't add a floor back without a caller that needs it:
+  own Ctrl+R / Ctrl+F / Alt+C remain. Don't add a floor back without a caller that needs it:
   a floor cannot fail safe. If an fzf screen is ever wanted again, restore the menu
   wrappers *and* their CI row from git history together.
 - **Pruning is measured, and the measurements live in `$HOME`.** `~/.bash_history`
@@ -180,8 +190,9 @@ tools safe. `mise_install` is the exception: it reinstalls when the global mise 
   repo or under `~/.config/nvim` (a symlink into it). One machine's zero is one machine's
   evidence.
 - **Machine-local config lives in `$HOME`, never in the work tree:** `~/.bash_local`
-  (per-machine paths and exports) and `~/.bash_password_commands` (secrets), optionally
-  sourced by `bashrc` and deliberately absent from `deps.conf`. Don't "tidy" them into
-  `bash/` with a `.gitignore` entry; outside the tree git cannot see them at all.
+  (per-machine paths, exports and secrets), optionally sourced by `bashrc` and deliberately
+  absent from `deps.conf`. Don't "tidy" it into `bash/` with a `.gitignore` entry; outside
+  the tree git cannot see it at all. Secrets had their own `~/.bash_password_commands` until
+  2026-12-15; `bashrc` still reads one and `make status` says how to merge it.
 - **The README is concise**: install, pillars, layout, machine-local config. Explanations
   belong in a `CLAUDE.md` next to the code or in `docs/decisions/`.

@@ -55,7 +55,8 @@ of what each curl line would lose:
   mise's registry default, a vfox plugin, which records a URL and no hash, so the
   one binary this repo depends on most was the one installed unchecked.
   `tools/gen-mise.sh` now pins such a tool under its `aqua:` backend
-  (`"aqua:neovim"`, the same upstream tarball), and `--check` fails CI if
+  (`"aqua:neovim/neovim"`, the same upstream tarball; the long form because
+  Renovate cannot look up the short one, see `mise_key`), and `--check` fails CI if
   any tool in `mise.lock` lacks a linux-x64 sha256. Verified with a tampered hash:
   `mise use -g` from the repo root refuses it.
 - **One update route.** A bump is one line in `mise.toml` and `make mise-lock`, and
@@ -85,7 +86,14 @@ disk) runs `mise use -g <pin>` from the repo root, so `mise.lock` is enforced. I
 then retires the old entry with `mise unuse -g`, after the new one is in. A tool
 the global config does not list is left alone: mise does not manage it on that
 machine, and tier 1 says the distro's copy is fine. `make status` reports the same
-comparison under `pins`.
+comparison as `off pin`.
+
+That leaves a gap on a mise-**first** chain, where a caller does want the pinned version:
+the distro's copy satisfies `mise||pkg`, and nothing installs the pin. Since 2026-12-15
+`make status` says so (`⚠ pin bypassed`) when the version running is not the pin. It is
+not drift, because the chain allows it, and `make install` does not change it, because
+which copy to keep is your call. `manual` is exempt: naming it accepts an installer that
+updates itself.
 
 What `make install` applies, by lane:
 
@@ -97,9 +105,18 @@ What `make install` applies, by lane:
 | `tui/` crates | yes, `cargo install --locked --path` |
 | distro packages | no: tier 1, the distro's own upgrade (`dnf upgrade`) |
 | uv | no: `uv self update` |
+| uv tools (ruff, ty, sqruff) | yes, `uv tool install --reinstall` at `uv/tools.txt`'s pin |
 
 uv is the exception that proves the rule. Its own installer is preferred over both
 mise and `pkg` because only that build can `uv self update` (see `[uv]`).
+
+The tools uv installs are pinned like mise's: `uv/tools.txt` holds one `name==version`
+per uv tool in `deps.conf` (CI checks the two lists match), and Renovate's
+`pip_requirements` manager bumps it on the mise schedule. Unpinned, each machine kept
+whatever was newest on its first install; on 2026-12-14 ty was 1.4.0 on one and 0.0.114
+on the other. `uv_install` also rebuilds an environment that a distro Python upgrade
+broke (`uv_tool_drift`, lib/pkg.sh), because `uv.toml`'s `python-preference = "system"`
+builds every tool on Fedora's Python, and Fedora moves it a minor version a year.
 
 ## dnf: one key, never the file
 
@@ -111,8 +128,7 @@ rewrite. `make status` reports the *effective* value, as dnf resolves it after a
 drop-in.
 
 It lives in `[bash]` rather than in a section of its
-own. A section with no link and no tool is a section the `dots` console treats as
-doing nothing, and no machine would opt out of this anyway.
+own. That section would have no link and no tool, and no machine would opt out of this anyway.
 
 ## What is not a provider
 
@@ -157,7 +173,7 @@ rule makes on purpose: the distro's security stream is tier 1's screen.
 | Lane | Screened by | State |
 | --- | --- | --- |
 | `nvim/lsp-servers/yarn.lock` (bun's tree, regenerated) | Dependabot | working — see `.github/dependabot.yml` |
-| `tui/Cargo.lock` | Dependabot | working, alerts and monthly version PRs (`cargo` in `dependabot.yml`) |
+| the TUIs' `Cargo.lock` | Dependabot, in roest1/theme-tui and roest1/github-tui | working, monthly version PRs there |
 | GitHub Actions | Dependabot | working |
 | `mise.toml` / `mise.lock` | Renovate (`renovate.json`), version bumps only | configured; needs the Renovate GitHub app on the repo. No advisory database covers these as CLI tools |
 | distro packages | the distro | `dnf updateinfo --security` / `apt list --upgradable` |

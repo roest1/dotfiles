@@ -29,43 +29,80 @@ source "$HERE_STATUS/manifest.sh"
 # For tool_applies_here: a tool that does not apply on this host is not drift.
 # shellcheck source=./pkg.sh
 source "$HERE_STATUS/pkg.sh"
-# Sets SG / SG_B / SG_OFF — all empty unless stdout is a WezTerm terminal, so
-# the printf calls below interpolate them unconditionally and this file needs
-# no branching. See lib/sgr.sh for why the guard has two halves.
-# shellcheck source=./sgr.sh
-source "$HERE_STATUS/sgr.sh"
-# Sets TTY_* — color for the marks, and empty in a pipe. A DIFFERENT guard from
-# sgr.sh's: green means green everywhere, so it needs a tty and nothing else,
-# where SGR 6 means rapid blink off this setup and needs all three. See lib/tty.sh.
-# shellcheck source=./tty.sh
-source "$HERE_STATUS/tty.sh"
+# The rows, panels and command printing are `make install`'s, so the two commands
+# read as one. It also sources sgr.sh and tty.sh, whose escapes are empty in a pipe.
+# shellcheck source=./install_ui.sh
+source "$HERE_STATUS/install_ui.sh"
 
-# The three marks, colored once here rather than at 25 call sites. Note the
-# color resets with 39 (default foreground) rather than 0, so the Science
-# Gothic carrier these sit INSIDE survives to the end of the line.
 MARK_OK="${TTY_OK}✓${TTY_OFF}"
 MARK_BAD="${TTY_BAD}✗${TTY_OFF}"
+MARK_WARN="${TTY_NA}⚠${TTY_OFF}"
 MARK_NA="${TTY_NA}·${TTY_OFF}"
 
-# STATUS_DRIFT is the total, and is what callers outside this file read
-# (ci.yml asserts on it after calling status_links alone). The two halves are
-# tracked separately so the summary can name the half that actually drifted —
-# it used to print both remediation lines for any drift at all, so a machine
-# with one mismatched tool provider was told to re-run `make link` about links
-# that were every one of them fine. A status command that misreports which
-# thing is wrong is worse than no status command.
+# ── Findings ─────────────────────────────────────────────────────────────────
+#
+# Every check reports through the functions below and prints nothing itself.
+#
+#   _st_line   one detail line, shown when a section is named or VERBOSE is set
+#   _st_bad    ✗ drift: the machine is not what the manifest says. Counted in
+#              STATUS_DRIFT, which is the exit code.
+#   _st_warn   ⚠ worth acting on, but the machine matches its manifest. Not drift.
+#   _st_note   · a fact with nothing to fix, or nothing this repo may suggest
+#
+# _st_bad and _st_warn take: label (what the row says, "1 off pin"), title, fix.
+# A fix is prose and commands, one a line; a command is printed flush left so it
+# copies cleanly. Findings that share a fix are printed together above it.
+#
+# Findings go to a file in DOTFILES_STATUS_DIR because each plugin is checked in
+# its own process and they all end up in one set of panels.
 STATUS_DRIFT=0
-STATUS_DRIFT_LINKS=0
-STATUS_DRIFT_TOOLS=0
-STATUS_DRIFT_STALE=0
-STATUS_DRIFT_FONTS=0
-STATUS_DRIFT_DNF=0
+STATUS_LINES=()
+STATUS_LABELS=()
+declare -gA STATUS_LABEL_N=() STATUS_SEEN=() STATUS_TOOL=()
+STATUS_SEC=""
+STATUS_SEC_STATE=ok
+STATUS_SHADOWED=()
 
-_drift_link()  { STATUS_DRIFT=$((STATUS_DRIFT + 1)); STATUS_DRIFT_LINKS=$((STATUS_DRIFT_LINKS + 1)); }
-_drift_tool()  { STATUS_DRIFT=$((STATUS_DRIFT + 1)); STATUS_DRIFT_TOOLS=$((STATUS_DRIFT_TOOLS + 1)); }
-_drift_stale() { STATUS_DRIFT=$((STATUS_DRIFT + 1)); STATUS_DRIFT_STALE=$((STATUS_DRIFT_STALE + 1)); }
-_drift_font()  { STATUS_DRIFT=$((STATUS_DRIFT + 1)); STATUS_DRIFT_FONTS=$((STATUS_DRIFT_FONTS + 1)); }
-_drift_dnf()   { STATUS_DRIFT=$((STATUS_DRIFT + 1)); STATUS_DRIFT_DNF=$((STATUS_DRIFT_DNF + 1)); }
+_st_line() { STATUS_LINES+=("$1 $2"); }
+
+# Put a problem on the current section's row.
+_st_mark() {
+  local state="$1" label="$2"
+  [[ -n "${STATUS_LABEL_N[$label]:-}" ]] || STATUS_LABELS+=("$label")
+  STATUS_LABEL_N[$label]=$(( ${STATUS_LABEL_N[$label]:-0} + 1 ))
+  if [[ "$state" == fail ]]; then
+    STATUS_SEC_STATE=fail
+  elif [[ "$state" == warn && "$STATUS_SEC_STATE" != fail ]]; then
+    STATUS_SEC_STATE=warn
+  fi
+}
+
+# Record one finding for the panels. A tool declared in two sections (rg, bun)
+# marks both rows and is recorded, and counted, once. Returns 1 for a repeat.
+_st_record() {
+  local kind="$1" title="$2" fix="${3:-}"
+  [[ -z "${STATUS_SEEN[$kind|$title]:-}" ]] || return 1
+  STATUS_SEEN[$kind|$title]=1
+  [[ -n "${DOTFILES_STATUS_DIR:-}" ]] || return 0
+  title="${title//[$'\t\n']/ }"
+  fix="${fix//$'\t'/ }"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$kind" "${DOTFILES_REPO_LABEL:-dotfiles}" \
+    "${STATUS_SEC:--}" "$title" "${fix//$'\n'/$'\036'}" >>"$DOTFILES_STATUS_DIR/findings.tsv"
+}
+
+_st_bad() {
+  _st_mark fail "$1"
+  if _st_record fail "$2" "${3:-}"; then STATUS_DRIFT=$(( STATUS_DRIFT + 1 )); fi
+}
+_st_warn() { _st_mark warn "$1"; _st_record warn "$2" "${3:-}" || true; }
+_st_note() { _st_record note "$1" || true; }
+
+# The Makefile's section arguments are the core's sections only, so a plugin's
+# section is reached by a bare `make install`.
+_st_is_core() { [[ "$MANIFEST_ROOT" -ef "$HERE_STATUS/.." ]]; }
+_st_install_cmd() {
+  if _st_is_core; then echo "make install $STATUS_SEC"; else echo "make install"; fi
+}
 
 # ── Provenance ───────────────────────────────────────────────────────────────
 #
@@ -77,8 +114,10 @@ provider_of() {
   path="$(command -v "$cmd" 2>/dev/null)" || { echo "absent"; return; }
   resolved="$(readlink -f "$path" 2>/dev/null || echo "$path")"
 
-  # Ask the tool managers directly — authoritative, unlike path guessing.
-  if command -v mise >/dev/null 2>&1; then
+  # Ask the tool managers directly — authoritative, unlike path guessing. Not
+  # for /usr/bin: neither mise nor uv installs there, and two queries for each
+  # of some thirty distro tools was a quarter of `make status`'s run time.
+  if [[ "$resolved" != /usr/bin/* ]] && command -v mise >/dev/null 2>&1; then
     if mise which "$cmd" >/dev/null 2>&1; then echo "mise"; return; fi
 
     # A mise shim on PATH that `mise which` disowns is a *stale pin*, not a
@@ -94,11 +133,16 @@ provider_of() {
   # of `git-filter-repo`, so any uv tool whose name merely starts with a
   # declared command claimed it — /usr/bin/git reported as uv. awk compares
   # literally, so a `+` or `.` in a command name is not a regex either.
-  if command -v uv >/dev/null 2>&1; then
+  if [[ "$resolved" != /usr/bin/* ]] && command -v uv >/dev/null 2>&1; then
     if uv tool list 2>/dev/null \
          | awk -v c="$cmd" '$1 == c || $0 == "- " c { found = 1 } END { exit !found }'; then
       echo "uv"; return
     fi
+    # A broken uv environment drops out of `uv tool list`, but its link still
+    # points into uv's tool dir. It is uv's copy, broken, not a manual one:
+    # answering "manual" here hid four broken tools on 2026-12-14.
+    # uv_tool_drift says what is wrong with it.
+    if [[ -n "$(_uv_tool_env "$cmd")" ]]; then echo "uv"; return; fi
   fi
 
   case "$resolved" in
@@ -216,105 +260,254 @@ shadowed_copies() {
 
 # ── Links ────────────────────────────────────────────────────────────────────
 status_links() {
-  local section src dest current="" target
+  local section src dest target shown actual
   while IFS=$'\t' read -r section src dest; do
     [[ -z "$section" ]] && continue
-    if [[ "$section" != "$current" ]]; then
-      current="$section"; echo ""; printf "%s[%s] links%s\n" "$SG_B" "$section" "$SG_OFF"
-    fi
-
     target="$MANIFEST_ROOT/$src"
+    shown="${dest/#$HOME/\~}"
 
     if [[ -L "$dest" ]]; then
-      local actual; actual="$(readlink "$dest")"
+      actual="$(readlink "$dest")"
       if [[ "$actual" == "$target" ]]; then
-        printf "%s  $MARK_OK %-38s%s\n" "$SG" "${dest/#$HOME/\~}" "$SG_OFF"
-      else
-        printf "%s  $MARK_BAD %-38s points at %s%s\n" "$SG" "${dest/#$HOME/\~}" "${actual/#$HOME/\~}" "$SG_OFF"
-        _drift_link
+        _st_line "$MARK_OK" "$shown"
+        continue
       fi
+      actual="points at ${actual/#$HOME/\~}"
     elif [[ -e "$dest" ]]; then
-      printf "%s  $MARK_BAD %-38s is a real file, not a link into this repo%s\n" "$SG" "${dest/#$HOME/\~}" "$SG_OFF"
-      _drift_link
+      actual="is a real file, not a link into this repo"
     else
-      printf "%s  $MARK_NA %-38s not linked (run: make link)%s\n" "$SG" "${dest/#$HOME/\~}" "$SG_OFF"
-      _drift_link
+      actual="is not linked"
     fi
+    _st_line "$MARK_BAD" "$shown $actual"
+    _st_bad "wrong link" "$shown $actual" "make link"
   done < <(manifest_lines link "$@")
 }
 
 # ── Tools ────────────────────────────────────────────────────────────────────
+
+# mise_pin_bypassed <spec> <cmd> <pkg> <actual provider>
+#
+# "<running version><TAB><pin>" when a mise-FIRST chain is satisfied by a later
+# member running another version, else nothing. mise first means a caller wants
+# the pinned version, and mise_install stops at "the command exists", so nothing
+# else ever says the pin is not in force: on 2026-12-14 one machine ran dnf's
+# nvim 0.12.7 and the other mise's 0.12.4, both ✓.
+#
+# The same version from another provider is not worth a warning. `manual` is
+# exempt: naming it in the chain accepts a self-updating official installer.
+mise_pin_bypassed() {
+  local spec="$1" cmd="$2" pkg="$3" actual="$4" pin have
+  [[ "$spec" == mise || "$spec" == "mise||"* ]] || return 0
+  case "$actual" in pkg|cargo|uv) ;; *) return 0 ;; esac
+  pin="$(_mise_pin "$cmd" "$pkg")"
+  [[ -n "$pin" ]] || return 0
+  have="$(timeout 5 "$cmd" --version </dev/null 2>/dev/null || true)"
+  [[ "$have" =~ [0-9]+\.[0-9]+(\.[0-9]+)* ]] || return 0
+  have="${BASH_REMATCH[0]}"
+  [[ "$have" == "${pin##*@}" ]] || printf '%s\t%s' "$have" "$pin"
+}
+
+# crate_source_drift <section> <cmd>
+#
+# For a binary this repo builds from its own tree (<section>/<cmd>/Cargo.toml),
+# the folder cargo built it from when that is some other folder, else nothing.
+# A build from a separate clone runs whatever that clone had checked out, not
+# the commit the submodule pins.
+crate_source_drift() {
+  local want="$MANIFEST_ROOT/$1/$2" from
+  [[ -f "$want/Cargo.toml" ]] && command -v cargo >/dev/null 2>&1 || return 0
+  from="$(cargo install --list 2>/dev/null \
+    | awk -v c="$2" '/^[^ ]/ { src = $0 } $0 == "    " c { print src; exit }')"
+  # "name v0.1.0 (/path):"; a crates.io install has no path.
+  if [[ "$from" == *"("*"):" ]]; then
+    from="${from#*\(}"; from="${from%\):}"
+    [[ "$from" -ef "$want" ]] || echo "$from"
+  elif [[ -n "$from" ]]; then
+    echo "crates.io"
+  fi
+}
+
+# Judge one tool line. Sets T_STATE (ok|warn|fail|na), T_LINE (detail text),
+# T_LABEL, T_TITLE, T_FIX and T_SHADOWS.
+_status_tool() {
+  local section="$1" provider="$2" cmd="$3" pkg="$4" actual drift want have hook
+  T_STATE=ok T_LINE="" T_LABEL="" T_TITLE="" T_FIX="" T_SHADOWS=""
+
+  if ! tool_applies_here "$cmd"; then
+    T_STATE=na
+    printf -v T_LINE '%-14s n/a — %s' "$cmd" "$(tool_na_reason "$cmd")"
+    return 0
+  fi
+
+  actual="$(provider_of "$cmd")"
+  if [[ "$actual" == absent ]]; then
+    T_STATE=fail T_LABEL=missing T_FIX="$(_st_install_cmd)"
+    T_TITLE="$cmd: not installed (declared $provider)"
+    hook="$MANIFEST_ROOT/$section/deps.sh"
+    if [[ "$provider" == *manual* && -f "$hook" ]]; then
+      T_FIX+=$'\n'"If it is still missing, see ${hook/#$HOME/\~}"
+    fi
+    printf -v T_LINE '%-14s not installed (declared %s)' "$cmd" "$provider"
+    return 0
+  fi
+
+  T_SHADOWS="$(shadowed_copies "$cmd")"
+
+  # Off a pin that `make install` converges. Four shapes, one remedy:
+  # a mise shim whose version was never installed, a global mise entry that is
+  # not the pin, a uv tool off its pin, or a uv environment that a distro Python
+  # upgrade broke.
+  drift=""
+  case "$actual" in
+    mise-stale)
+      IFS=$'\t' read -r want have <<<"$(_mise_pin_versions "$cmd")"
+      drift="pinned ${want:-?} not installed (active: ${have:-none})" ;;
+    mise) drift="$(mise_global_drift "$cmd" "$pkg")" ;;
+    uv)   drift="$(uv_tool_drift "$cmd" "$pkg")" ;;
+  esac
+  if [[ -n "$drift" ]]; then
+    T_STATE=fail T_LABEL="off pin" T_TITLE="$cmd: $drift" T_FIX="$(_st_install_cmd)"
+    [[ "$drift" == environment* ]] && T_LABEL=broken
+    printf -v T_LINE '%-14s %s' "$cmd" "$drift"
+    return 0
+  fi
+
+  if ! provider_satisfies "$provider" "$actual"; then
+    have="$(command -v "$cmd")"
+    T_STATE=fail T_LABEL="wrong provider"
+    T_TITLE="$cmd: declared $provider, actual $actual (${have/#$HOME/\~})"
+    if [[ "$actual" == brew ]]; then
+      # Order matters: `make install` skips any tool already on PATH.
+      T_FIX="Nothing here installs linuxbrew. Remove it first, then install the declared copy:"
+    else
+      T_FIX="Change deps.conf to match, or uninstall that copy and install the declared one:"
+    fi
+    T_FIX+=$'\n'"$(_st_install_cmd)"
+    printf -v T_LINE '%-14s declared %s, actual %s %s' "$cmd" "$provider" "$actual" "${have/#$HOME/\~}"
+    return 0
+  fi
+
+  drift="$(mise_pin_bypassed "$provider" "$cmd" "$pkg" "$actual")"
+  if [[ -n "$drift" ]]; then
+    IFS=$'\t' read -r have want <<<"$drift"
+    T_STATE=warn T_LABEL="pin bypassed"
+    T_TITLE="$cmd: $actual's $have runs, mise.toml pins ${want##*@}"
+    T_FIX="To run the pinned version (or, to keep $have, bump the pin in mise.toml):"
+    T_FIX+=$'\n'"mise use -g $want"
+    printf -v T_LINE '%-14s %s %s, pinned %s' "$cmd" "$actual" "$have" "${want##*@}"
+    return 0
+  fi
+
+  drift="$(crate_source_drift "$section" "$cmd")"
+  if [[ -n "$drift" ]]; then
+    T_STATE=warn T_LABEL="other source"
+    T_TITLE="$cmd: built from ${drift/#$HOME/\~}, not this repo's $section/$cmd"
+    T_FIX="$(_st_install_cmd)"
+    printf -v T_LINE '%-14s %s, built from %s' "$cmd" "$actual" "${drift/#$HOME/\~}"
+    return 0
+  fi
+
+  printf -v T_LINE '%-14s %s' "$cmd" "$actual"
+}
+
 status_tools() {
-  local section provider cmd pkg current="" actual want have shadows drift
-  # rg and fd are declared in two sections; count each command once.
-  local -A shadow_seen=() brew_seen=()
+  local section provider cmd pkg key mark
+  local T_STATE T_LINE T_LABEL T_TITLE T_FIX T_SHADOWS
   while IFS=$'\t' read -r section provider cmd pkg; do
     [[ -z "$section" ]] && continue
-    if [[ "$section" != "$current" ]]; then
-      current="$section"; echo ""; printf "%s[%s] tools%s\n" "$SG_B" "$section" "$SG_OFF"
-    fi
 
-    actual="$(provider_of "$cmd")"
-
-    if ! tool_applies_here "$cmd"; then
-      printf "%s  $MARK_NA %-14s n/a — %s%s\n" "$SG" "$cmd" "$(tool_na_reason "$cmd")" "$SG_OFF"
-    elif [[ "$actual" == "absent" ]]; then
-      printf "%s  $MARK_NA %-14s not installed (declared %s)%s\n" "$SG" "$cmd" "$provider" "$SG_OFF"
-      _drift_tool
-    elif [[ "$actual" == "mise-stale" ]]; then
-      IFS=$'\t' read -r want have <<<"$(_mise_pin_versions "$cmd")"
-      printf "%s  $MARK_BAD %-14s pinned %s not installed (active: %s)%s\n" \
-        "$SG" "$cmd" "${want:-?}" "${have:-none}" "$SG_OFF"
-      _drift_stale
-    # A mise tool that runs fine but is not the version mise.toml pins: the
-    # global config still says "latest", or an older pin, or names the tool
-    # under a backend the repo has moved off. Drift, because a pin that the
-    # machines do not run is not tracking anything. Same bucket as a stale
-    # pin, same remedy.
-    elif [[ "$actual" == "mise" ]] && drift="$(mise_global_drift "$cmd" "$pkg")" \
-         && [[ -n "$drift" ]]; then
-      printf "%s  $MARK_BAD %-14s %s%s\n" "$SG" "$cmd" "$drift" "$SG_OFF"
-      _drift_stale
-    elif provider_satisfies "$provider" "$actual"; then
-      printf "%s  $MARK_OK %-14s %s%s\n" "$SG" "$cmd" "$actual" "$SG_OFF"
+    # A tool in two sections is judged once; the answer is several queries.
+    key="$provider|$cmd"
+    if [[ -n "${STATUS_TOOL[$key]:-}" ]]; then
+      IFS=$'\037' read -r T_STATE T_LINE T_LABEL T_TITLE T_SHADOWS <<<"${STATUS_TOOL[$key]}"
+      T_FIX=""
     else
-      printf "%s  $MARK_BAD %-14s declared %-12s actual %-8s %s%s\n" \
-        "$SG" "$cmd" "$provider" "$actual" "$(command -v "$cmd" | sed "s|^$HOME|~|")" "$SG_OFF"
-      _drift_tool
-      [[ "$actual" == "brew" ]] && brew_seen[$cmd]=1
+      _status_tool "$section" "$provider" "$cmd" "$pkg"
+      STATUS_TOOL[$key]="$T_STATE"$'\037'"$T_LINE"$'\037'"$T_LABEL"$'\037'"$T_TITLE"$'\037'"$T_SHADOWS"
+      [[ -n "$T_SHADOWS" ]] && STATUS_SHADOWED+=("$cmd ($T_SHADOWS)")
     fi
+
+    case "$T_STATE" in
+      fail) mark="$MARK_BAD";  _st_bad  "$T_LABEL" "$T_TITLE" "$T_FIX" ;;
+      warn) mark="$MARK_WARN"; _st_warn "$T_LABEL" "$T_TITLE" "$T_FIX" ;;
+      na)   mark="$MARK_NA" ;;
+      *)    mark="$MARK_OK" ;;
+    esac
+    _st_line "$mark" "$T_LINE"
 
     # Advice, not drift (tool-duplication.md, Q2): a shadowed copy is a hazard
     # on a machine that works, and counting it would make the common state red.
-    if tool_applies_here "$cmd" && [[ "$actual" != "absent" ]]; then
-      shadows="$(shadowed_copies "$cmd")"
-      if [[ -n "$shadows" ]]; then
-        printf "%s      also on PATH, shadowed: %s%s\n" "$SG" "$shadows" "$SG_OFF"
-        shadow_seen[$cmd]=1
-      fi
+    if [[ -n "$T_SHADOWS" ]]; then
+      _st_mark note shadowed
+      _st_line " " "  also on PATH, shadowed: $T_SHADOWS"
     fi
   done < <(manifest_lines tool "$@")
-  STATUS_SHADOWED=${#shadow_seen[@]}
-  STATUS_BREW=${#brew_seen[@]}
 }
 
-# ── Everything ───────────────────────────────────────────────────────────────
+# ── systemd units ────────────────────────────────────────────────────────────
+#
+# A unit this repo links can fail on every run with nobody watching:
+# git-autofetch did, for days, on a clone whose remote was gone. Asks only about
+# units the manifest links, so someone else's failed service is not reported.
+_status_failed_units() {
+  [[ -n "${STATUS_UNITS_READ:-}" ]] && return 0
+  STATUS_UNITS_READ=1
+  STATUS_FAILED_UNITS=""
+  command -v systemctl >/dev/null 2>&1 || return 0
+  # No user manager (CI, a container, some ssh sessions) prints nothing here.
+  STATUS_FAILED_UNITS="$(systemctl --user list-units --all --state=failed \
+    --plain --no-legend --no-pager 2>/dev/null | awk '{ print $1 }')"
+}
+
+# The line that says why: the last one the unit's own processes logged that
+# reads like an error, or else their last line. A closing count ("failed 1") is
+# not a reason. _SYSTEMD_USER_UNIT leaves out systemd's own "Failed with result
+# 'exit-code'", which is not one either.
+_status_unit_reason() {
+  journalctl --user "_SYSTEMD_USER_UNIT=$1" -n 50 -o cat --no-pager 2>/dev/null \
+    | awk 'NF { last = $0 } tolower($0) ~ /fail|error|fatal|denied|not found/ && !/failed [0-9]+$/ { err = $0 }
+           END { print substr(err != "" ? err : last, 1, 160) }'
+}
+
+status_units() {
+  local section _src dest unit failed reason hit
+  local dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  while IFS=$'\t' read -r section _src dest; do
+    [[ "$dest" == "$dir"/*.service || "$dest" == "$dir"/*.timer ]] || continue
+    _status_failed_units
+    unit="${dest##*/}"
+    while IFS= read -r failed; do
+      [[ -n "$failed" ]] || continue
+      hit=0
+      if [[ "$failed" == "$unit" ]]; then
+        hit=1
+      elif [[ "$unit" == *@.* && "$failed" == "${unit%%@.*}@"*".${unit##*.}" ]]; then
+        hit=1   # an instance of a linked template
+      fi
+      if (( hit )); then
+        reason="$(_status_unit_reason "$failed")"
+        _st_line "$MARK_BAD" "$failed failed"
+        _st_bad "failed unit" "$failed failed${reason:+: $reason}" \
+          "journalctl --user -u $failed -n 50"
+      fi
+    done <<<"$STATUS_FAILED_UNITS"
+  done < <(manifest_lines link "$@")
+}
+
 # ── dnf ──────────────────────────────────────────────────────────────────────
 #
 # Set by bash/deps.sh (ensure_dnf_parallel) and reported here as the EFFECTIVE
 # value, as dnf itself resolves it, on any machine that has dnf.
 status_dnf() {
   command -v dnf >/dev/null 2>&1 || return 0
-  case " $* " in *" bash "*) ;; *) return 0 ;; esac
   local want="$DNF_MAX_PARALLEL_DOWNLOADS" have
   have="$(dnf_max_parallel_downloads)"
-  echo ""
-  printf "%s[dnf] config%s\n" "$SG_B" "$SG_OFF"
   if [[ "$have" == "$want" ]]; then
-    printf "%s  $MARK_OK max_parallel_downloads=%s%s\n" "$SG" "$want" "$SG_OFF"
+    _st_line "$MARK_OK" "max_parallel_downloads=$want"
   else
-    printf "%s  $MARK_BAD max_parallel_downloads=%s, want %s%s\n" "$SG" "${have:-?}" "$want" "$SG_OFF"
-    _drift_dnf
+    _st_line "$MARK_BAD" "max_parallel_downloads=${have:-?}, want $want"
+    _st_bad "dnf setting" "dnf: max_parallel_downloads is ${have:-?}, want $want" \
+      "It edits that one key and asks for sudo:"$'\n'"$(_st_install_cmd)"
   fi
 }
 
@@ -331,28 +524,18 @@ status_dnf() {
 #
 # What is here instead splits the question at the line of what is knowable:
 #
-#   provable    the font files exist where font_dirs points, and what wezterm
-#               actually resolved the family to. These count as drift.
+#   provable    the font files exist where font_dirs points, what wezterm
+#               actually resolved the family to, and whether every lane names a
+#               family this machine has. These count as drift.
 #   not         whether the binary APPLIES font_rules on the blink attribute at
 #               draw time. Nothing can read that but an eye, so `theme show`
-#               prints the carrier and this counts nothing for it.
+#               prints the carrier (only in `make status wezterm` and VERBOSE=1,
+#               where there is room for it) and this counts nothing for it.
 #
 # Belongs to [wezterm] rather than [tui] because the subject is wezterm's font
 # lanes; `theme` is only the implementation that answers, the same way bash calls
 # into the picker rather than carrying a second copy of "measure a font".
 status_fonts() {
-  # Scope exactly as status_links does, by asking the manifest rather than
-  # inventing a second rule: no arguments means every section, so this runs on a
-  # bare `make status` and is skipped by `make status bash`.
-  local section _rest in_scope=0
-  while IFS=$'\t' read -r section _rest; do
-    [[ "$section" == wezterm ]] && { in_scope=1; break; }
-  done < <(manifest_lines link "$@")
-  [[ $in_scope -eq 1 ]] || return 0
-
-  echo ""
-  printf "%s[wezterm] fonts%s\n" "$SG_B" "$SG_OFF"
-
   local dir="${XDG_CONFIG_HOME:-$HOME/.config}/wezterm/fonts"
   local shown="${dir/#$HOME/\~}"
 
@@ -364,22 +547,24 @@ status_fonts() {
     ttfs=$(find -L "$dir" -maxdepth 1 -name '*.ttf' 2>/dev/null | wc -l | tr -d ' ')
   fi
   if [[ "$ttfs" -gt 0 ]]; then
-    printf "%s  $MARK_OK %-38s %s font file(s)%s\n" "$SG" "$shown" "$ttfs" "$SG_OFF"
+    _st_line "$MARK_OK" "$shown: $ttfs font file(s)"
   else
-    printf "%s  $MARK_BAD %-38s no font files — run 'make install'%s\n" "$SG" "$shown" "$SG_OFF"
-    _drift_font
+    _st_line "$MARK_BAD" "$shown: no font files"
+    _st_bad "font problem" "$shown has no font files" "$(_st_install_cmd)"
   fi
 
   status_fonts_resolution "$dir"
 
   # `theme` belongs to [tui], which is a section a machine may legitimately not
   # have selected. Absent is reported, never counted: an opt-out is not drift.
-  if command -v theme >/dev/null 2>&1; then
-    theme show || _drift_font
+  if ! command -v theme >/dev/null 2>&1; then
+    _st_line "$MARK_NA" "font lanes not checked — \`theme\` is not installed (make install tui)"
+  elif theme show >/dev/null 2>&1; then
+    _st_line "$MARK_OK" "every font lane names a family this machine has"
   else
-    printf "%s  $MARK_NA lanes not shown — the 'font' picker is not installed%s\n" "$SG" "$SG_OFF"
-    echo "      It lives in [tui]. Add tui to ~/.config/dotfiles/sections, or"
-    echo "      run 'make install tui'."
+    _st_line "$MARK_BAD" "a font lane names a family this machine does not have"
+    _st_bad "font problem" "a font lane names a family this machine does not have" \
+      "See which with \`theme show\`. Repick it in \`theme\`, or fetch the default fonts:"$'\n'"$(_st_install_cmd)"
   fi
 }
 
@@ -394,153 +579,279 @@ status_fonts() {
 # to rearrange. A brittle parser here would fail closed on a machine that is
 # fine, which is the failure mode this whole block exists to stop repeating.
 status_fonts_resolution() {
-  local dir="$1"
+  local dir="$1" out
 
   if ! command -v wezterm >/dev/null 2>&1; then
-    printf "%s  $MARK_NA resolution not checked — wezterm is not installed here%s\n" "$SG" "$SG_OFF"
+    _st_line "$MARK_NA" "font resolution not checked — wezterm is not installed here"
     return 0
   fi
 
-  local out
   # Bare `ls-fonts`, which is what prints the rule list with each resolved file
   # path in a comment. There is no --rules flag -- the flags are --list-system,
   # --text, --codepoints and --rasterize-ascii -- and asking for one would make
   # this exit non-zero and report "said nothing" on every machine.
   out="$(wezterm ls-fonts 2>/dev/null)"
   if [[ -z "$out" ]]; then
-    printf "%s  $MARK_NA resolution not checked — 'wezterm ls-fonts' said nothing%s\n" "$SG" "$SG_OFF"
-    return 0
-  fi
-
-  if [[ "$out" != *"Science Gothic Mono"* ]]; then
-    printf "%s  $MARK_BAD font_rules never mention Science Gothic Mono%s\n" "$SG" "$SG_OFF"
-    echo "      wezterm is reading a config that is not this repo's. Check that"
-    echo "      ~/.config/wezterm/wezterm.lua links here, then restart wezterm —"
-    echo "      a running process does not pick up a pulled config."
-    _drift_font
-    return 0
-  fi
-
-  if [[ "$out" == *"$dir"* ]]; then
-    printf "%s  $MARK_OK Science Gothic Mono resolves inside the linked font dir%s\n" "$SG" "$SG_OFF"
+    _st_line "$MARK_NA" "font resolution not checked — 'wezterm ls-fonts' said nothing"
+  elif [[ "$out" != *"Science Gothic Mono"* ]]; then
+    _st_line "$MARK_BAD" "font_rules never mention Science Gothic Mono"
+    _st_bad "font problem" "wezterm: font_rules never mention Science Gothic Mono" \
+      "wezterm is reading a config that is not this repo's. Link it, then restart wezterm:"$'\n'"make link"
+  elif [[ "$out" == *"$dir"* ]]; then
+    _st_line "$MARK_OK" "Science Gothic Mono resolves inside the linked font dir"
   else
-    printf "%s  $MARK_BAD Science Gothic Mono resolves OUTSIDE the linked font dir%s\n" "$SG" "$SG_OFF"
-    echo "      A system-installed copy is shadowing the one in this repo. Two"
-    echo "      files claiming the same family resolve by first match and the"
-    echo "      loser is silent. Remove the other copy — these fonts are meant"
-    echo "      to be read via font_dirs, never installed into the font path."
-    _drift_font
+    _st_line "$MARK_BAD" "Science Gothic Mono resolves OUTSIDE the linked font dir"
+    _st_bad "font problem" "wezterm: Science Gothic Mono resolves outside the linked font dir" \
+      "A system-installed copy shadows the one in this repo. Find it and remove it:"$'\n'"fc-list 'Science Gothic Mono' file"
   fi
 }
 
+# ── Behind upstream ──────────────────────────────────────────────────────────
+#
 # Whether this clone or a plugin is behind what git-autofetch last fetched.
-# Advice, never drift: a machine on yesterday's commit is still the machine
-# its checkout describes. Only with [git-autofetch] in scope, because without
-# the timer the remote-tracking refs are as old as your last manual fetch.
+# Never drift: a machine on yesterday's commit is still the machine its checkout
+# describes. Only with [git-autofetch] in scope, because without the timer the
+# remote-tracking refs are as old as your last manual fetch.
 status_updates() {
-  case " $* " in *" git-autofetch "*) ;; *) return 0 ;; esac
-  local out
-  out=$("$MANIFEST_ROOT/git-autofetch/git-autofetch" --report 2>/dev/null) || return 0
-  echo ""
-  printf "%s[updates]%s\n" "$SG_B" "$SG_OFF"
-  if [[ -n "$out" ]]; then
-    printf '  %s\n' "$out"
-  else
-    echo "  $MARK_OK up to date with what was last fetched"
-  fi
+  local line n=0
+  while IFS= read -r line; do
+    [[ "$line" == *": git "* ]] || continue
+    n=$(( n + 1 ))
+    line="${line#⬇}"; line="${line#"${line%%[![:space:]]*}"}"
+    _st_line "$MARK_WARN" "${line%%: git *}"
+    _st_warn "clone behind" "${line%%: git *}" "git ${line#*: git }"
+  done < <("$MANIFEST_ROOT/git-autofetch/git-autofetch" --report 2>/dev/null)
+  (( n )) || _st_line "$MARK_OK" "clones are up to date with what was last fetched"
 }
 
+# ── The machine itself ───────────────────────────────────────────────────────
+#
+# Notes only, and only on a bare `make status`: nothing here is in the manifest.
+# No command is suggested. One machine is change-controlled, and when to run dnf
+# or reboot it is not this repo's call.
+
+# Pending updates from dnf's cache: no network, so it is as fresh as the cache.
+# Takes about a second, so status_all starts it first and reads it last.
+_status_dnf_pending() {
+  command -v dnf >/dev/null 2>&1 || return 0
+  timeout 20 dnf -C -q check-update 2>/dev/null \
+    | awk '/^Obsoleting/ { exit } NF == 3 { n++ } END { print n + 0 }'
+}
+
+status_machine() {
+  local pending="$1" newest running broken=""
+
+  [[ "$pending" =~ ^[1-9][0-9]*$ ]] && _st_note "$pending dnf update(s) pending"
+
+  if command -v rpm >/dev/null 2>&1; then
+    newest="$(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' 2>/dev/null \
+      | grep '^[0-9]' | sort -V | tail -1)"
+    running="$(uname -r)"
+    # Only when the running kernel is one of rpm's: a container reports its
+    # host's, and a custom kernel is older or newer than nothing here.
+    if [[ -n "$newest" && "$newest" != "$running" ]] && rpm -q "kernel-core-$running" >/dev/null 2>&1; then
+      _st_note "kernel $newest is installed, $running is running until a reboot"
+    fi
+  fi
+
+  # Merged into ~/.bash_local on 2026-12-15. bashrc still reads it, so a machine
+  # keeps its secrets until someone moves them; drop both once no machine has one.
+  # The old file goes in a separate step, after a new shell has proved the move.
+  if [[ -f "$HOME/.bash_password_commands" ]]; then
+    # shellcheck disable=SC2088  # text for a person, not a path
+    _st_warn "old secrets file" "~/.bash_password_commands is now part of ~/.bash_local" \
+      "(umask 077; { echo; cat ~/.bash_password_commands; } >> ~/.bash_local) && chmod 600 ~/.bash_local"$'\036'"then, once a new shell works: rm ~/.bash_password_commands"
+  fi
+
+  broken="$(find "$HOME/.local/bin" -maxdepth 1 -xtype l -printf '%f\n' 2>/dev/null | sort | paste -sd' ')"
+  [[ -n "$broken" ]] && _st_note "broken link(s) in ~/.local/bin: ${broken// /, }"
+  return 0
+}
+
+# ── Running it ───────────────────────────────────────────────────────────────
+
+# One findings directory per run. The Makefile creates it, so the core and every
+# plugin land in one set of panels; a direct caller of status_all or
+# `plugins_run status` gets its own (STATUS_UI_CREATED).
+status_ui_init() {
+  STATUS_UI_CREATED=0
+  [[ -n "${DOTFILES_STATUS_DIR:-}" && -d "${DOTFILES_STATUS_DIR:-}" ]] && return 0
+  DOTFILES_STATUS_DIR="$(mktemp -d)"
+  export DOTFILES_STATUS_DIR
+  STATUS_UI_CREATED=1
+  : >"$DOTFILES_STATUS_DIR/findings.tsv"
+  : >"$DOTFILES_STATUS_DIR/sections"
+  _install_ui_now_ms >"$DOTFILES_STATUS_DIR/start_ms"
+}
+
+status_ui_cleanup() {
+  [[ -n "${DOTFILES_STATUS_DIR:-}" && -f "$DOTFILES_STATUS_DIR/findings.tsv" ]] || return 0
+  rm -rf "$DOTFILES_STATUS_DIR"
+  unset DOTFILES_STATUS_DIR
+}
+
+_status_count() { printf '%d %s%s' "$1" "$2" "$( (( $1 == 1 )) || echo s)"; }
+
+# Check one section and print its row, then its detail lines if asked for.
+_status_section() {
+  local s="$1" detail="$2" links tools summary="" label n
+  STATUS_SEC="$s" STATUS_SEC_STATE=ok
+  STATUS_LINES=() STATUS_LABELS=() STATUS_LABEL_N=()
+
+  links=$(manifest_lines link "$s" | wc -l)
+  tools=$(manifest_lines tool "$s" | wc -l)
+  (( links )) && summary="$(_status_count "$links" link)"
+  (( tools )) && summary+="${summary:+ · }$(_status_count "$tools" tool)"
+
+  status_links "$s"
+  status_tools "$s"
+  status_units "$s"
+  if _st_is_core; then
+    case "$s" in
+      bash)          status_dnf ;;
+      wezterm)       status_fonts ;;
+      git-autofetch) status_updates ;;
+    esac
+  fi
+
+  for label in ${STATUS_LABELS[@]+"${STATUS_LABELS[@]}"}; do
+    n="${STATUS_LABEL_N[$label]}"
+    summary+="${summary:+ · }$n $label"
+  done
+  if [[ -z "$summary" ]]; then
+    summary="nothing to check"
+    STATUS_SEC_STATE=none
+  fi
+
+  install_ui_print_section_row "$s" "$STATUS_SEC_STATE" "$summary" ""
+  printf '%s\n' "$STATUS_SEC_STATE" >>"$DOTFILES_STATUS_DIR/sections"
+
+  if (( detail )); then
+    (( ${#STATUS_LINES[@]} )) && printf '      %s\n' "${STATUS_LINES[@]}"
+    # Straight to this stdout, because the carrier prints only on a terminal.
+    if [[ "$s" == wezterm ]] && _st_is_core && command -v theme >/dev/null 2>&1; then
+      theme show || true
+    fi
+  fi
+  STATUS_SEC=""
+}
+
+# Check this manifest's sections. Non-zero when anything drifted.
+#
+# Naming a section, or VERBOSE=1, also prints every link and tool under its row.
 status_all() {
-  STATUS_DRIFT=0
-  STATUS_DRIFT_LINKS=0
-  STATUS_DRIFT_TOOLS=0
-  STATUS_DRIFT_STALE=0
-  STATUS_DRIFT_FONTS=0
-  STATUS_DRIFT_DNF=0
-  STATUS_SHADOWED=0
-  STATUS_BREW=0
-  echo ""
-  printf "%ssync status — deps.conf vs. this machine%s\n" "$SG_B" "$SG_OFF"
-  printf "%s===========================================%s\n" "$SG_B" "$SG_OFF"
+  STATUS_DRIFT=0 STATUS_SHADOWED=() STATUS_SEEN=() STATUS_TOOL=()
 
   # The same scope `make install` and `make check` use (lib/run.sh): with no
   # arguments ~/.config/dotfiles/sections narrows it, and naming a section
-  # still wins. Status was left out when that file arrived, so a section a
-  # machine had opted out of kept counting as drift — a headless box reported
-  # wezterm missing forever. An opt-out is not drift (see status_fonts).
-  #
+  # still wins. An opt-out is not drift.
+  manifest_scope_into "$@" || return 0
+  local -a scope=(${MANIFEST_SCOPE[@]+"${MANIFEST_SCOPE[@]}"})
+
+  # The install UI's layout in a pipe too: its escapes are already empty there.
+  # shellcheck disable=SC2034  # read by install_ui_banner and the row printer
+  local INSTALL_UI_PLAIN=0
+  status_ui_init
+  local owned="$STATUS_UI_CREATED" detail=0 whole_machine=0 dnf_pid="" s
+  (( $# )) || [[ -n "${VERBOSE:-}" ]] && detail=1
+  (( $# == 0 )) && _st_is_core && whole_machine=1
+
+  if (( whole_machine )); then
+    _status_dnf_pending >"$DOTFILES_STATUS_DIR/dnf_pending" &
+    dnf_pid=$!
+  fi
+
+  install_ui_banner status
+  install_ui_repo_header "${DOTFILES_REPO_LABEL:-dotfiles}" "$MANIFEST_ROOT"
+  for s in "${scope[@]}"; do
+    _status_section "$s" "$detail"
+  done
+
   # Skipped sections are NAMED rather than dropped silently. A section added to
   # deps.conf after the file was seeded is absent from it by accident, not by
   # choice, and this line is the only place that difference is visible.
-  manifest_scope_into "$@" || return 0
-  local -a scope=(${MANIFEST_SCOPE[@]+"${MANIFEST_SCOPE[@]}"})
   if (( $# == 0 )) && [[ -f "$DOTFILES_SECTIONS_FILE" ]]; then
-    local s skipped=""
+    local skipped=""
     while IFS= read -r s; do
-      case " ${scope[*]} " in *" $s "*) ;; *) skipped="$skipped $s" ;; esac
+      case " ${scope[*]} " in *" $s "*) ;; *) skipped+="${skipped:+, }$s" ;; esac
     done < <(manifest_sections)
-    if [[ -n "$skipped" ]]; then
-      echo ""
-      printf "%s  $MARK_NA not selected here:%s — %s%s\n" \
-        "$SG" "$skipped" "${DOTFILES_SECTIONS_FILE/#$HOME/~}" "$SG_OFF"
-      echo "      Opted out, so not counted. 'make status <name>' checks one anyway."
-    fi
+    [[ -n "$skipped" ]] && _st_note "not selected here: $skipped (${DOTFILES_SECTIONS_FILE/#$HOME/\~})"
   fi
 
-  status_links "${scope[@]}"
-  status_tools "${scope[@]}"
-  status_fonts "${scope[@]}"
-  status_dnf "${scope[@]}"
-  status_updates "${scope[@]}"
-  STATUS_DRIFT=$(( STATUS_DRIFT_LINKS + STATUS_DRIFT_TOOLS + STATUS_DRIFT_STALE \
-                   + STATUS_DRIFT_FONTS + STATUS_DRIFT_DNF ))
+  # An in-sync machine is exactly where a shadowed copy goes unnoticed.
+  if (( ${#STATUS_SHADOWED[@]} )); then
+    local list
+    list="$(printf '%s, ' "${STATUS_SHADOWED[@]}")"
+    _st_note "second copies hidden behind the one that runs: ${list%, } — removal: docs/decisions/tool-duplication.md"
+  fi
 
-  echo ""
-  printf "%s===========================================%s\n" "$SG_B" "$SG_OFF"
-  if [[ $STATUS_DRIFT -eq 0 ]]; then
-    printf "%sin sync%s\n" "$SG" "$SG_OFF"
-  else
-    printf "%s%s item(s) out of sync%s\n" "$SG" "$STATUS_DRIFT" "$SG_OFF"
-    echo ""
-    if [[ $STATUS_DRIFT_LINKS -gt 0 ]]; then
-      echo "  $MARK_BAD links ($STATUS_DRIFT_LINKS) — run 'make link' to repoint them"
-    fi
-    if [[ $STATUS_DRIFT_STALE -gt 0 ]]; then
-      echo "  $MARK_BAD pins ($STATUS_DRIFT_STALE) — this machine does not run the version mise.toml pins."
-      echo "             Run 'make install'. It moves each mise tool's global entry to the"
-      echo "             pin and installs it, checked against mise.lock."
-    fi
-    if [[ $STATUS_DRIFT_DNF -gt 0 ]]; then
-      echo "  $MARK_BAD dnf ($STATUS_DRIFT_DNF) — max_parallel_downloads is not $DNF_MAX_PARALLEL_DOWNLOADS."
-      echo "             Run 'make install bash'. It edits that one key and asks for sudo."
-    fi
-    if [[ $STATUS_DRIFT_FONTS -gt 0 ]]; then
-      echo "  $MARK_BAD fonts ($STATUS_DRIFT_FONTS) — the font lanes cannot work as configured."
-      echo "             Only the provable half is counted here: files present, and"
-      echo "             what wezterm resolved. Whether the binary APPLIES the rule"
-      echo "             is the carrier line above — that one is for your eyes."
-    fi
-    if [[ $STATUS_DRIFT_TOOLS -gt 0 ]]; then
-      echo "  $MARK_BAD tools ($STATUS_DRIFT_TOOLS) — the manifest declares a provider that didn't install it."
-      echo "             Either fix deps.conf to match reality, or uninstall and"
-      echo "             re-run 'make install' to get the declared one."
-      if [[ $STATUS_BREW -gt 0 ]]; then
-        echo "             $STATUS_BREW of them come from linuxbrew, which is never 'pkg'."
-        echo "             Remove linuxbrew FIRST, then run"
-        echo "             'make install': it skips any tool already on PATH, so with"
-        echo "             the brew copies present it would install nothing."
-      fi
-    fi
+  if (( whole_machine )); then
+    wait "$dnf_pid" 2>/dev/null || true
+    status_machine "$(cat "$DOTFILES_STATUS_DIR/dnf_pending")"
   fi
-  # Printed whether or not anything drifted: it is advice, and an in-sync
-  # machine is exactly where a shadowed copy goes unnoticed.
-  if [[ $STATUS_SHADOWED -gt 0 ]]; then
-    echo ""
-    echo "  $MARK_NA shadowed ($STATUS_SHADOWED) — a second copy sits behind the active one on PATH."
-    echo "             Not counted: the active copy is the one shown. The other is"
-    echo "             usually older and unpinned. Removal per provider:"
-    echo "             docs/decisions/tool-duplication.md"
+
+  if (( owned )); then
+    status_render || true
+    status_ui_cleanup
   fi
-  echo ""
   return $(( STATUS_DRIFT > 0 ? 1 : 0 ))
+}
+
+# One panel: findings of a kind, those that share a fix together above it.
+_status_panel() {
+  local want="$1" kind repo sec title fix key
+  local -a order=()
+  local -A heads=() fixes=()
+  while IFS=$'\t' read -r kind repo sec title fix; do
+    [[ "$kind" == "$want" ]] || continue
+    key="$repo|$fix"
+    [[ -n "${heads[$key]:-}" ]] || order+=("$key")
+    heads[$key]+="$(printf '%s[%s/%s]%s %s' "$TTY_ACCENT" "$repo" "$sec" "$TTY_OFF" "$title")"$'\n'
+    fixes[$key]="$fix"
+  done <"$DOTFILES_STATUS_DIR/findings.tsv"
+  for key in ${order[@]+"${order[@]}"}; do
+    printf '\n%s' "${heads[$key]}"
+    _install_ui_print_body "${fixes[$key]//$'\036'/$'\n'}"
+  done
+}
+
+# The panels and the footer, for everything recorded since status_ui_init.
+# Returns 1 when anything drifted.
+status_render() {
+  local f="$DOTFILES_STATUS_DIR/findings.tsv" total ok fails warns notes elapsed
+  total=$(wc -l <"$DOTFILES_STATUS_DIR/sections")
+  (( total )) || return 0
+  ok=$(grep -cxE 'ok|none' "$DOTFILES_STATUS_DIR/sections" || true)
+  fails=$(grep -c $'^fail\t' "$f" || true)
+  warns=$(grep -c $'^warn\t' "$f" || true)
+  notes=$(grep -c $'^note\t' "$f" || true)
+
+  if (( fails )); then
+    _install_ui_rule "✗ Failures ($fails)" "$TTY_BAD"
+    _status_panel fail
+  fi
+  if (( warns )); then
+    _install_ui_rule "⚠ Action needed ($warns)" "$TTY_NA"
+    _status_panel warn
+  fi
+  if (( notes )); then
+    _install_ui_rule "· Notes ($notes)" ""
+    awk -F'\t' -v d="$TTY_DIM" -v n="$TTY_NORM" '$1 == "note" { print "  " d $4 n }' "$f"
+  fi
+
+  elapsed="$(_install_ui_fmt_dur "$(( $(_install_ui_now_ms) - $(cat "$DOTFILES_STATUS_DIR/start_ms") ))")"
+  printf '\n%s' "$TTY_BOLD"
+  if (( fails )); then
+    printf '%s✗ %d/%d sections in sync%s' "$TTY_BAD" "$ok" "$total" "$TTY_OFF"
+  elif (( warns )); then
+    printf '%s✓ In sync%s' "$TTY_OK" "$TTY_OFF"
+  else
+    printf '%s✓ All %d/%d sections in sync%s' "$TTY_OK" "$ok" "$total" "$TTY_OFF"
+  fi
+  printf '%s' "$TTY_NORM"
+  (( fails )) && printf ' · %s%s%s' "$TTY_BAD" "$(_status_count "$fails" failure)" "$TTY_OFF"
+  (( warns )) && printf ' · %s%d need attention%s' "$TTY_NA" "$warns" "$TTY_OFF"
+  printf '  %s(%s)%s\n' "$TTY_DIM" "$elapsed" "$TTY_NORM"
+  printf '%s  every link and tool: make status <section>, or VERBOSE=1 make status%s\n\n' "$TTY_DIM" "$TTY_NORM"
+  (( fails == 0 ))
 }

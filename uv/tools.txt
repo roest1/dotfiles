@@ -1,0 +1,15 @@
+# Versions of the tools deps.conf installs with the `uv` provider, in pip's
+# requirements format: one `name==version` per line, nothing else.
+#
+# deps.conf says WHICH tools; this file says WHICH VERSION, the way mise.toml
+# does for the mise lane. Renovate's pip_requirements manager bumps it, on the
+# same schedule and 7-day release age as the mise pins (renovate.json), and
+# `make install` installs a bumped pin over the old one (uv_install,
+# lib/pkg.sh). CI fails if this list and deps.conf's uv tools differ.
+#
+# Unpinned, each machine kept whatever was newest the day it first installed:
+# on 2026-12-14 ty was 1.4.0 on one machine and 0.0.114 on the other.
+git-filter-repo==2.47.0
+ruff==0.17.6
+sqruff==0.44.0
+ty==1.3.0

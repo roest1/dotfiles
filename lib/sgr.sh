@@ -34,7 +34,7 @@
 # they interpolate the variables unconditionally and get nothing when it isn't
 # safe. That is why this is one file and not a conditional at each call site.
 #
-# Sourced by the Makefile's help target and by lib/status.sh.
+# Sourced by the Makefile's help target and by lib/install_ui.sh.
 
 # shellcheck disable=SC2034  # consumed by callers that source this file
 if [ -t 1 ] && [ "${TERM_PROGRAM:-}" = "WezTerm" ] \

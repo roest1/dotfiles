@@ -3,8 +3,15 @@
 -- Core keybindings and autocommands.
 -- Plugin-specific keymaps live in their own plugin files.
 
--- Clear search highlights with Escape
-vim.keymap.set('n', '<Esc>', '<cmd>nohlsearch<CR>')
+-- Clear search highlights and extra cursors with Escape. From nvim 0.13 `Q` places
+-- a multicursor, and the default key that clears them is <C-L>, which is split
+-- navigation below. Same call as that default; does nothing on 0.12. `gQ` restores.
+vim.keymap.set(
+  'n',
+  '<Esc>',
+  '<cmd>nohlsearch<Bar>call nvim_buf_clear_namespace(0, nvim_create_namespace("nvim.multicursor"), 0, -1)<CR>',
+  { desc = 'Clear search highlights and extra cursors' }
+)
 
 -- End of line: L (since 0 goes to beginning)
 vim.keymap.set('n', 'L', '$')
@@ -30,7 +37,9 @@ vim.api.nvim_create_autocmd('TextYankPost', {
   desc = 'Highlight when yanking (copying) text',
   group = vim.api.nvim_create_augroup('kickstart-highlight-yank', { clear = true }),
   callback = function()
-    vim.hl.on_yank()
+    -- hl_op is 0.13's name for on_yank, which 0.14 removes; 0.12 has only on_yank
+    local highlight = vim.hl.hl_op or vim.hl.on_yank
+    highlight()
   end,
 })
 

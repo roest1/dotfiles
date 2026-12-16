@@ -54,12 +54,17 @@ bug. Both writers use the same three-condition guard, because outside WezTerm ru
 config both are blinking text.
 
 The four lanes are `shell`, `nvim.ui`, `nvim.editor` and `claude`. `nvim.ui` is NOT "oil" —
-oil is the most visible thing it draws, but the lane is the window's base font while nvim
-holds focus, so it is also telescope, the statusline, the gutter and every float. Which
-font each lane gets is picked by `theme` (`tui/theme`, roest1/theme-tui) and written to
+oil is the most visible thing it draws, but the lane is the window's base font while the
+tab has nvim and no agent, so it is also telescope, the statusline, the gutter and every
+float. Which font each lane gets is picked by `theme` (`tui/theme`, roest1/theme-tui) and written to
 `~/.config/dotfiles/theme.conf` — machine-local, not linked, not in `deps.conf`, same footing
 as `~/.bash_local`. Details: `wezterm.lua` for the lanes, `nvim/CLAUDE.md` for the writer,
 `tui/CLAUDE.md` for the picker.
+
+**The tab picks the base font and the reader gutters, never the focused pane.** Both are
+window-wide, and changing either resizes every pane, so following focus made each Ctrl+hjkl
+between Claude and a shell reflow the whole split. A split with an agent in it wears the
+`claude` font throughout.
 
 ## theme.conf: one file, two readers
 

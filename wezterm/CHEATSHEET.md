@@ -22,7 +22,7 @@ Leader is **`Ctrl+p`** (*p* for pane — mirrors Vim's `Ctrl+w`). Status pills a
 | --- | --- |
 | `Ctrl+p` then `Ctrl+p` | Send a literal `Ctrl+p` to the app (e.g. nvim completion/Telescope previous item, Oil preview, or bash previous history) |
 | `Ctrl+p` then `Ctrl+l` | Send literal `Ctrl+l` (clear screen inside a split tab; unsplit tabs pass `Ctrl+l` straight through) |
-| `Ctrl+Shift+G` | Cycle reader-mode side gutters (0% → 15% → 25%) on Claude Code and `agy` panes |
+| `Ctrl+Shift+G` | Cycle reader-mode side gutters (0% → 15% → 25%) on tabs with a Claude Code or `agy` pane |
 | `Ctrl+Shift+E` | Rename active tab (empty clears override) |
 | `Ctrl+Shift+I` | Toast current pane title + foreground process name (debug aid) |
 | `Ctrl+p` then `w` | Fuzzy workspace switcher (when using mux sessions) |
