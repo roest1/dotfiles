@@ -136,31 +136,19 @@ end
 
 -- ─── File Discovery ───────────────────────────────────────────────────────────
 
+-- Asked in `dir` itself, so the names come back relative to it however it was reached:
+-- a repo's root is a real path, and ~/.config/nvim is a link into one.
+-- -z, because without it git quotes a name that is not plain ASCII.
 local function discover_git(dir, recursive)
-  local git_root = get_git_root(dir)
-  if not git_root then
+  local res = vim.system({ 'git', '-C', dir, 'ls-files', '-z', '--cached', '--others', '--exclude-standard' }, { text = true }):wait()
+  if res.code ~= 0 then
     return nil
   end
 
-  local cmd = { 'git', '-C', git_root, 'ls-files', '--full-name', '--cached', '--others', '--exclude-standard' }
-  local output = vim.fn.systemlist(cmd)
-  if vim.v.shell_error ~= 0 then
-    return nil
-  end
-
-  local dir_normalized = dir:gsub('/$', '') .. '/'
-  local git_root_normalized = git_root:gsub('/$', '') .. '/'
   local files = {}
-
-  for _, rel_path in ipairs(output) do
-    if rel_path ~= '' then
-      local abs_path = git_root_normalized .. rel_path
-      if abs_path:sub(1, #dir_normalized) == dir_normalized then
-        local remainder = abs_path:sub(#dir_normalized + 1)
-        if recursive or not remainder:find '/' then
-          table.insert(files, abs_path)
-        end
-      end
+  for _, name in ipairs(vim.split(res.stdout, '\0', { plain = true, trimempty = true })) do
+    if recursive or not name:find '/' then
+      table.insert(files, vim.fs.joinpath(dir, name))
     end
   end
 

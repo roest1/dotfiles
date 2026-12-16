@@ -34,7 +34,7 @@ with a real LSP handshake.
 
 **Custom modules** (not plugins — loaded directly in `init.lua`):
 - `lua/external/copy.lua` — `:Copy` command, copies file contents to clipboard for LLM sharing
-- `lua/external/findreplace.lua` — `:Find` and `:FindReplace` using rg/fd
+- `lua/external/findreplace.lua` — `:Find` and `:FindReplace` using rg/fd. `:FindReplace` writes across a project, so `nvim/tests/findreplace_spec.lua` covers every pair of characters, every short quoting, and random text; a failure prints its seed, and `FINDREPLACE_SEED=<n> make test` replays it
 - `lua/external/pasteimg.lua` — paste an image from the clipboard into a buffer
 - `lua/external/altfont.lua` — renders file buffers in a different terminal font from oil and the rest of the UI. See below.
 - `lua/external/wezterm.lua` — seamless `<C-h/j/k/l>` across Neovim splits and WezTerm panes (sets the `IS_NVIM` user var, and `NVIM_NAV` at split edges for `wezterm.lua` to act on; never `wezterm cli`, which cannot reach the terminal over ssh).

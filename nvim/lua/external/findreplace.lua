@@ -14,7 +14,7 @@ local M = {}
 
 --- Get files whose CONTENTS match the keyword (rg -l)
 local function files_by_content(keyword)
-  local output = vim.fn.systemlist { 'rg', '-l', '--hidden', '--glob', '!.git', keyword }
+  local output = vim.fn.systemlist { 'rg', '-l', '--hidden', '--glob', '!.git', '--', keyword }
   if vim.v.shell_error ~= 0 then
     return {}
   end
@@ -28,7 +28,7 @@ local function files_by_name(keyword)
   if vim.fn.executable 'fd' ~= 1 then
     return {}
   end
-  local output = vim.fn.systemlist { 'fd', '--type', 'f', '--hidden', '--exclude', '.git', keyword }
+  local output = vim.fn.systemlist { 'fd', '--type', 'f', '--hidden', '--exclude', '.git', '--', keyword }
   if vim.v.shell_error ~= 0 then
     return {}
   end
@@ -44,7 +44,7 @@ local function files_by_dir_name(keyword)
   end
 
   -- First find matching directories
-  local dirs = vim.fn.systemlist { 'fd', '--type', 'd', '--hidden', '--exclude', '.git', keyword }
+  local dirs = vim.fn.systemlist { 'fd', '--type', 'd', '--hidden', '--exclude', '.git', '--', keyword }
   if vim.v.shell_error ~= 0 or #dirs == 0 then
     return {}
   end
@@ -90,7 +90,7 @@ end
 --- Split on whitespace. A word wrapped whole in "double" or 'single' quotes
 --- keeps its spaces and loses the quotes; a quote anywhere else is literal,
 --- so don't and it's need none. nil when a quote is never closed.
-local function split_quoted(s)
+function M.split_quoted(s)
   local args, i, n = {}, 1, #s
   while i <= n do
     local ch = s:sub(i, i)
@@ -111,6 +111,15 @@ local function split_quoted(s)
     end
   end
   return args
+end
+
+--- The :s that replaces literal `find` with literal `replace`, asking at each match.
+--- \V: only backslash is special, so ~ . * [ match themselves.
+--- \C: ignore 'ignorecase', as rg does.
+--- In the replacement, & ~ and \ are special whatever the pattern's mode.
+--- e: a file with no match must not stop :argdo.
+function M.substitution(find, replace)
+  return string.format([[%%s/\V\C%s/%s/gce]], vim.fn.escape(find, [[/\]]), vim.fn.escape(replace, [[/\&~]]))
 end
 
 function M.setup()
@@ -163,7 +172,7 @@ function M.setup()
   -- :FindReplace <find> <replace>
   -- Both are literal text, matched case-sensitively; quote one that has spaces.
   vim.api.nvim_create_user_command('FindReplace', function(opts)
-    local args = split_quoted(opts.args)
+    local args = M.split_quoted(opts.args)
     if not args or #args ~= 2 or args[1] == '' then
       vim.notify('Usage: :FindReplace <find> <replace>', vim.log.levels.WARN)
       return
@@ -196,6 +205,9 @@ function M.setup()
       return
     end
 
+    -- rg lists files in whatever order its threads finish.
+    table.sort(files)
+
     -- `| update` writes each file, so unsaved edits there would be written too.
     -- Compared by real path: a buffer opened through a file symlink (~/.bashrc)
     -- is named after the link, and :argdo still lands in it.
@@ -222,13 +234,7 @@ function M.setup()
 
     vim.cmd('args ' .. table.concat(escaped, ' '))
 
-    -- \V: only backslash is special, so ~ . * [ match themselves.
-    -- \C: ignore 'ignorecase', as rg does.
-    -- In the replacement, & ~ and \ are special whatever the pattern's mode.
-    -- e: a file with no match must not stop :argdo.
-    local escaped_find = vim.fn.escape(find, '/\\')
-    local escaped_replace = vim.fn.escape(replace, '/\\&~')
-    vim.cmd(string.format('argdo %%s/\\V\\C%s/%s/gce | update', escaped_find, escaped_replace))
+    vim.cmd('argdo ' .. M.substitution(find, replace) .. ' | update')
   end, {
     nargs = '*',
     desc = 'Find and replace across project using ripgrep',

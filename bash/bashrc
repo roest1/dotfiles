@@ -111,8 +111,9 @@ fi
 # ─── Alert (for long-running commands: `sleep 10; alert`) ────────
 unalias alert 2>/dev/null
 alert() {
-  local icon msg
-  icon=$([ $? = 0 ] && echo terminal || echo error)
+  # First, because anything else, `local` included, resets $?.
+  local rc=$? icon msg
+  icon=$([ "$rc" = 0 ] && echo terminal || echo error)
   msg=$(history | tail -n1 | sed -e 's/^\s*[0-9]\+\s*//;s/[;&|]\s*alert$//')
   notify-send --urgency=low -i "$icon" "$msg"
 }

@@ -89,16 +89,17 @@ local function apply(bufnr, map)
   end
 end
 
--- Fetch tracked changes (vs HEAD) and untracked files concurrently, then apply.
+-- Fetch tracked changes (vs HEAD) and untracked files concurrently, then call
+-- `on_done` with entry name -> {added, deleted}. `dir` ends in a slash.
 -- `--relative` scopes output to `dir` and makes direct children path-free of '/'.
-local function fetch_and_apply(bufnr, dir)
+function M.counts(dir, on_done)
   local map = {}
   local pending = 2
   local function done()
     pending = pending - 1
     if pending == 0 then
       vim.schedule(function()
-        apply(bufnr, map)
+        on_done(map)
       end)
     end
   end
@@ -159,7 +160,9 @@ local function refresh(bufnr)
       end)
       return
     end
-    fetch_and_apply(bufnr, dir)
+    M.counts(dir, function(map)
+      apply(bufnr, map)
+    end)
   end)
 end
 

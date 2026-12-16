@@ -166,6 +166,8 @@ mkcd() {
 
 # back: go up N directories. `back 3` = cd ../../..
 back() {
+  # Checked because "abc" counts as 0, and `cd ""` succeeds before bash 5.3 (RHEL).
+  [[ ${1:-1} =~ ^[1-9][0-9]*$ ]] || { echo "usage: back [N]" >&2; return 2; }
   local d=""
   for ((i = 1; i <= ${1:-1}; i++)); do
     d="../$d"
@@ -229,9 +231,10 @@ ssh() {
 # ─── Process management ──────────────────────────────────────────────────────
 
 # port: show what's running on a given port.
-# Uses lsof first, falls back to ss.
+# Uses lsof first, falls back to ss. ss filters by port itself, because a grep for
+# :300 also matches :3000. The grep left only makes "nothing there" fail.
 port() {
-  lsof -i :"$1" 2>/dev/null || ss -tlnp | grep ":$1"
+  lsof -i :"$1" 2>/dev/null || ss -Htlnp "sport = :$1" | grep .
 }
 
 # killport: kill whatever is LISTENING on a port.
@@ -884,10 +887,11 @@ extract() {
             *.zip)       unzip "$1"       ;;
             *.Z)         uncompress "$1"  ;;
             *.7z)        7z x "$1"        ;;
-            *)           echo "'$1' cannot be extracted via extract()" ;;
+            *)           echo "'$1' cannot be extracted via extract()" >&2; return 1 ;;
         esac
     else
-        echo "'$1' is not a valid file"
+        echo "'$1' is not a valid file" >&2
+        return 1
     fi
 }
 
@@ -899,6 +903,38 @@ extract() {
 _cd_dir() {
     [[ -d "$1" ]] || { echo "${FUNCNAME[1]}: no directory at '${1:-<unset>}'" >&2; return 1; }
     cd "$1" || return
+}
+
+# _copy_secret <name> [message]: the desktop keyring's password of that name to the
+# clipboard, or say it is missing. For one-line password commands in ~/.bash_local
+# (bash_local.example has one and says what -n and -o do). `pw` finds those commands by
+# the line that calls this, so a new one needs no list.
+_copy_secret() {
+    local secret
+    secret=$(secret-tool lookup name "$1") && [[ -n $secret ]] || {
+        echo "${FUNCNAME[1]}: no password named '$1' in the keyring. Store it: secret-tool store --label='$1' name '$1'" >&2
+        return 1
+    }
+    printf '%s' "$secret" | wl-copy -n -o || return
+    echo "${2:-Copied ${FUNCNAME[1]}. It pastes once.}"
+}
+
+pw() { # pw [text]: pick a password command and run it; a single match runs at once
+    local f pick
+    local -a cmds=()
+    while read -r _ _ f; do
+        [[ $f != _* && $(declare -f "$f") =~ $'\n'\ *_copy_secret\  ]] && cmds+=("$f")
+    done < <(declare -F)
+    if (( ${#cmds[@]} == 0 )); then
+        echo "pw: no password commands yet. See bash/bash_local.example in the dotfiles." >&2
+        return 1
+    fi
+    # --filter and not --select-1, which opens the terminal even for a single match
+    pick=$(printf '%s\n' "${cmds[@]}" | fzf --filter="$*") || return
+    if [[ $pick == *$'\n'* ]]; then
+        pick=$(printf '%s\n' "${cmds[@]}" | fzf --prompt='password> ' --query="$*") || return
+    fi
+    "$pick"
 }
 
 # DOTFILES_ROOT is set by bashrc, from the symlink it was sourced through.
@@ -1013,6 +1049,7 @@ h() {
   Utilities
     port <num>         What's running on this port?
     killport <num>     Kill the process listening on this port
+    pw [text]          Pick a password, copy it for one paste          [fzf]
     ssh <host>         ssh: one password for every pane on a host, and a clean
                        prompt after a dropped connection
     wifi-switch [name] Switch Wi-Fi profile, show what it changed
@@ -1082,6 +1119,25 @@ mkcd — create and enter directory
   Creates intermediate directories as needed.
 HELP
       ;;
+    pw)
+      cat <<'HELP'
+pw — copy a password from the desktop keyring
+
+  pw          Pick one from a list
+  pw vpn      Start with "vpn" typed; a single match is copied at once
+
+  The list is every command in ~/.bash_local that calls _copy_secret:
+
+    mypw() { _copy_secret mypw; }
+    mypw() { _copy_secret mypw "Copied. Paste it into the login page."; }
+
+  Only the password's name is in the file. The password stays in the keyring,
+  and the clipboard is emptied after one paste.
+
+  Store one: secret-tool store --label='my password' name mypw
+  Depends on: fzf, secret-tool, wl-copy, and a desktop session
+HELP
+      ;;
     back)
       cat <<'HELP'
 back — go up N directories
@@ -1120,8 +1176,9 @@ extract — universal archive extractor
 
   extract <file>
 
-  Detects format and extracts: .tar.gz, .tar.bz2, .zip, .rar,
-  .gz, .bz2, .7z, .tgz, .tbz2, .Z
+  Detects format and extracts: .tar, .tar.gz, .tar.bz2, .tar.xz,
+  .tar.zst, .tgz, .tbz2, .txz, .tzst, .gz, .bz2, .xz, .zst, .zip,
+  .rar, .7z, .Z
 
   No flags to remember — just `extract whatever.tar.gz`.
 HELP
@@ -1171,7 +1228,7 @@ HELP
 gprune — clean up stale local branches
 
   gprune        list them and ask
-  gprune -y     delete without asking
+  gprune -y     delete without asking, but keep the ones marked ⚠️
 
   Fetches from origin and prunes remote tracking refs, then finds
   local branches whose upstream remote has been deleted (e.g., after
@@ -1180,8 +1237,10 @@ gprune — clean up stale local branches
 
   Only deletes branches whose remote is already gone. Uses git branch -D
   (force), so a commit made after the last push goes with the branch.
-  git-autofetch prunes on its own but never deletes a local branch, so
-  check what is listed before answering y or passing -y.
+  The list marks those branches with ⚠️ and how many commits are on no
+  remote. A squash merge is recognized and not marked. Answering y
+  deletes the marked ones too, so read the list first.
+  git-autofetch prunes on its own but never deletes a local branch.
 
   Typical workflow:
     1. Merge PR on GitHub (deletes remote branch)

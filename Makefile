@@ -193,47 +193,56 @@ media: ## Record the demo clips (CLIPS="tabs nvim" for only those)
 test: ## Run the Lua unit tests (no plugins, no network)
 	@command -v nvim >/dev/null 2>&1 || { echo "nvim not installed — skipping"; exit 0; }
 	@# Logs go to $TMPDIR: inside Claude's sandbox /tmp and ~/.local/state are
-	@# read-only, and nvim would drop its log in the working tree instead.
-	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+	@# read-only, and nvim would drop its log in the working tree instead. -n: no
+	@# swap files, which go in ~/.local/state too.
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/lsp_servers_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-test.txt" || { echo "tests failed"; exit 1; }
 	@# The keymap counter writes keymap-usage.json: a fresh scratch state dir each run.
-	@XDG_STATE_HOME=$$(mktemp -d) NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+	@XDG_STATE_HOME=$$(mktemp -d) NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/usage_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-usage-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-usage-test.txt" || { echo "usage tests failed"; exit 1; }
-	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/keymaps_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-keymaps-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-keymaps-test.txt" || { echo "keymap tests failed"; exit 1; }
-	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/plugins_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-plugins-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-plugins-test.txt" || { echo "plugin list and nvim-pack-lock.json disagree"; exit 1; }
-	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/plugins_sync_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-plugins-sync-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-plugins-sync-test.txt" || { echo "plugin sync tests failed"; exit 1; }
-	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/web_formatters_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-web-formatters-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-web-formatters-test.txt" || { echo "choosing Biome or prettier failed"; exit 1; }
+	@# The modules behind :FindReplace, :Copy, :PasteImage and :OilGit, and the
+	@# predicate altfont and theme share. They need git, rg and fd.
+	@for spec in findreplace copy pasteimg oilgit filebuf; do \
+		NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+			-c "luafile $(DOTFILES_DIR)/nvim/tests/$${spec}_spec.lua" -c "qa!" 2>&1 \
+			| tee "$${TMPDIR:-/tmp}/dotfiles-$$spec-test.txt"; \
+		grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-$$spec-test.txt" || { echo "nvim/tests/$${spec}_spec.lua failed"; exit 1; }; \
+	done
 	@# The two readers of ~/.config/dotfiles/theme.conf. Both set XDG_CONFIG_HOME
 	@# to a scratch directory themselves, so neither sees this machine's picks.
-	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/theme_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-theme-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-theme-test.txt" || { echo "nvim's theme.conf reader failed"; exit 1; }
-	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/icons_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-icons-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-icons-test.txt" || { echo "nvim's icon set reader failed"; exit 1; }
-	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/wezterm_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-wezterm-nav-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-wezterm-nav-test.txt" || { echo "nvim's wezterm navigation failed"; exit 1; }
-	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless \
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless \
 		-c "luafile $(DOTFILES_DIR)/wezterm/tests/theme_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-wezterm-theme-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-wezterm-theme-test.txt" || { echo "wezterm's theme.conf reader failed"; exit 1; }

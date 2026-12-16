@@ -160,9 +160,10 @@ Python upgrade broke.
   rewrite would break nvim's plugin clones on a machine with no key. CI rejects both. (A
   `helper = store` here once left a plaintext token on every machine.)
 - **After editing `claude/settings.json`, run `claude doctor </dev/null`** and read its
-  `Invalid settings` block. Claude Code silently skips a malformed entry, so a typo in a
-  hook or deny rule just disappears. `doctor` misses bad enum values; the `$schema` line
-  covers those in nvim. Where schema and `doctor` disagree, `doctor` wins.
+  `Invalid settings` block. Run it outside Claude Code's sandbox: inside, the sandbox's own
+  placeholder files show up there as invalid. Claude Code silently skips a malformed entry,
+  so a typo in a hook or deny rule just disappears. `doctor` misses bad enum values; the
+  `$schema` line covers those in nvim. Where schema and `doctor` disagree, `doctor` wins.
 
 ## Conventions
 
@@ -176,6 +177,8 @@ Python upgrade broke.
   with a list of old names.
 - **`h` is hand-maintained.** Adding, renaming or removing a command means editing `h` in
   `bash_productivity` in the same commit; CI checks both directions.
+- **A `[bash]` command that writes, deletes or kills has a test in `tools/test-bash.sh`**,
+  which CI runs on every supported distro.
 - **The `[bash]` file split:** `bash_git` (git porcelain) → `bash_github` (plain
   `gh` and shared helpers). An interactive screen growing back into `bash_github` is drift;
   screens are Rust TUIs. History: roest1/github-tui's

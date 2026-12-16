@@ -92,9 +92,27 @@ _g_local_branches() {
 complete -F _g_origin_branches gpullo
 complete -F _g_local_branches gpusho gpushfo
 
+# _git_unlanded <branch>: its commits that no remote has, as "2 commits, latest: <subject>".
+# Nothing when there are none, or when merging the branch into a remote's default
+# branch would change nothing, which is how a squash or rebase merge looks from here.
+_git_unlanded() {
+  local n ref tree
+  n=$(git rev-list --count "refs/heads/$1" --not --remotes) || return
+  (( n )) || return 0
+  while IFS= read -r ref; do
+    tree=$(git merge-tree --write-tree "$ref" "refs/heads/$1" 2>/dev/null) || continue
+    [[ $tree != "$(git rev-parse "$ref^{tree}")" ]] || return 0
+  done < <(git for-each-ref --format='%(refname)' \
+    'refs/remotes/*/HEAD' 'refs/remotes/*/main' 'refs/remotes/*/master' 2>/dev/null)
+  printf '%d commit%s, latest: %s' "$n" "$( ((n == 1)) || echo s)" \
+    "$(git log -1 --format=%s "refs/heads/$1")"
+}
+
 # gprune: fetch + prune remotes + delete local branches whose remote is gone.
-# -y deletes without asking. git-autofetch prunes the remote-tracking refs on
+# -y deletes without asking, except a branch whose commits no remote has. git-autofetch prunes the remote-tracking refs on
 # its own and never deletes a local branch, so this is the only thing that does.
+# The delete is forced on purpose (#197), so the list says what a branch takes with it,
+# and those go only on an answer typed after reading it.
 gprune() {
   local yes=0
   case ${1:-} in
@@ -117,14 +135,21 @@ gprune() {
 
   echo ""
   echo "Branches with deleted remotes:"
-  echo "$gone_branches" | sed 's/^/  /'
+  local branch lost
+  local -a doomed=() kept=()
+  while IFS= read -r branch; do
+    lost=$(_git_unlanded "$branch") || lost="could not check"
+    echo "  $branch${lost:+  ⚠️  on no remote: $lost}"
+    if ((yes)) && [[ -n $lost ]]; then kept+=("$branch"); else doomed+=("$branch"); fi
+  done <<<"$gone_branches"
   echo ""
   local confirm=y
   ((yes)) || read -rp "Delete these local branches? (y/N): " confirm
   if [[ "$confirm" =~ ^[yY]$ ]]; then
-    echo "$gone_branches" | while IFS= read -r branch; do
+    for branch in "${doomed[@]}"; do
       git branch -D "$branch" && echo "  🗑  Deleted: $branch"
     done
+    (( ${#kept[@]} == 0 )) || echo "  Kept: ${kept[*]}. To delete those too, run gprune without -y."
     echo "✅ Done"
   fi
 }

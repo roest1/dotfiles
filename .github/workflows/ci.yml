@@ -1085,6 +1085,13 @@ jobs:
             echo "bash section incomplete"; exit 1
           fi
 
+      # In the containers, because the tools differ: EPEL's ripgrep, and bash before 5.3.
+      # psmisc is fuser and iproute is ss, which every real machine ships and these images do not.
+      - name: The bash commands do what they say
+        run: |
+          dnf install -y psmisc iproute python3
+          ./tools/test-bash.sh
+
       # dnf has a uv package, so a regression to pkg shows here. Provenance, not presence.
       - name: Install the uv section
         run: make install uv
@@ -1428,8 +1435,12 @@ jobs:
       # Also the two readers of theme.conf, nvim's and wezterm's: no file, a
       # valid one, a name that is gone, and the spelling from before the fonts
       # moved in. wezterm's runs here because nvim is the Lua it is run with.
-      - name: Unit-test the language server definitions, the keymap counter and the theme.conf readers
+      # :Find and :FindReplace run rg and fd, which the runner does not have.
+      - name: Unit-test nvim's modules and the theme.conf readers
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ripgrep fd-find
+          sudo ln -sf "$(command -v fdfind)" /usr/local/bin/fd
           nvim --version | head -1
           make test
 
