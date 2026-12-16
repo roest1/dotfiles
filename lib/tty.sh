@@ -40,12 +40,21 @@ if [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ]; then
   TTY_SHOW=$'\033[?25h'
   TTY_NOWRAP=$'\033[?7l'
   TTY_WRAP=$'\033[?7h'
+  # Every mode a full-screen program turns on and, killed or cut off, never
+  # turns off. In order: synchronized output, mouse, focus and color-scheme
+  # reports, bracketed paste, application cursor keys and keypad, the two
+  # extended keyboard protocols (either one leaves Ctrl+C typing ";5;99~" into
+  # bash), the alternate screen, then color and the cursor.
+  TTY_LEAVE_APP=$'\033[?2026l\033[?1000l\033[?1002l\033[?1003l\033[?1006l'
+  TTY_LEAVE_APP+=$'\033[?1004l\033[?2031l\033[?2004l\033[?1l\033>'
+  TTY_LEAVE_APP+=$'\033[>4;0m\033[<u\033[?1049l\033[0m\033[?25h'
   TTY_ANIM=1
 else
   TTY_HIDE=''
   TTY_SHOW=''
   TTY_NOWRAP=''
   TTY_WRAP=''
+  TTY_LEAVE_APP=''
   TTY_ANIM=0
 fi
 
