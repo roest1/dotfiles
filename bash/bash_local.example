@@ -10,12 +10,14 @@ downloads() { _cd_dir ~/Downloads; }
 # It stays in the desktop keyring, encrypted on disk. Store it once; secret-tool
 # asks for it without showing it, so it never reaches your shell history:
 #   secret-tool store --label='my password' name mypw
-# `-o` empties the clipboard after one paste, `-n` drops a trailing newline that
+# It uses wl-copy: `-o` empties the clipboard after one paste, `-n` drops a trailing newline that
 # would press Enter for you. A clipboard manager can use up that one paste, or
 # keep a copy of its own.
 # For the machine you sit at: it needs a desktop session. [wezterm] in deps.conf
 # installs both commands.
-mypw() { secret-tool lookup name mypw | wl-copy -n -o; }
+# _copy_secret (bash_productivity) does it, and says so when there is no such password.
+# `pw` lists every command written this way, so long names cost nothing.
+mypw() { _copy_secret mypw; }
 
 # ─── Fonts and icons over ssh ─────────────────────────────────────
 # ssh drops TERM_PROGRAM, so a remote shell cannot tell it is in WezTerm and
