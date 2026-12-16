@@ -64,8 +64,9 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 # The sandbox (see [claude] in deps.conf) needs unprivileged user namespaces as
-# well as the two packages. Where it cannot start, Claude Code runs every
-# command unsandboxed without saying so, so say it here.
+# well as the two packages. Where it cannot start, Claude Code refuses the first
+# command, says why, and runs the rest of the session unsandboxed. Say it here
+# too, at install time, when it can still be fixed before a session starts.
 if command -v bwrap >/dev/null 2>&1; then
   if bwrap --ro-bind / / --dev /dev --unshare-user --unshare-net true 2>/dev/null; then
     echo "  ✅ the Claude Code sandbox can start here"
