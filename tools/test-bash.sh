@@ -1,0 +1,245 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ─── Tests for the [bash] commands ───────────────────────────────────────────
+#
+# Runs the commands and checks what they did, the ones that delete, kill or write
+# first. Scratch $HOME, throwaway git repos, ports the kernel picks, no network.
+# Needs fuser, ss and python3 besides what [bash] installs; a missing one is a
+# failure, because a skipped test reads as a passing one.
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP="$(mktemp -d)"
+PIDS=()
+cleanup() {
+  (( ${#PIDS[@]} == 0 )) || kill "${PIDS[@]}" 2>/dev/null || true
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+PASS=0
+FAIL=0
+ok()   { echo "  ok: $1"; PASS=$(( PASS + 1 )); }
+fail() { echo "  FAIL: $1" >&2; [[ -z "${2:-}" ]] || sed 's/^/      | /' <<<"$2" >&2; FAIL=$(( FAIL + 1 )); }
+# is <name> <got> <want>
+is() { if [[ "$2" == "$3" ]]; then ok "$1"; else fail "$1" "got:  $2"$'\n'"want: $3"; fi; }
+# has / hasnt <name> <text> <string>
+has() { if [[ "$2" == *"$3"* ]]; then ok "$1"; else fail "$1" "$2"; fi; }
+hasnt() { if [[ "$2" != *"$3"* ]]; then ok "$1"; else fail "$1" "$2"; fi; }
+fails() { if (( RC != 0 )); then ok "$1"; else fail "$1" "exit 0: $OUT"; fi; }
+
+for t in fuser ss python3 rg zstd git; do
+  command -v "$t" >/dev/null || { echo "test-bash: $t is missing" >&2; exit 1; }
+done
+
+unset XDG_CONFIG_HOME XDG_DATA_HOME CDPATH
+export HOME="$TMP/home"; mkdir -p "$HOME"
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$TMP/gitconfig"
+git config --file "$GIT_CONFIG_GLOBAL" user.name test
+git config --file "$GIT_CONFIG_GLOBAL" user.email test@example.invalid
+git config --file "$GIT_CONFIG_GLOBAL" init.defaultBranch main
+
+# run <dir> <command line>: as typed at a prompt there, aliases included. Sets OUT and RC.
+run() {
+  RC=0
+  OUT="$(cd "$1" && bash -c '
+    shopt -s expand_aliases
+    source "$1/bash/bash_productivity"; source "$1/bash/bash_git"; source "$1/bash/bash_github"
+    eval "$2"' _ "$ROOT" "$2" 2>&1 </dev/null)" || RC=$?
+}
+
+# ── gprune: deletes every branch whose remote is gone, and says what that loses ──
+echo "gprune"
+commit() { echo "$2" >>"$1/$3"; git -C "$1" add -A; git -C "$1" commit -qm "$2"; }
+branches() { git -C "$TMP/work" for-each-ref --format='%(refname:short)' refs/heads | paste -sd' '; }
+
+# `hub` does what GitHub does: merges, and deletes the branch. `work` only ever
+# fetches, so its own main stays behind, as it is when gprune gets typed.
+prune_repo() {
+  rm -rf "$TMP/remote.git" "$TMP/work" "$TMP/hub"
+  git init -q --bare "$TMP/remote.git"
+  git clone -q "$TMP/remote.git" "$TMP/work" 2>/dev/null
+  commit "$TMP/work" base base.txt
+  git -C "$TMP/work" push -q -u origin main
+  local b
+  for b in merged squashed unmerged merged-then-more; do
+    git -C "$TMP/work" switch -q -c "$b" main
+    commit "$TMP/work" "$b one" "$b.txt"
+    commit "$TMP/work" "$b two" "$b.txt"
+    git -C "$TMP/work" push -q -u origin "$b"
+  done
+  commit "$TMP/work" "never pushed" merged-then-more.txt
+  git -C "$TMP/work" switch -q -c no-upstream main
+  commit "$TMP/work" "local work" local.txt
+  git -C "$TMP/work" switch -q main
+
+  git clone -q "$TMP/remote.git" "$TMP/hub"
+  git -C "$TMP/hub" merge -q --no-ff -m "merge" origin/merged
+  git -C "$TMP/hub" merge -q --no-ff -m "merge" origin/merged-then-more
+  git -C "$TMP/hub" merge -q --squash origin/squashed >/dev/null 2>&1
+  git -C "$TMP/hub" commit -qm "squashed (#1)"
+  commit "$TMP/hub" "main moves on" base.txt
+  git -C "$TMP/hub" push -q origin main
+  git -C "$TMP/hub" push -q origin --delete merged squashed unmerged merged-then-more
+}
+
+line() { grep -E "^  $1( |\$)" <<<"$OUT" || true; }
+
+prune_repo
+run "$TMP/work" 'gprune <<<n'
+is "n deletes nothing" "$(branches)" "main merged merged-then-more no-upstream squashed unmerged"
+is "a merged branch is listed plain" "$(line merged)" "  merged"
+is "and a squash-merged one" "$(line squashed)" "  squashed"
+has "an unmerged one says what goes with it" "$(line unmerged)" "2 commits, latest: unmerged two"
+has "and only what no remote has" "$(line merged-then-more)" "1 commit, latest: never pushed"
+run "$TMP/work" 'gprune <<<y'
+is "y deletes them all, never a branch that had no remote" "$(branches)" "main no-upstream"
+run "$TMP/work" 'gprune -y'
+has "a second run finds nothing" "$OUT" "No stale branches"
+
+prune_repo
+run "$TMP/work" 'gprune -y'
+is "-y deletes the same ones without asking" "$(branches)" "main no-upstream"
+has "and still says what went" "$(line unmerged)" "2 commits, latest: unmerged two"
+prune_repo
+run "$TMP/work" 'gprune --force'
+is "an unknown flag is a usage error" "$RC" 2
+is "and deletes nothing" "$(branches)" "main merged merged-then-more no-upstream squashed unmerged"
+
+# ── killport: the listener, never a client of the same port ──────────────────
+echo "killport, port"
+cat >"$TMP/listen.py" <<'PY'
+import socket, sys, time
+s = socket.socket(); s.bind(("127.0.0.1", int(sys.argv[2]) if len(sys.argv) > 2 else 0)); s.listen()
+open(sys.argv[1], "w").write(str(s.getsockname()[1]) + "\n")
+held = []
+while True: held.append(s.accept())
+PY
+cat >"$TMP/connect.py" <<'PY'
+import socket, sys, time
+c = socket.create_connection(("127.0.0.1", int(sys.argv[2])))
+open(sys.argv[1], "w").write("up\n")
+time.sleep(60)
+PY
+wait_for() { local i; for (( i = 0; i < 100; i++ )); do [[ -s "$1" ]] && return; sleep 0.05; done; echo "test-bash: $1 never came up" >&2; exit 1; }
+
+python3 "$TMP/listen.py" "$TMP/port" & SERVER=$!; PIDS+=("$SERVER"); wait_for "$TMP/port"
+PORT="$(cat "$TMP/port")"
+python3 "$TMP/connect.py" "$TMP/client" "$PORT" & CLIENT=$!; PIDS+=("$CLIENT"); wait_for "$TMP/client"
+
+run "$TMP" "port $PORT"
+has "port shows the listener" "$OUT" "$PORT"
+# A prefix of a listening port is another port. The kernel picks five digits here.
+run "$TMP" "port ${PORT%?}"
+hasnt "port does not match a longer port" "$OUT" "$PORT"
+fails "and fails when nothing is there"
+
+run "$TMP" "killport $PORT"
+code=0; wait "$SERVER" || code=$?
+is "killport stops the listener with TERM" "$code" 143
+if kill -0 "$CLIENT" 2>/dev/null; then ok "and leaves a client of that port alone"; else fail "and leaves a client of that port alone"; fi
+
+# ── extract ──────────────────────────────────────────────────────────────────
+echo "extract"
+X="$TMP/x"; mkdir -p "$X/src" "$X/stubs"
+# Which tool each suffix reaches: every tool is a stub that writes down its name.
+for t in tar xz zstd bunzip2 unrar gunzip unxz unzstd unzip uncompress 7z; do
+  # shellcheck disable=SC2016  # $STUB_LOG is for the stub to expand
+  printf '#!/bin/sh\necho "%s" >>"$STUB_LOG"\n' "$t" >"$X/stubs/$t"; chmod +x "$X/stubs/$t"
+done
+while read -r suffix tools; do
+  : >"$X/a.$suffix"; rm -f "$X/log"
+  run "$X" "PATH=$X/stubs:\$PATH STUB_LOG=$X/log; export STUB_LOG; extract a.$suffix"
+  is ".$suffix" "$(sort "$X/log" | paste -sd' ')" "$tools"
+done <<'EOF'
+tar tar
+tar.gz tar
+tgz tar
+tar.bz2 tar
+tbz2 tar
+tar.xz tar xz
+txz tar xz
+tar.zst tar zstd
+tzst tar zstd
+gz gunzip
+bz2 bunzip2
+xz unxz
+zst unzstd
+zip unzip
+rar unrar
+7z 7z
+Z uncompress
+EOF
+# And for real, through tar and through a pipe.
+echo hello >"$X/src/file"
+tar -C "$X" -czf "$X/real.tar.gz" src
+tar -C "$X" -cf - src | zstd -q -o "$X/real.tar.zst"
+for a in real.tar.gz real.tar.zst; do
+  rm -rf "$X/out"; mkdir "$X/out"
+  run "$X/out" "extract ../$a"
+  is "$a unpacks into the current directory" "$RC $(cat "$X/out/src/file" 2>&1)" "0 hello"
+done
+run "$X" "extract nothing.tar.gz";  fails "a missing file fails"
+: >"$X/a.txt"
+run "$X" "extract a.txt";           fails "an unknown suffix fails"
+echo junk >"$X/bad.tar.zst"
+run "$X" "extract bad.tar.zst";     fails "a broken archive fails"
+
+# ── mkcd, back ───────────────────────────────────────────────────────────────
+echo "mkcd, back"
+D="$TMP/d"; mkdir -p "$D/a/b/c"; : >"$D/file"
+# shellcheck disable=SC2016  # for the shell under test to expand
+{
+run "$D" 'mkcd new/deep && echo "$PWD"';        is "mkcd makes the path and goes there" "$OUT" "$D/new/deep"
+run "$D" 'mkcd file/x';                         fails "mkcd fails when it cannot"
+run "$D" 'mkcd file/x 2>/dev/null; echo "$PWD"'; is "and stays put" "$OUT" "$D"
+run "$D/a/b/c" 'back && echo "$PWD"';           is "back goes up one" "$OUT" "$D/a/b"
+run "$D/a/b/c" 'back 3 && echo "$PWD"';         is "back 3 goes up three" "$OUT" "$D"
+run "$D/a/b/c" 'back abc';                      fails "back abc fails"
+run "$D/a/b/c" 'back abc 2>/dev/null; echo "$PWD"'; is "and stays put" "$OUT" "$D/a/b/c"
+}
+
+# ── alert ────────────────────────────────────────────────────────────────────
+echo "alert"
+# bashrc does far more than define it, so take the one function.
+sed -n '/^alert() {/,/^}/p' "$ROOT/bash/bashrc" >"$TMP/alert.bash"
+alert_icon() {
+  bash -c 'source "$1"; notify-send() { printf "%s\n" "$@"; }; eval "$2"; alert' _ "$TMP/alert.bash" "$1" \
+    | grep -xE 'terminal|error' || true
+}
+is "after a success" "$(alert_icon true)" terminal
+is "after a failure" "$(alert_icon false)" error
+
+# ── findword ─────────────────────────────────────────────────────────────────
+echo "findword"
+W="$TMP/w"; mkdir -p "$W/src" "$W/dist" "$W/cov" "$W/node_modules"
+echo "Token here"     >"$W/src/upper.txt"
+echo "token here"     >"$W/src/lower.txt"
+echo "tokens here"    >"$W/src/longer.txt"
+for d in dist cov node_modules; do echo "token" >"$W/$d/skip.txt"; done
+run "$W" "findword token -I 'dist|cov'"
+has "finds the word" "$OUT" lower.txt
+has "a lowercase search ignores case" "$OUT" upper.txt
+hasnt "whole words only" "$OUT" longer.txt
+hasnt "-I excludes every directory in the list, and node_modules always" "$OUT" skip.txt
+run "$W" "findword token";       has "without -I those directories are searched" "$OUT" dist
+run "$W" "findword Token";       hasnt "a capital makes it case-sensitive" "$OUT" lower.txt
+run "$W" "findword token --nope"; fails "an unknown flag fails"
+run "$W" "findword";             fails "no word fails"
+
+# ── The time helpers behind gha ──────────────────────────────────────────────
+echo "gha's time helpers"
+ago() { run "$TMP" "_gha_ago '$(date -d "$1" -Iseconds)'"; echo "$OUT"; }
+is "now" "$(ago '5 seconds ago')" now
+is "minutes" "$(ago '150 seconds ago')" 2m
+is "hours" "$(ago '5 hours ago')" 5h
+is "days" "$(ago '73 hours ago')" 3d
+is "weeks" "$(ago '360 hours ago')" 2w
+dur() { run "$TMP" "_gha_duration $1 $2"; echo "$OUT"; }
+is "under a minute" "$(dur 2026-01-01T00:00:00Z 2026-01-01T00:00:08Z)" 8s
+is "over a minute" "$(dur 2026-01-01T00:00:00Z 2026-01-01T00:02:15Z)" 2m15s
+is "an end before its start is nothing" "$(dur 2026-01-01T00:00:08Z 2026-01-01T00:00:00Z)" ""
+
+echo
+if (( FAIL )); then echo "$FAIL failed, $PASS passed" >&2; exit 1; fi
+echo "ALL PASS ($PASS)"

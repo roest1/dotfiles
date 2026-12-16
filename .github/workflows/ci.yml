@@ -1085,6 +1085,13 @@ jobs:
             echo "bash section incomplete"; exit 1
           fi
 
+      # In the containers, because the tools differ: EPEL's ripgrep, and bash before 5.3.
+      # psmisc is fuser and iproute is ss, which every real machine ships and these images do not.
+      - name: The bash commands do what they say
+        run: |
+          dnf install -y psmisc iproute python3
+          ./tools/test-bash.sh
+
       # dnf has a uv package, so a regression to pkg shows here. Provenance, not presence.
       - name: Install the uv section
         run: make install uv
