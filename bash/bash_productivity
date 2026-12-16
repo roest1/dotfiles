@@ -905,8 +905,11 @@ pw() { # pw [text]: pick a password command and run it; a single match runs at o
         echo "pw: no password commands yet. See bash/bash_local.example in the dotfiles." >&2
         return 1
     fi
-    pick=$(printf '%s\n' "${cmds[@]}" |
-        fzf --prompt='password> ' --query="$*" --select-1 --exit-0) || return
+    # --filter and not --select-1, which opens the terminal even for a single match
+    pick=$(printf '%s\n' "${cmds[@]}" | fzf --filter="$*") || return
+    if [[ $pick == *$'\n'* ]]; then
+        pick=$(printf '%s\n' "${cmds[@]}" | fzf --prompt='password> ' --query="$*") || return
+    fi
     "$pick"
 }
 
