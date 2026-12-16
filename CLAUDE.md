@@ -177,6 +177,8 @@ Python upgrade broke.
   with a list of old names.
 - **`h` is hand-maintained.** Adding, renaming or removing a command means editing `h` in
   `bash_productivity` in the same commit; CI checks both directions.
+- **A `[bash]` command that writes, deletes or kills has a test in `tools/test-bash.sh`**,
+  which CI runs on every supported distro.
 - **The `[bash]` file split:** `bash_git` (git porcelain) → `bash_github` (plain
   `gh` and shared helpers). An interactive screen growing back into `bash_github` is drift;
   screens are Rust TUIs. History: roest1/github-tui's

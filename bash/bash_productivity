@@ -166,6 +166,8 @@ mkcd() {
 
 # back: go up N directories. `back 3` = cd ../../..
 back() {
+  # Checked because "abc" counts as 0, and `cd ""` succeeds before bash 5.3 (RHEL).
+  [[ ${1:-1} =~ ^[1-9][0-9]*$ ]] || { echo "usage: back [N]" >&2; return 2; }
   local d=""
   for ((i = 1; i <= ${1:-1}; i++)); do
     d="../$d"
@@ -205,9 +207,10 @@ ssh() {
 # ─── Process management ──────────────────────────────────────────────────────
 
 # port: show what's running on a given port.
-# Uses lsof first, falls back to ss.
+# Uses lsof first, falls back to ss. ss filters by port itself, because a grep for
+# :300 also matches :3000. The grep left only makes "nothing there" fail.
 port() {
-  lsof -i :"$1" 2>/dev/null || ss -tlnp | grep ":$1"
+  lsof -i :"$1" 2>/dev/null || ss -Htlnp "sport = :$1" | grep .
 }
 
 # killport: kill whatever is LISTENING on a port.
@@ -860,10 +863,11 @@ extract() {
             *.zip)       unzip "$1"       ;;
             *.Z)         uncompress "$1"  ;;
             *.7z)        7z x "$1"        ;;
-            *)           echo "'$1' cannot be extracted via extract()" ;;
+            *)           echo "'$1' cannot be extracted via extract()" >&2; return 1 ;;
         esac
     else
-        echo "'$1' is not a valid file"
+        echo "'$1' is not a valid file" >&2
+        return 1
     fi
 }
 
@@ -1094,8 +1098,9 @@ extract — universal archive extractor
 
   extract <file>
 
-  Detects format and extracts: .tar.gz, .tar.bz2, .zip, .rar,
-  .gz, .bz2, .7z, .tgz, .tbz2, .Z
+  Detects format and extracts: .tar, .tar.gz, .tar.bz2, .tar.xz,
+  .tar.zst, .tgz, .tbz2, .txz, .tzst, .gz, .bz2, .xz, .zst, .zip,
+  .rar, .7z, .Z
 
   No flags to remember — just `extract whatever.tar.gz`.
 HELP
@@ -1145,7 +1150,7 @@ HELP
 gprune — clean up stale local branches
 
   gprune        list them and ask
-  gprune -y     delete without asking
+  gprune -y     delete without asking, but keep the ones marked ⚠️
 
   Fetches from origin and prunes remote tracking refs, then finds
   local branches whose upstream remote has been deleted (e.g., after
@@ -1154,8 +1159,10 @@ gprune — clean up stale local branches
 
   Only deletes branches whose remote is already gone. Uses git branch -D
   (force), so a commit made after the last push goes with the branch.
-  git-autofetch prunes on its own but never deletes a local branch, so
-  check what is listed before answering y or passing -y.
+  The list marks those branches with ⚠️ and how many commits are on no
+  remote. A squash merge is recognized and not marked. Answering y
+  deletes the marked ones too, so read the list first.
+  git-autofetch prunes on its own but never deletes a local branch.
 
   Typical workflow:
     1. Merge PR on GitHub (deletes remote branch)
