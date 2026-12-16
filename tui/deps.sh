@@ -14,7 +14,7 @@
 # absent bun produced six language servers that were never going to start.
 #
 # Not wanting Rust is a legitimate answer, and it now has a real place to live:
-# leave `tui` out of ~/.config/dotfiles/sections and the section is never swept
+# comment `tui` out of ~/.config/dotfiles/sections and the section is never swept
 # at all. That escape hatch is why this can be a hard requirement instead of a
 # soft one — an opt-out that survives a pull is worth more than a skip that
 # pretends the install worked.
@@ -33,9 +33,9 @@ source "$HERE/../lib/pkg.sh"
 
 if ! ensure_cargo; then
   echo "  ❌ [tui] needs cargo — these binaries are built from source."
-  echo "     To opt this machine out for good:"
-  echo "       make sections > ~/.config/dotfiles/sections"
-  echo "     then comment out 'tui'. Other sections are unaffected."
+  echo "     To opt this machine out for good, comment out 'tui' in"
+  echo "       ~/.config/dotfiles/sections"
+  echo "     Other sections are unaffected."
   exit 1
 fi
 # Before the first crate, not after its build script has failed to link.
@@ -47,9 +47,7 @@ cargo_can_link || exit 1
 # `git pull` works. The git command reads the key file, as ssh does.
 export CARGO_NET_GIT_FETCH_WITH_CLI=true
 
-# An array rather than a literal list: `github` and the make-it console are
-# the next two, and this is the line they get added to.
-crates=(theme dots github)
+crates=(theme github)
 failed=0
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
@@ -60,6 +58,12 @@ trap 'rm -f "$log"' EXIT
 # tree is removed: the crate of that name on crates.io is someone else's.
 if cargo install --list 2>/dev/null | grep -qE '^font v[^ ]+ \(.*/tui/font\):$'; then
   cargo uninstall font >/dev/null 2>&1 && echo "  ✅ removed \`font\`, which is \`theme\` now"
+fi
+# `dots`, the console, was deleted on 2026-12-15. Same rule, and its build
+# output goes with it: nothing builds in tui/ itself any more.
+if cargo install --list 2>/dev/null | grep -qE '^dots v[^ ]+ \(.*/tui/dots\):$'; then
+  cargo uninstall dots >/dev/null 2>&1 && echo "  ✅ removed \`dots\`, which is gone from this repo"
+  rm -rf "$HERE/target"
 fi
 for crate in "${crates[@]}"; do
   # tui/theme and tui/github are submodules: empty until checked out.

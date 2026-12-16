@@ -15,6 +15,11 @@ on:
     - cron: '0 6 * * 1'
     - cron: '0 6 * * 0,2-6'
 
+# Every job only reads. Stated here so a change to the repo's default token
+# permissions cannot hand these jobs a token that writes.
+permissions:
+  contents: read
+
 # mise resolves releases through the GitHub API; the token lifts the shared
 # 60/hour anonymous limit that once failed the nvim floor job (issue #12).
 env:
@@ -74,7 +79,7 @@ jobs:
     name: shellcheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -125,7 +130,7 @@ jobs:
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
       # A target that shares a name with a path silently runs nothing.
@@ -330,14 +335,14 @@ jobs:
           fail=0
 
           out=$(DOTFILES_SECTIONS_FILE=$tmp/sections make status 2>&1)
-          ! grep -q '^\[wezterm\]' <<<"$out" || { echo "opted-out [wezterm] still reported"; fail=1; }
+          ! grep -q '^  [^ ]* wezterm ' <<<"$out" || { echo "opted-out [wezterm] still reported"; fail=1; }
           grep -q 'not selected here: wezterm' <<<"$out" || { echo "the skip must be named, not silent"; fail=1; }
 
           out=$(DOTFILES_SECTIONS_FILE=$tmp/sections make status wezterm 2>&1)
-          grep -q '^\[wezterm\] links' <<<"$out" || { echo "naming a section must still check it"; fail=1; }
+          grep -q '^  [^ ]* wezterm ' <<<"$out" || { echo "naming a section must still check it"; fail=1; }
 
           out=$(DOTFILES_SECTIONS_FILE=$tmp/none make status 2>&1)
-          grep -q '^\[wezterm\] links' <<<"$out" || { echo "no file must still mean every section"; fail=1; }
+          grep -q '^  [^ ]* wezterm ' <<<"$out" || { echo "no file must still mean every section"; fail=1; }
           ! grep -q 'not selected here' <<<"$out" || { echo "no file, nothing skipped"; fail=1; }
 
           [ $fail -eq 0 ] && echo "ok: status honors the sections file the way install does"
@@ -399,10 +404,11 @@ jobs:
           # Only the link half — tools legitimately aren't installed in this job.
           status_links
           if [ "$STATUS_DRIFT" -ne 0 ]; then
-            echo "links drifted immediately after make link"; exit 1
+            echo "links drifted immediately after make link"
+            printf '%s\n' "${STATUS_LINES[@]}"; exit 1
           fi
 
-      # A plugin links from its own clone, ignores the core's sections file, is
+      # A plugin links from its own clone, ignores the core's sections file, obeys its own, is
       # skipped if it cannot be cloned, and is left alone when a section is named.
       - name: Plugins run through the same engine, and the core needs none
         run: |
@@ -429,6 +435,16 @@ jobs:
           rm "$HOME/.config/demo/demo.conf"
           if plugins_run status >/dev/null; then echo "status missed a plugin link that is gone"; exit 1; fi
           out=$(make link bash); if grep -q 'plugin:' <<<"$out"; then echo "a named section ran plugins"; exit 1; fi
+          # sections.<plugin> picks from the plugin's manifest, for links and for post steps.
+          printf '[demo]\nlink  cfg/demo.conf  ~/.config/demo/demo.conf\n[other]\nlink  cfg/demo.conf  ~/.config/other/demo.conf\npost  touch "$HOME/other-ran"\n' > "$HOME/demo-plugin/deps.conf"
+          printf 'demo\n# other\n' > "$HOME/.config/dotfiles/sections.demo"
+          plugins_run install
+          [ -L "$HOME/.config/demo/demo.conf" ] || { echo "a section named in sections.demo was not linked"; exit 1; }
+          [ ! -e "$HOME/.config/other" ] && [ ! -e "$HOME/other-ran" ] || { echo "a section left out of sections.demo still ran"; exit 1; }
+          plugins_run status >/dev/null || { echo "status counts a plugin section that is off as drift"; exit 1; }
+          rm "$HOME/.config/dotfiles/sections.demo"
+          plugins_run install
+          [ -L "$HOME/.config/other/demo.conf" ] || { echo "no sections.demo must mean every section"; exit 1; }
           # `make install <section>` exists only for the core's sections, so check must not suggest it here.
           printf '[demo]\ntool  pkg  no-such-tool\n[byhand]\ntool  manual  no-such-tool\n' > "$HOME/demo-plugin/deps.conf"
           mkdir -p "$HOME/demo-plugin/byhand"; touch "$HOME/demo-plugin/byhand/deps.sh"
@@ -485,6 +501,13 @@ jobs:
 
       - name: Install transient stream animation (Ctrl-C, sudo pause, 60-col PTY, NO_COLOR)
         run: ./tools/test-install-animation.sh
+
+      - name: make status (rows, panels, pins, units, sources, fonts, machine notes)
+        run: ./tools/test-status.sh
+
+      # The files are people's own: what a sync must not drop, move or turn on.
+      - name: The files in ~/.config/dotfiles are completed, never overwritten
+        run: ./tools/test-machine.sh
 
       # A wrong "not here" silently stops a tool installing.
       - name: tool_applies_here suppresses only a server whose toolchain is absent
@@ -736,7 +759,7 @@ jobs:
           run "$SSH_PLUGIN" tty
           check "with a terminal it logs in over ssh, before the install" \
             test "$(sed -n 1,2p "$LOG")" = "$(printf 'make install bash\ngh auth login -h github.com -p ssh')"
-          # The token keeps the scope the key upload took (git/GITHUB_SETUP.md).
+          # The token keeps the scope the key upload took (git/SSH_KEYS.md).
           check "and asks for nothing after the login" bash -c '! grep -q "gh auth refresh" "$LOG"'
           check "and then installs, once" test "$(tail -n1 "$LOG")" = "make install"
           check "and says GitHub accepts the key" grep -q "GitHub accepts this machine's key" <<<"$out"
@@ -848,7 +871,7 @@ jobs:
       - name: Container prerequisites
         run: dnf install -y git make findutils jq diffutils
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
       - name: make link
@@ -1043,7 +1066,7 @@ jobs:
         # curl for ensure_uv; the images ship curl-minimal, swapped with --allowerasing.
         run: dnf install -y --allowerasing git make sudo findutils curl
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -1119,7 +1142,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Full history: the alias check compares against the merge base.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           fetch-depth: 0
@@ -1215,7 +1238,7 @@ jobs:
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
       # The installer preference cannot live in a || chain (pkg would win, and
@@ -1288,7 +1311,7 @@ jobs:
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -1343,7 +1366,7 @@ jobs:
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ steps.bun.outputs.version }}
 
@@ -1444,7 +1467,7 @@ jobs:
           dnf install -y epel-release
           dnf install -y --allowerasing git make sudo findutils curl util-linux
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -1598,14 +1621,17 @@ jobs:
   # GitHub's dependency graph cannot parse bun.lock, so it misses the packages
   # under the declared servers; `bun audit` resolves the installed tree.
   # package.json's override forces minimatch 11 over editorconfig's ~10.2.4
-  # (GHSA-g3hv-75wg-m249); drop it once editorconfig declares ^11.
+  # (GHSA-g3hv-75wg-m249); drop it once editorconfig declares ^11. Another forces
+  # css-what 8 over css-select 5's ^6.1.0 (GHSA-4x64-245j-54h4 and two more). It
+  # is ESM-only and css-select require()s it, which bun allows; drop it once
+  # node-html-parser moves to css-select 7.
   audit:
     name: bun audit (transitive advisories)
     needs: changes
     if: needs.changes.outputs.full == 'true' || needs.changes.outputs.audit == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -1623,7 +1649,7 @@ jobs:
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ steps.bun.outputs.version }}
 
@@ -1632,22 +1658,8 @@ jobs:
         run: bun install --cwd nvim/lsp-servers --frozen-lockfile
 
       # Fails on any advisory; an unfixable one gets --ignore=<id> with its reason.
-      # GHSA-vfj7-8cjw-p6xm (braces <=3.0.3) has no fixed release and needs a
-      # hostile glob in the editor's own config. Drop it once braces ships a fix.
-      # GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff
-      # (css-what <8.1.0) need an attacker's CSS selector. css-what arrives
-      # through vscode-markdown-languageservice > node-html-parser > css-select,
-      # and that service walks the parsed HTML itself and never runs a selector.
-      # nvim does not start the markdown server at all. The fix is css-what 8,
-      # ESM-only and two majors past css-select 5's ^6.1.0, so no override. Drop
-      # them once node-html-parser moves to css-select 7.
       - name: No known advisories in the language server tree
-        run: >-
-          bun audit --cwd nvim/lsp-servers
-          --ignore=GHSA-vfj7-8cjw-p6xm
-          --ignore=GHSA-4x64-245j-54h4
-          --ignore=GHSA-2xp8-p559-r942
-          --ignore=GHSA-9j36-46c5-8qff
+        run: bun audit --cwd nvim/lsp-servers
 
       # yarn.lock exists only for GitHub's dependency graph; it must match bun.lock.
       - name: yarn.lock matches bun.lock
@@ -1713,7 +1725,7 @@ jobs:
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
       # wezterm/MIN_VERSION stays retired: a version floor cannot fail safe.
@@ -1726,14 +1738,12 @@ jobs:
           # Comments stripped first: the file explains why the floor is gone.
           grep -v '^[[:space:]]*#' wezterm/deps.sh | grep -q 'MIN_VERSION' \
             && { echo "wezterm/deps.sh reads MIN_VERSION again"; bad=1; }
-          grep -q '^status_fonts()' lib/status.sh \
-            || { echo "lib/status.sh no longer defines status_fonts"; bad=1; }
-          grep -q 'status_fonts "\${scope\[@\]}"' lib/status.sh \
-            || { echo "status_all no longer calls status_fonts with its scope"; bad=1; }
-          # Only the provable half may count as drift; the carrier is unreadable off a wezterm tty.
-          grep -q '_drift_font' lib/status.sh \
-            || { echo "status_fonts records no drift at all -- the provable half should"; bad=1; }
-          [ $bad -eq 0 ] && echo "ok: no floor, and status_fonts asks only answerable questions"
+          # status_fonts itself is tested in tools/test-status.sh; this is that [wezterm] calls it.
+          # Captured first: grep -q under pipefail SIGPIPEs make.
+          st=$(make status wezterm)
+          grep -q 'wezterm/fonts: ' <<<"$st" \
+            || { echo "make status wezterm no longer runs status_fonts"; bad=1; }
+          [ $bad -eq 0 ] && echo "ok: no floor, and make status asks the font question"
           exit $bad
 
       # The committed .ttf files must exist while the config names them; a
@@ -1891,30 +1901,15 @@ jobs:
           exit $fail
 
   # ── the Rust TUIs ──────────────────────────────────────────────────────────
-  # fmt and clippy are gates: a warning nobody fails on is a warning nobody reads.
   tui:
     name: tui (rust)
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
-      - name: Toolchain
-        run: rustup component add rustfmt clippy
-      - name: Format
-        working-directory: tui
-        run: cargo fmt --all --check
-      - name: Clippy
-        working-directory: tui
-        run: cargo clippy --all-targets --locked -- -D warnings
-      - name: Tests
-        working-directory: tui
-        run: cargo test --locked
-      - name: Release build
-        working-directory: tui
-        run: cargo build --release --locked
       # The submodules run their own fmt, clippy and test suites. Here we prove
       # what dotfiles depends on: theme builds and passes its tests (its prompt
       # test reads ps1/ two levels up), and github builds and launches at the
@@ -2008,6 +2003,32 @@ jobs:
           [ $fail -eq 0 ] && echo "ok: nothing in bash/ is named after a [tui] binary"
           exit $fail
 
+      # ssh() gives back a terminal that a cut-off remote program left in its own
+      # modes. Only then: exit 255 and a terminal, or a script reading ssh's
+      # output would find escapes in it.
+      - name: ssh cleans up the terminal after a dropped connection, and only then
+        run: |
+          set -u
+          D=$(mktemp -d); mkdir "$D/bin"
+          printf '#!/bin/sh\necho remote; exit "$1"\n' > "$D/bin/ssh"; chmod +x "$D/bin/ssh"
+          { sed -n '/^ssh() {/,/^}/p' bash/bash_productivity; echo 'ssh "$1"; echo "rc=$?"'; } > "$D/run.sh"
+          grep -q '^ssh() {' "$D/run.sh" || { echo "ssh() is gone from bash/bash_productivity"; exit 1; }
+          export DOTFILES_ROOT=$PWD PATH="$D/bin:$PATH" TERM=xterm-256color TERM_PROGRAM=WezTerm
+          fail=0
+          want() { # <case> <yes|no: cleaned up> <exit code> <output>
+            local got=no
+            # Mouse, the keyboard protocol and the alternate screen, the three that hurt.
+            [[ $4 == *$'\033[?1003l'* && $4 == *$'\033[>4;0m'* && $4 == *$'\033[?1049l'* ]] && got=yes
+            [[ $2 == no && $4 == *$'\033'* ]] && got=yes
+            if [[ $got == "$2" && $4 == *"rc=$3"* ]]; then echo "ok: $1"
+            else echo "FAIL: $1"; printf '%q\n' "$4"; fail=1; fi
+          }
+          want "dropped, on a terminal" yes 255 "$(script -qec "bash $D/run.sh 255" /dev/null)"
+          want "the remote command failed" no 3 "$(script -qec "bash $D/run.sh 3" /dev/null)"
+          want "a clean exit" no 0 "$(script -qec "bash $D/run.sh 0" /dev/null)"
+          want "dropped, in a pipe" no 255 "$(bash "$D/run.sh" 255 </dev/null 2>&1)"
+          exit $fail
+
       # The `icons` key in theme.conf is read by the shell for `ls`: Material
       # unless it says `nerd`. The set is private-use characters, empty boxes
       # wherever the font is not, so what is checked is mostly where it must NOT
@@ -2088,7 +2109,7 @@ jobs:
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
       # Git sees the defaults whatever a machine set, personal keys never reach
@@ -2219,7 +2240,7 @@ jobs:
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
       # Fetch and prune only: HEAD never moves, no local branch is deleted, a clone
@@ -2272,7 +2293,7 @@ jobs:
     needs: [changes, shellcheck, engine, link-only, install, bash, uv, nvim, nvim-floor, audit, wezterm, tui, claude, git-autofetch]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # A job missing from needs would run and gate nothing.
       - name: Every job is in needs

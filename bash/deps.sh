@@ -25,8 +25,7 @@ ensure_local_bin_on_path
 # dnf: one setting, max_parallel_downloads, through dnf's own setter. System
 # config, sudo only when the value is wrong, a no-op without dnf -- and here
 # because every machine installs
-# [bash]. A section of its own would declare no link and no tool, which the
-# `dots` console treats as a section that does nothing.
+# [bash]. A section of its own would declare no link and no tool.
 ensure_dnf_parallel || true
 
 # ── fzf: no version floor any more ───────────────────────────────────────────
@@ -38,7 +37,7 @@ ensure_dnf_parallel || true
 #
 # `github` is a Rust binary now (tui/github) and uses no fzf. The menu and
 # list wrappers in bash_productivity went with it, having lost every caller.
-# What is left is fzf's OWN shell integration -- Ctrl+R, Ctrl+T, Alt+C, via
+# What is left is fzf's OWN shell integration -- Ctrl+R, Ctrl+F, Alt+C, via
 # `eval "$(fzf --bash)"` -- which already falls back to the packaged
 # completion script on an fzf too old to know `--bash`. So nothing here has a
 # version requirement to state, and deps.conf's fzf line went back to

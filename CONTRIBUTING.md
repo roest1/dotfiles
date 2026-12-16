@@ -113,7 +113,7 @@ config file.
 make test      # Lua unit tests — no plugins, no network
 make link      # then run it again: the second run must change nothing
 make check     # enabled tools present
-make status    # declared state vs. actual machine
+make status    # declared state vs. actual machine (VERBOSE=1 for every line)
 ```
 
 And lint, which CI enforces:

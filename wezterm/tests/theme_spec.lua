@@ -265,6 +265,7 @@ local function tick(config_dir, global)
     window_id = function()
       return 1
     end,
+    active_tab = function() end,
     set_config_overrides = function(_, overrides)
       set = overrides
     end,
@@ -340,6 +341,7 @@ local function reader_tick(proc, title, global, pad_level)
     window_id = function()
       return 1
     end,
+    active_tab = function() end,
     set_config_overrides = function(_, overrides)
       set = overrides
     end,
@@ -368,6 +370,61 @@ check('a process merely containing "agy" does not trigger gutters', not_agy ~= n
 
 local claude_gutters = reader_tick('/usr/bin/claude', '✳ claude', {}, 2)
 check('claude code still gets reader-mode gutters', claude_gutters ~= nil and claude_gutters.window_padding ~= nil and claude_gutters.window_padding.left == '15%')
+
+-- The font and the gutters are the window's, and changing either resizes every
+-- pane in it. So the tab picks them, and focus moving inside a split must not.
+print 'moving focus inside a split'
+local CLAUDE, SHELL, NVIM = { '/usr/bin/node', '✳ demo' }, { '/usr/bin/bash', 'bash' }, { '/usr/bin/nvim', 'nvim' }
+-- Focus each of `kinds` in turn, in one tab that holds them all: the overrides
+-- set on the first tick, and how many times they were set in total.
+local function walk_split(kinds)
+  local _, _, _, events = load({
+    ['dotfiles/theme.conf'] = { 'shell.font = Hack', 'nvim.ui.font = Iosevka', 'claude.font = Fira Code' },
+  }, nil, { pad_1 = 2 })
+  local first_set, times = nil, 0
+  local panes = {}
+  for i, kind in ipairs(kinds) do
+    panes[i] = {
+      get_title = function()
+        return kind[2]
+      end,
+      get_foreground_process_name = function()
+        return kind[1]
+      end,
+    }
+  end
+  local window = {
+    window_id = function()
+      return 1
+    end,
+    active_tab = function()
+      return {
+        panes = function()
+          return panes
+        end,
+      }
+    end,
+    set_config_overrides = function(_, overrides)
+      first_set = first_set or overrides
+      times = times + 1
+    end,
+  }
+  for _, pane in ipairs(panes) do
+    events['update-status'](window, pane)
+  end
+  return first_set, times
+end
+for _, row in ipairs {
+  { 'a shell beside two Claudes', { SHELL, CLAUDE, CLAUDE }, 'Fira Code', true },
+  { 'nvim beside Claude', { NVIM, CLAUDE }, 'Fira Code', true },
+  { 'a shell beside nvim', { SHELL, NVIM }, 'Iosevka', false },
+  { 'two shells', { SHELL, SHELL }, 'Hack', false },
+} do
+  local set, times = walk_split(row[2])
+  check(row[1] .. ': focus changes nothing', times == 1)
+  check(row[1] .. ': the font is ' .. row[3], set ~= nil and family(set.font) == row[3])
+  check(row[1] .. ': gutters ' .. (row[4] and 'on' or 'off'), set ~= nil and (set.window_padding ~= nil) == row[4])
+end
 
 print 'agent tab states (Claude Code + agy)'
 local _, _, _, tab_events = load()
@@ -523,6 +580,50 @@ check('split tab in nvim (by process) passes Ctrl+l to nvim', split_nvim_proc ~=
 
 local split_nvim_var = run_nav(ctrl_l, 2, '/usr/bin/ssh', { IS_NVIM = 'true' })
 check('split tab in nvim (by IS_NVIM user var, e.g. over ssh) passes Ctrl+l to nvim', split_nvim_var ~= nil and split_nvim_var.kind == 'SendKey')
+
+-- Neovim at the edge of its splits asks for the move through a user var.
+local function ask(name, value, opts)
+  opts = opts or {}
+  local performed, unzoomed
+  local function pane_with(id)
+    return {
+      pane_id = function()
+        return id
+      end,
+    }
+  end
+  nav_events['user-var-changed']({
+    active_pane = function()
+      return pane_with(opts.focused or 1)
+    end,
+    active_tab = function()
+      return {
+        panes_with_info = function()
+          return { { is_zoomed = opts.zoomed or false } }
+        end,
+        get_pane_direction = function()
+          return {}
+        end,
+        set_zoomed = function(_, val)
+          unzoomed = (val == false)
+        end,
+      }
+    end,
+    perform_action = function(_, act_val)
+      performed = act_val
+    end,
+  }, pane_with(1), name, value)
+  return performed, unzoomed
+end
+for _, dir in ipairs { 'Left', 'Down', 'Up', 'Right' } do
+  local moved = ask('NVIM_NAV', dir)
+  check('nvim asking for ' .. dir .. ' moves the focus', moved ~= nil and moved.kind == 'ActivatePaneDirection' and moved.dir == dir)
+end
+local _, asked_unzoom = ask('NVIM_NAV', 'Down', { zoomed = true })
+check('nvim asking from a zoomed pane unzooms first', asked_unzoom == true)
+check('a pane without focus cannot move it', ask('NVIM_NAV', 'Down', { focused = 2 }) == nil)
+check('a value that is not a direction is ignored', ask('NVIM_NAV', 'Sideways') == nil)
+check('another user var is ignored', ask('agent_state', 'Left') == nil)
 
 local function status_for(state)
   local shown

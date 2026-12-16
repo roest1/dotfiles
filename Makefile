@@ -67,7 +67,7 @@ $(eval $(ARGS):;@:)
 #
 # CI asserts this list stays complete, because the failure is invisible until
 # a path happens to share a target's name.
-.PHONY: help install link check status plugins lint sync prune test shell update sections mise-lock media $(SECTIONS)
+.PHONY: help install link check status plugins lint sync prune test shell update sections config mise-lock media $(SECTIONS)
 
 # One recipe line, not twelve, because lib/sgr.sh has to be sourced in the same
 # shell that uses it — make runs each recipe line in its own.
@@ -90,14 +90,21 @@ help: ## Show this help
 	  printf "%s    make check nvim          verify just that section%s\n" "$$SG" "$$SG_OFF"; \
 	  echo ""; \
 	  printf "%s  To skip a single tool, comment it out in deps.conf.%s\n" "$$SG" "$$SG_OFF"; \
-	  echo ""; \
-	  printf "  %sdots%s  everything above, navigable — targets, sections, theme\n" "$$SG_B" "$$SG_OFF" \
+	  printf "%s  To skip a section on this machine: ~/.config/dotfiles/sections.%s\n" "$$SG" "$$SG_OFF" \
 	); \
 	echo ""; \
 	tty_banner "$$SG_B" "$$SG_OFF" "dotfiles — $(UNAME)" "$$body"
 
 sections: ## List sections declared in deps.conf
 	@echo "$(SECTIONS)" | tr ' ' '\n'
+
+# The files in ~/.config/dotfiles: which sections and plugins this machine has,
+# and its fonts and colors. Adds what is new in the repo and keeps every line of
+# yours: a section you commented out stays out, a font you picked stays picked.
+# `make install` and `make link` do this first; on its own it is how to get the
+# files before a first install, to comment sections out.
+config: ## Write or update this machine's files in ~/.config/dotfiles
+	@$(PLUGINS) machine_sync
 
 # Plugins (lib/plugins.sh) ride along only when NO section is named: `make
 # install nvim` means this repo's [nvim] and nothing else, and a plugin's
@@ -111,6 +118,7 @@ PLUGINS := source "$(DOTFILES_DIR)/lib/plugins.sh" &&
 # ~/.local/state/dotfiles/install.log, and every failure, change and manual
 # action is printed together at the end (exiting non-zero on any failure).
 install: ## Link config + install tools (optionally: make install <section>...)
+	@$(if $(ARGS),:,$(PLUGINS) machine_sync)
 	@source "$(DOTFILES_DIR)/lib/run.sh"; \
 	install_ui_init; \
 	trap 'install_ui_cleanup' EXIT; \
@@ -119,6 +127,7 @@ install: ## Link config + install tools (optionally: make install <section>...)
 	install_ui_render_summary
 
 link: ## Symlink config only — no sudo, no network, nothing installed
+	@$(if $(ARGS),:,$(PLUGINS) machine_sync)
 	@bash "$(DOTFILES_DIR)/install.sh" $(ARGS)
 	@$(if $(ARGS),:,$(PLUGINS) plugins_run link || true)
 
@@ -126,9 +135,19 @@ check: ## Verify enabled tools are present (optionally: make check <section>...)
 	@source "$(DOTFILES_DIR)/lib/run.sh" && run_check $(ARGS) || true
 	@$(if $(ARGS),:,$(PLUGINS) plugins_run check || true)
 
+# One row per section, then what is wrong with the command that fixes it, in the
+# same style as `make install`. Reads only: it never changes the machine.
+#   ✗  the machine is not what deps.conf says
+#   ⚠  it is, and something still needs you: a bypassed pin, a clone behind
+#   ·  worth knowing, nothing to fix
+# Name a section, or set VERBOSE=1, to see every link and tool in it.
 status: ## Sync status: is the machine what deps.conf says? (declared vs. actual)
-	@source "$(DOTFILES_DIR)/lib/status.sh" && status_all $(ARGS) || true
-	@$(if $(ARGS),:,$(PLUGINS) plugins_run status || true)
+	@source "$(DOTFILES_DIR)/lib/status.sh"; \
+	status_ui_init; \
+	trap 'status_ui_cleanup' EXIT; \
+	status_all $(ARGS) || true; \
+	$(if $(ARGS),:,( $(PLUGINS) plugins_run status ) || true); \
+	status_render || true
 
 plugins: ## Clone + install the plugins in ~/.config/dotfiles/plugins
 	@$(PLUGINS) plugins_fetch && plugins_run install
@@ -185,9 +204,17 @@ test: ## Run the Lua unit tests (no plugins, no network)
 		| tee "$${TMPDIR:-/tmp}/dotfiles-usage-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-usage-test.txt" || { echo "usage tests failed"; exit 1; }
 	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+		-c "luafile $(DOTFILES_DIR)/nvim/tests/keymaps_spec.lua" -c "qa!" 2>&1 \
+		| tee "$${TMPDIR:-/tmp}/dotfiles-keymaps-test.txt"
+	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-keymaps-test.txt" || { echo "keymap tests failed"; exit 1; }
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/plugins_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-plugins-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-plugins-test.txt" || { echo "plugin list and nvim-pack-lock.json disagree"; exit 1; }
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+		-c "luafile $(DOTFILES_DIR)/nvim/tests/web_formatters_spec.lua" -c "qa!" 2>&1 \
+		| tee "$${TMPDIR:-/tmp}/dotfiles-web-formatters-test.txt"
+	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-web-formatters-test.txt" || { echo "choosing Biome or prettier failed"; exit 1; }
 	@# The two readers of ~/.config/dotfiles/theme.conf. Both set XDG_CONFIG_HOME
 	@# to a scratch directory themselves, so neither sees this machine's picks.
 	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
@@ -227,12 +254,8 @@ test: ## Run the Lua unit tests (no plugins, no network)
 #  Misc                                                                        #
 # --------------------------------------------------------------------------- #
 
-# `sudo chsh`, not a bare `chsh`. Bare chsh asks for the USER'S password
-# through PAM, which is a prompt all the same, and `dots` streams any target
-# that cannot reach sudo into a pane that cannot show a prompt. Going through
-# sudo keeps this target in the console's ESCALATES list (tui/dots), where it
-# detaches and the prompt fires in the open. The Darwin half of this recipe
-# (dscl, /etc/shells, a brew bash) went with macOS support on 2026-10-26.
+# `sudo chsh`, not a bare `chsh`, which asks for the USER'S password through PAM:
+# a second prompt, beside the sudo one that everything else here uses.
 shell: ## Set default shell to bash
 	@current=$$(getent passwd $$USER 2>/dev/null | cut -d: -f7); \
 	if echo "$$current" | grep -q bash; then \

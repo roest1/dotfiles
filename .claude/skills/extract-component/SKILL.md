@@ -57,7 +57,7 @@ hold what was removed since.
   also rewrites `rust-version`.
 - tui-core is `tui-core = { git = "https://github.com/roest1/tui-core", branch = "main" }`,
   byte for byte. Any other spec is a second copy, and types stop matching.
-- Copy `tui/Cargo.lock` in, then run `cargo metadata` to prune it: no version moves.
+- Start from a sibling's lock (`tui/theme/Cargo.lock`), then run `cargo metadata` to prune it: no version moves.
   Compare the two package sets before committing.
 - Run fmt, `clippy --all-targets --locked -- -D warnings` and `test --locked`.
 
@@ -96,9 +96,7 @@ git submodule add https://github.com/roest1/<name>.git <path>
 Then rewire:
 
 - `deps.conf`: link and tool lines resolve as before. Fix comments that cite moved docs.
-- Rust: add it to `exclude` in `tui/Cargo.toml`. A crate here that used it by path keeps
-  the path dep into the submodule (`dots` → `../font`), so it still builds against one
-  tui-core. `tui/Cargo.lock` should lose only the moved package, or nothing.
+- Rust: add it to `crates=(...)` in `tui/deps.sh`, which installs each from its path.
 - CI: build and test it at the pin. Then grep `ci.yml` for anything that lists the old
   location or paths into its build output (`members`, `tui/target/release/<bin>`): those
   lose coverage silently instead of failing.

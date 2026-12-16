@@ -86,7 +86,14 @@ disk) runs `mise use -g <pin>` from the repo root, so `mise.lock` is enforced. I
 then retires the old entry with `mise unuse -g`, after the new one is in. A tool
 the global config does not list is left alone: mise does not manage it on that
 machine, and tier 1 says the distro's copy is fine. `make status` reports the same
-comparison under `pins`.
+comparison as `off pin`.
+
+That leaves a gap on a mise-**first** chain, where a caller does want the pinned version:
+the distro's copy satisfies `mise||pkg`, and nothing installs the pin. Since 2026-12-15
+`make status` says so (`⚠ pin bypassed`) when the version running is not the pin. It is
+not drift, because the chain allows it, and `make install` does not change it, because
+which copy to keep is your call. `manual` is exempt: naming it accepts an installer that
+updates itself.
 
 What `make install` applies, by lane:
 
@@ -121,8 +128,7 @@ rewrite. `make status` reports the *effective* value, as dnf resolves it after a
 drop-in.
 
 It lives in `[bash]` rather than in a section of its
-own. A section with no link and no tool is a section the `dots` console treats as
-doing nothing, and no machine would opt out of this anyway.
+own. That section would have no link and no tool, and no machine would opt out of this anyway.
 
 ## What is not a provider
 
@@ -167,7 +173,7 @@ rule makes on purpose: the distro's security stream is tier 1's screen.
 | Lane | Screened by | State |
 | --- | --- | --- |
 | `nvim/lsp-servers/yarn.lock` (bun's tree, regenerated) | Dependabot | working — see `.github/dependabot.yml` |
-| `tui/Cargo.lock` | Dependabot | working, alerts and monthly version PRs (`cargo` in `dependabot.yml`) |
+| the TUIs' `Cargo.lock` | Dependabot, in roest1/theme-tui and roest1/github-tui | working, monthly version PRs there |
 | GitHub Actions | Dependabot | working |
 | `mise.toml` / `mise.lock` | Renovate (`renovate.json`), version bumps only | configured; needs the Renovate GitHub app on the repo. No advisory database covers these as CLI tools |
 | distro packages | the distro | `dnf updateinfo --security` / `apt list --upgradable` |

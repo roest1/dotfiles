@@ -14,9 +14,11 @@ local function check(name, cond)
 end
 
 local W = require 'external.wezterm'
-local ran = {}
-W._run = function(cmd)
-  ran[#ran + 1] = cmd
+-- What was sent to the terminal, with the value decoded: { 'NVIM_NAV=Left' }.
+local sent = {}
+W._send = function(seq)
+  local name, value = seq:match '^\027%]1337;SetUserVar=([%w_]+)=([%w+/=]*)\007$'
+  sent[#sent + 1] = name and (name .. '=' .. vim.base64.decode(value)) or seq
 end
 
 print 'wezterm navigation'
@@ -29,44 +31,53 @@ vim.cmd.wincmd 'l'
 local right = vim.api.nvim_get_current_win()
 check('setup produced two distinct splits', left ~= right)
 
-vim.env.WEZTERM_PANE = '42'
+-- As over ssh: the terminal is known, its pane and socket are not.
+vim.env.TERM_PROGRAM = 'WezTerm'
+vim.env.WEZTERM_PANE = nil
 
 -- Moving left from the right split stays inside nvim and does not call wezterm.
-ran = {}
+sent = {}
 W.navigate 'h'
-check('moving between internal splits stays in nvim', vim.api.nvim_get_current_win() == left and #ran == 0)
+check('moving between internal splits stays in nvim', vim.api.nvim_get_current_win() == left and #sent == 0)
 
 -- Moving left again hits nvim's left edge and hands off to WezTerm.
-ran = {}
+sent = {}
 W.navigate 'h'
-check(
-  'hitting the left edge calls wezterm cli activate-pane-direction Left',
-  #ran == 1 and ran[1][1] == 'wezterm' and ran[1][2] == 'cli' and ran[1][3] == 'activate-pane-direction' and ran[1][4] == 'Left'
-)
+check('hitting the left edge asks WezTerm for the pane to the left', #sent == 1 and sent[1] == 'NVIM_NAV=Left')
 
 -- Moving right crosses back to the right split inside nvim, then hands off at the right edge.
-ran = {}
+sent = {}
 W.navigate 'l'
-check('moving right into the other nvim split does not call wezterm', vim.api.nvim_get_current_win() == right and #ran == 0)
+check('moving right into the other nvim split asks for nothing', vim.api.nvim_get_current_win() == right and #sent == 0)
 W.navigate 'l'
-check('hitting the right edge calls wezterm cli activate-pane-direction Right', #ran == 1 and ran[1][4] == 'Right')
+check('hitting the right edge asks for the pane to the right', #sent == 1 and sent[1] == 'NVIM_NAV=Right')
+sent = {}
+W.navigate 'j'
+W.navigate 'k'
+check('the top and bottom edges ask for the panes below and above', vim.deep_equal(sent, { 'NVIM_NAV=Down', 'NVIM_NAV=Up' }))
 
--- Outside WezTerm (WEZTERM_PANE unset), hitting the edge is a quiet no-op.
-vim.env.WEZTERM_PANE = nil
-ran = {}
+-- In any other terminal, hitting the edge is a quiet no-op.
+vim.env.TERM_PROGRAM = 'other'
+sent = {}
 W.navigate 'l'
-check('outside WezTerm, hitting an edge does not invoke wezterm cli', #ran == 0)
+check('outside WezTerm, hitting an edge sends nothing', #sent == 0)
 
 -- Floating windows never leap out into a neighboring WezTerm pane.
-vim.env.WEZTERM_PANE = '42'
+vim.env.TERM_PROGRAM = 'WezTerm'
 local fbuf = vim.api.nvim_create_buf(false, true)
 local fwin = vim.api.nvim_open_win(fbuf, true, { relative = 'editor', width = 10, height = 3, row = 1, col = 1 })
-ran = {}
+sent = {}
 W.navigate 'h'
-check('floating window does not trigger wezterm cli handoff', #ran == 0)
+check('floating window does not hand off to WezTerm', #sent == 0)
 if vim.api.nvim_win_is_valid(fwin) then
   vim.api.nvim_win_close(fwin, true)
 end
+
+-- setup() announces nvim, and takes it back on the way out.
+sent = {}
+W.setup()
+vim.api.nvim_exec_autocmds('VimLeavePre', { group = 'external.wezterm' })
+check('nvim announces itself, and clears it on exit', vim.deep_equal(sent, { 'IS_NVIM=true', 'IS_NVIM=' }))
 
 print ''
 print(ok and 'ALL PASS' or 'FAILURES')

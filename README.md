@@ -33,7 +33,7 @@ That needs no login: the repo is public and clones over HTTPS, and a clone that 
 this config pushes over SSH. Two things stay manual, because they are sign-ins:
 
 - **Claude Code**: `make install` installs it; run `claude` once and sign in. To keep it
-  off a machine, leave `claude` out of `~/.config/dotfiles/sections` first (below).
+  off a machine, comment `claude` out of `~/.config/dotfiles/sections` first (below).
 - **Private plugins** (optional): put the plugin's line in
   `~/.config/dotfiles/plugins` *before* the one-liner. If it names a GitHub repo over SSH
   and GitHub does not accept a key from this machine, the bootstrap runs `gh auth login`
@@ -51,7 +51,7 @@ Each section of `deps.conf` is one pillar. Install them all, or name the ones yo
 | `[uv]` | Astral's uv, kept self-updating, for Python tools |
 | `[nvim]` | Neovim config with language servers and formatters ([nvim/README.md](nvim/README.md)) |
 | `[wezterm]` | The terminal config, the Science Gothic Mono font, and ImageMagick and ffmpeg so Neovim can draw pictures in it |
-| `[tui]` | Terminal apps: `github` (the current repo on GitHub, live; [roest1/github-tui](https://github.com/roest1/github-tui)), `dots` (this repo's console), `theme` (pick fonts and colors per lane; [roest1/theme-tui](https://github.com/roest1/theme-tui)) |
+| `[tui]` | Terminal apps: `github` (the current repo on GitHub, live; [roest1/github-tui](https://github.com/roest1/github-tui)), `theme` (pick fonts and colors per lane; [roest1/theme-tui](https://github.com/roest1/theme-tui)) |
 | `[claude]` | Claude Code (official installer) and its settings: deny rules for secrets, terminal status hooks |
 | `[git-autofetch]` | Fetches and prunes this repo, its plugins and `~/github` every 20 minutes, never pulls or deletes a local branch, and tells each new shell when you are behind |
 
@@ -84,8 +84,8 @@ gh pr create --fill
 
 Once it merges, every machine gets it on `git pull`. Why these are submodules and not
 plugins: [docs/decisions/components.md](docs/decisions/components.md). The TUIs' framework,
-[roest1/tui-core](https://github.com/roest1/tui-core), is a Cargo dependency: bump it with
-`cargo update -p tui-core --manifest-path tui/Cargo.toml`.
+[roest1/tui-core](https://github.com/roest1/tui-core), is a Cargo dependency of each, bumped in
+their own repos with `cargo update -p tui-core`.
 
 ## Everything lives in `deps.conf`
 
@@ -114,16 +114,17 @@ post  bun install --cwd nvim/lsp-servers --frozen-lockfile
 | `make install nvim` | one section (repeatable: `make install bash nvim`) |
 | `make link` | symlinks only — no sudo, no network, nothing downloaded |
 | `make check` | is each enabled tool present? |
-| `make status` | is this machine what `deps.conf` says — links, and which provider installed each tool? |
+| `make status` | is this machine what `deps.conf` says? One row per section, then each problem with the command that fixes it. Name a section, or set `VERBOSE=1`, to list every link and tool |
 | `make sections` | list sections |
 | `make help` | everything else |
 
 **Adding a program is a new section plus its config file**, and no other edits: the
 `Makefile` reads sections from the manifest.
 
-To skip a section on one machine without editing the tracked file, list the sections you
-want in `~/.config/dotfiles/sections` (`make sections > ~/.config/dotfiles/sections`, then
-comment out lines). The one-liner takes a subset too: `DOTFILES_TARGET=bash curl ... | bash`.
+To skip a section on one machine without editing the tracked file, comment its line out in
+`~/.config/dotfiles/sections`. Deleting the line does not skip it. `make config` writes that
+file, for when you want it before the first install. The one-liner takes a subset too:
+`DOTFILES_TARGET=bash curl ... | bash`.
 
 ### Providers
 
@@ -157,22 +158,40 @@ roest    git@github.com:roest1/roest.git    ~/roest
 
 `make install` clones what is missing and installs it; `make link`, `check` and `status`
 include plugins; naming a section (`make install bash`) leaves them alone. No file means no
-plugins, and one you cannot clone is skipped — the core never needs any. To move a plugin,
-`mv` its clone, change its clone dir here, then `make install`; leave the line unchanged
-and `make install` clones a fresh copy at the old path. A plugin adds shell
-code by linking a `*.bash` file into `~/.config/dotfiles/bashrc.d/`, which `~/.bashrc`
-sources last.
+plugins, and one you cannot clone is skipped — the core never needs any. To run only some of
+a plugin's sections on one machine, name them in `~/.config/dotfiles/sections.<plugin>`, one
+a line. Write it before the first `make install`: no file means all of them, and a list you
+write yourself means only those, now and later. To move a
+plugin, `mv` its clone, change its clone dir here, then `make install`; leave the line
+unchanged and `make install` clones a fresh copy at the old path. A plugin adds shell code by
+linking a `*.bash` file into `~/.config/dotfiles/bashrc.d/`, which `~/.bashrc` sources last.
 
 ## Machine-local config
 
-Two files hold host-specific setup, sourced by `bashrc` when they exist:
+One file holds host-specific shell setup, secrets included, and `bashrc` sources it when it
+exists:
 
 ```sh
-touch ~/.bash_local && chmod 600 ~/.bash_local                          # paths, exports, PS1 colors
-touch ~/.bash_password_commands && chmod 600 ~/.bash_password_commands  # anything sensitive
+touch ~/.bash_local && chmod 600 ~/.bash_local   # paths, exports, PS1 colors, anything sensitive
 ```
 
-**They live in `$HOME`, not in this repo, and that is the security design:** git cannot
+[`bash/bash_local.example`](bash/bash_local.example) has ideas to copy into it, such as a
+function that copies a password from the desktop keyring, so the file never holds it.
+
+What dotfiles itself installs and looks like on this machine is in `~/.config/dotfiles/`:
+
+| File | Holds |
+| ---- | ----- |
+| `sections`, `sections.<plugin>` | what runs here; a commented name is skipped |
+| `plugins` | the plugins this machine uses |
+| `theme.conf` | fonts, colors and icons, written by `theme` |
+
+`make install`, `make link` and `make config` keep them complete: they rewrite the lines that
+start with `##`, add a section or theme key that is new in the repo, and leave every other
+line alone. In `sections`, the `*` line says whether a section added later arrives on (`*`)
+or off (`# *`).
+
+**They all live in `$HOME`, not in this repo, and that is the security design:** git cannot
 commit a file outside its work tree. A gitignored file inside the repo would be protected
 only by a rule that `git add -f` overrides. Two layers catch a secret file created inside
 the repo anyway:
@@ -200,7 +219,7 @@ git/             gitconfig, plus GitHub setup notes
 uv/              [uv]
 nvim/            [nvim] — its own Makefile and README
 wezterm/         [wezterm] — config; fonts/ is roest1/fonts
-tui/             [tui] — dots; theme/ and github/ are roest1/theme-tui, roest1/github-tui
+tui/             [tui] — theme/ and github/ are roest1/theme-tui, roest1/github-tui
 claude/          [claude]; statusline/ installs on its own (its README)
 git-autofetch/   [git-autofetch] — the script, its systemd units, the shell notice
 docs/decisions/  why things are the way they are

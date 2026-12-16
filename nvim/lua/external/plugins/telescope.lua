@@ -84,6 +84,14 @@ return {
     end,
   },
   setup = function()
+    -- plenary (end of life) and telescope-ui-select (no commits since 2023) still call
+    -- vim.F.if_nil, which 0.13 deprecates and 0.15 removes. vim.nonnil is the same
+    -- function renamed. Drop this when neither plugin is loaded any more.
+    if vim.nonnil then
+      vim.F = vim.F or {}
+      vim.F.if_nil = vim.nonnil
+    end
+
     local telescope = require 'telescope'
     local vimgrep = vim.list_extend(vim.deepcopy(require('telescope.config').values.vimgrep_arguments), VISIBLE)
     telescope.setup {
