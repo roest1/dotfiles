@@ -109,9 +109,10 @@ _git_unlanded() {
 }
 
 # gprune: fetch + prune remotes + delete local branches whose remote is gone.
-# -y deletes without asking. git-autofetch prunes the remote-tracking refs on
+# -y deletes without asking, except a branch whose commits no remote has. git-autofetch prunes the remote-tracking refs on
 # its own and never deletes a local branch, so this is the only thing that does.
-# The delete is forced on purpose (#197), so the list says what a branch takes with it.
+# The delete is forced on purpose (#197), so the list says what a branch takes with it,
+# and those go only on an answer typed after reading it.
 gprune() {
   local yes=0
   case ${1:-} in
@@ -135,17 +136,20 @@ gprune() {
   echo ""
   echo "Branches with deleted remotes:"
   local branch lost
+  local -a doomed=() kept=()
   while IFS= read -r branch; do
-    lost=$(_git_unlanded "$branch")
+    lost=$(_git_unlanded "$branch") || lost="could not check"
     echo "  $branch${lost:+  ⚠️  on no remote: $lost}"
+    if ((yes)) && [[ -n $lost ]]; then kept+=("$branch"); else doomed+=("$branch"); fi
   done <<<"$gone_branches"
   echo ""
   local confirm=y
   ((yes)) || read -rp "Delete these local branches? (y/N): " confirm
   if [[ "$confirm" =~ ^[yY]$ ]]; then
-    echo "$gone_branches" | while IFS= read -r branch; do
+    for branch in "${doomed[@]}"; do
       git branch -D "$branch" && echo "  🗑  Deleted: $branch"
     done
+    (( ${#kept[@]} == 0 )) || echo "  Kept: ${kept[*]}. To delete those too, run gprune without -y."
     echo "✅ Done"
   fi
 }

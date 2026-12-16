@@ -48,7 +48,7 @@ run() {
     eval "$2"' _ "$ROOT" "$2" 2>&1 </dev/null)" || RC=$?
 }
 
-# ── gprune: deletes every branch whose remote is gone, and says what that loses ──
+# ── gprune: deletes branches whose remote is gone, and says what that loses ──
 echo "gprune"
 commit() { echo "$2" >>"$1/$3"; git -C "$1" add -A; git -C "$1" commit -qm "$2"; }
 branches() { git -C "$TMP/work" for-each-ref --format='%(refname:short)' refs/heads | paste -sd' '; }
@@ -99,8 +99,10 @@ has "a second run finds nothing" "$OUT" "No stale branches"
 
 prune_repo
 run "$TMP/work" 'gprune -y'
-is "-y deletes the same ones without asking" "$(branches)" "main no-upstream"
-has "and still says what went" "$(line unmerged)" "2 commits, latest: unmerged two"
+is "-y keeps the ones with commits on no remote" "$(branches)" "main merged-then-more no-upstream unmerged"
+has "and names them" "$OUT" "Kept: merged-then-more unmerged."
+run "$TMP/work" 'gprune -y'
+is "a second -y, with only those left, is fine" "$RC $(branches)" "0 main merged-then-more no-upstream unmerged"
 prune_repo
 run "$TMP/work" 'gprune --force'
 is "an unknown flag is a usage error" "$RC" 2
