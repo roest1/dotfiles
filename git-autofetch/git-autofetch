@@ -6,7 +6,8 @@
 #                            under ~/github (GIT_AUTOFETCH_ROOT)
 #   git-autofetch --dry-run  list those repos and what would happen, no network
 #   git-autofetch --report   no network: one line per dotfiles/plugin clone that is
-#                            behind its upstream, nothing when none is
+#                            behind its upstream, and one when nvim's plugins are
+#                            not the ones the lockfile pins; nothing when all is well
 #
 # Fetch and prune only: never merges, rebases, or touches a branch or the working
 # tree. Pruning removes the remote-tracking ref of a branch deleted on the remote;
@@ -48,6 +49,17 @@ if [[ $mode == report ]]; then
     printf '⬇  %s is %d commit(s) behind %s: git -C %s pull && make -C %s install\n' \
       "${repo/#$HOME/\~}" "$n" "$up" "${repo/#$HOME/\~}" "${DOTFILES_CORE/#$HOME/\~}"
   done < <(managed_repos)
+
+  # The other half of "behind": a pull that moved nvim-pack-lock.json changed no
+  # plugin. Only where nvim runs this clone's config; elsewhere they are not ours.
+  # shellcheck source=../lib/nvim_plugins.sh
+  source "$DOTFILES_CORE/lib/nvim_plugins.sh"
+  pack=$(nvim_plugins_dir)
+  if [[ -d $pack && ${XDG_CONFIG_HOME:-$HOME/.config}/nvim -ef $DOTFILES_CORE/nvim ]]; then
+    names=$(nvim_plugins_off "$DOTFILES_CORE/nvim/nvim-pack-lock.json" "$pack" | cut -f1 | paste -sd' ')
+    [[ -z $names ]] || printf '⬇  nvim plugins not on the pinned commit (%s): make -C %s sync\n' \
+      "${names// /, }" "${DOTFILES_CORE/#$HOME/\~}"
+  fi
   exit 0
 fi
 
