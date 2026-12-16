@@ -881,6 +881,35 @@ _cd_dir() {
     cd "$1" || return
 }
 
+# _copy_secret <name> [message]: the desktop keyring's password of that name to the
+# clipboard, or say it is missing. For one-line password commands in ~/.bash_local
+# (bash_local.example has one and says what -n and -o do). `pw` finds those commands by
+# the line that calls this, so a new one needs no list.
+_copy_secret() {
+    local secret
+    secret=$(secret-tool lookup name "$1") && [[ -n $secret ]] || {
+        echo "${FUNCNAME[1]}: no password named '$1' in the keyring. Store it: secret-tool store --label='$1' name '$1'" >&2
+        return 1
+    }
+    printf '%s' "$secret" | wl-copy -n -o || return
+    echo "${2:-Copied ${FUNCNAME[1]}. It pastes once.}"
+}
+
+pw() { # pw [text]: pick a password command and run it; a single match runs at once
+    local f pick
+    local -a cmds=()
+    while read -r _ _ f; do
+        [[ $f != _* && $(declare -f "$f") =~ $'\n'\ *_copy_secret\  ]] && cmds+=("$f")
+    done < <(declare -F)
+    if (( ${#cmds[@]} == 0 )); then
+        echo "pw: no password commands yet. See bash/bash_local.example in the dotfiles." >&2
+        return 1
+    fi
+    pick=$(printf '%s\n' "${cmds[@]}" |
+        fzf --prompt='password> ' --query="$*" --select-1 --exit-0) || return
+    "$pick"
+}
+
 # DOTFILES_ROOT is set by bashrc, from the symlink it was sourced through.
 dotfiles() { _cd_dir "$DOTFILES_ROOT"; }
 
@@ -993,6 +1022,7 @@ h() {
   Utilities
     port <num>         What's running on this port?
     killport <num>     Kill the process listening on this port
+    pw [text]          Pick a password, copy it for one paste          [fzf]
     ssh <host>         ssh, with a clean prompt after a dropped connection
     wifi-switch [name] Switch Wi-Fi profile, show what it changed
     wifi-optimize      Try each profile of this network here, keep the best
@@ -1058,6 +1088,25 @@ mkcd — create and enter directory
 
   Equivalent to: mkdir -p my/new/dir && cd my/new/dir
   Creates intermediate directories as needed.
+HELP
+      ;;
+    pw)
+      cat <<'HELP'
+pw — copy a password from the desktop keyring
+
+  pw          Pick one from a list
+  pw vpn      Start with "vpn" typed; a single match is copied at once
+
+  The list is every command in ~/.bash_local that calls _copy_secret:
+
+    mypw() { _copy_secret mypw; }
+    mypw() { _copy_secret mypw "Copied. Paste it into the login page."; }
+
+  Only the password's name is in the file. The password stays in the keyring,
+  and the clipboard is emptied after one paste.
+
+  Store one: secret-tool store --label='my password' name mypw
+  Depends on: fzf, secret-tool, wl-copy, and a desktop session
 HELP
       ;;
     back)
