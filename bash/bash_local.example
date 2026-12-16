@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Ideas for ~/.bash_local. Copy the parts you want into that file; nothing links
+# or sources this one. It is public, so never put a real secret in it.
+
+# ─── Jump to a directory ──────────────────────────────────────────
+# _cd_dir (bash_productivity) says so when the directory is missing.
+downloads() { _cd_dir ~/Downloads; }
+
+# ─── Copy a password without writing it in a file ─────────────────
+# It stays in the desktop keyring, encrypted on disk. Store it once; secret-tool
+# asks for it without showing it, so it never reaches your shell history:
+#   secret-tool store --label='my password' name mypw
+# `-o` empties the clipboard after one paste, `-n` drops a trailing newline that
+# would press Enter for you. A clipboard manager can use up that one paste, or
+# keep a copy of its own.
+# For the machine you sit at: it needs a desktop session. [wezterm] in deps.conf
+# installs both commands.
+mypw() { secret-tool lookup name mypw | wl-copy -n -o; }
+
+# ─── Fonts and icons over ssh ─────────────────────────────────────
+# ssh drops TERM_PROGRAM, so a remote shell cannot tell it is in WezTerm and
+# leaves the fonts and icons off. This assumes WezTerm for every ssh login. Use
+# it only on a machine you always reach from WezTerm: in another terminal the
+# same codes blink, and icons show as boxes.
+# [[ -n $SSH_CONNECTION ]] && export TERM_PROGRAM="${TERM_PROGRAM:-WezTerm}"
