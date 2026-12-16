@@ -163,7 +163,8 @@ local function paste(fargs)
   end
 
   local out_path = dir .. name
-  if vim.fn.filereadable(out_path) == 1 then
+  -- Not filereadable(): it misses a file you can write but not read, and a dangling link.
+  if vim.uv.fs_lstat(out_path) then
     err('file already exists: ' .. name)
     return
   end
