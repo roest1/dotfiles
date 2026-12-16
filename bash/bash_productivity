@@ -173,6 +173,35 @@ back() {
   cd "$d" || return
 }
 
+# ─── ssh ─────────────────────────────────────────────────────────────
+
+# ssh: the real one, plus a usable prompt when the connection drops.
+#
+# A dropped connection takes the remote program with it before it can put the
+# terminal back. After Claude Code, Ctrl+C typed ";5;99~"; after a full-screen
+# program, the mouse typed garbage too and the prompt was drawn over the old
+# screen. 255 is ssh's own exit code for a lost or refused connection; the exit
+# code passes through either way.
+#
+# IS_NVIM is nvim's claim on Ctrl+hjkl (nvim/lua/external/wezterm.lua), which a
+# remote nvim that was cut off never takes back.
+#
+# ssh's own message goes with the screen it was printed on, hence the line here.
+ssh() {
+  local rc=0
+  command ssh "$@" || rc=$?
+  if (( rc == 255 )) && [[ -t 0 && -t 1 && -r ${DOTFILES_ROOT:-}/lib/tty.sh ]]; then
+    (
+      # shellcheck source=../lib/tty.sh
+      source "$DOTFILES_ROOT/lib/tty.sh"
+      printf '%s' "$TTY_LEAVE_APP"
+      [[ ${TERM_PROGRAM:-} == WezTerm ]] && printf '\033]1337;SetUserVar=IS_NVIM=\007'
+      printf '%sssh: not connected. Up arrow, Enter to try again.%s\n' "$TTY_NA" "$TTY_OFF"
+    )
+  fi
+  return "$rc"
+}
+
 # ─── Process management ──────────────────────────────────────────────────────
 
 # port: show what's running on a given port.
@@ -960,6 +989,7 @@ h() {
   Utilities
     port <num>         What's running on this port?
     killport <num>     Kill the process listening on this port
+    ssh <host>         ssh, with a clean prompt after a dropped connection
     wifi-switch [name] Switch Wi-Fi profile, show what it changed
     wifi-optimize      Try each profile of this network here, keep the best
 

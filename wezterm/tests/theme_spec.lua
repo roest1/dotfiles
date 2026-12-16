@@ -581,6 +581,50 @@ check('split tab in nvim (by process) passes Ctrl+l to nvim', split_nvim_proc ~=
 local split_nvim_var = run_nav(ctrl_l, 2, '/usr/bin/ssh', { IS_NVIM = 'true' })
 check('split tab in nvim (by IS_NVIM user var, e.g. over ssh) passes Ctrl+l to nvim', split_nvim_var ~= nil and split_nvim_var.kind == 'SendKey')
 
+-- Neovim at the edge of its splits asks for the move through a user var.
+local function ask(name, value, opts)
+  opts = opts or {}
+  local performed, unzoomed
+  local function pane_with(id)
+    return {
+      pane_id = function()
+        return id
+      end,
+    }
+  end
+  nav_events['user-var-changed']({
+    active_pane = function()
+      return pane_with(opts.focused or 1)
+    end,
+    active_tab = function()
+      return {
+        panes_with_info = function()
+          return { { is_zoomed = opts.zoomed or false } }
+        end,
+        get_pane_direction = function()
+          return {}
+        end,
+        set_zoomed = function(_, val)
+          unzoomed = (val == false)
+        end,
+      }
+    end,
+    perform_action = function(_, act_val)
+      performed = act_val
+    end,
+  }, pane_with(1), name, value)
+  return performed, unzoomed
+end
+for _, dir in ipairs { 'Left', 'Down', 'Up', 'Right' } do
+  local moved = ask('NVIM_NAV', dir)
+  check('nvim asking for ' .. dir .. ' moves the focus', moved ~= nil and moved.kind == 'ActivatePaneDirection' and moved.dir == dir)
+end
+local _, asked_unzoom = ask('NVIM_NAV', 'Down', { zoomed = true })
+check('nvim asking from a zoomed pane unzooms first', asked_unzoom == true)
+check('a pane without focus cannot move it', ask('NVIM_NAV', 'Down', { focused = 2 }) == nil)
+check('a value that is not a direction is ignored', ask('NVIM_NAV', 'Sideways') == nil)
+check('another user var is ignored', ask('agent_state', 'Left') == nil)
+
 local function status_for(state)
   local shown
   nav_events['update-right-status']({

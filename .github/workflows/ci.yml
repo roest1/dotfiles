@@ -759,7 +759,7 @@ jobs:
           run "$SSH_PLUGIN" tty
           check "with a terminal it logs in over ssh, before the install" \
             test "$(sed -n 1,2p "$LOG")" = "$(printf 'make install bash\ngh auth login -h github.com -p ssh')"
-          # The token keeps the scope the key upload took (git/GITHUB_SETUP.md).
+          # The token keeps the scope the key upload took (git/SSH_KEYS.md).
           check "and asks for nothing after the login" bash -c '! grep -q "gh auth refresh" "$LOG"'
           check "and then installs, once" test "$(tail -n1 "$LOG")" = "make install"
           check "and says GitHub accepts the key" grep -q "GitHub accepts this machine's key" <<<"$out"
@@ -2001,6 +2001,32 @@ jobs:
             fi
           done < <(manifest_lines tool tui)
           [ $fail -eq 0 ] && echo "ok: nothing in bash/ is named after a [tui] binary"
+          exit $fail
+
+      # ssh() gives back a terminal that a cut-off remote program left in its own
+      # modes. Only then: exit 255 and a terminal, or a script reading ssh's
+      # output would find escapes in it.
+      - name: ssh cleans up the terminal after a dropped connection, and only then
+        run: |
+          set -u
+          D=$(mktemp -d); mkdir "$D/bin"
+          printf '#!/bin/sh\necho remote; exit "$1"\n' > "$D/bin/ssh"; chmod +x "$D/bin/ssh"
+          { sed -n '/^ssh() {/,/^}/p' bash/bash_productivity; echo 'ssh "$1"; echo "rc=$?"'; } > "$D/run.sh"
+          grep -q '^ssh() {' "$D/run.sh" || { echo "ssh() is gone from bash/bash_productivity"; exit 1; }
+          export DOTFILES_ROOT=$PWD PATH="$D/bin:$PATH" TERM=xterm-256color TERM_PROGRAM=WezTerm
+          fail=0
+          want() { # <case> <yes|no: cleaned up> <exit code> <output>
+            local got=no
+            # Mouse, the keyboard protocol and the alternate screen, the three that hurt.
+            [[ $4 == *$'\033[?1003l'* && $4 == *$'\033[>4;0m'* && $4 == *$'\033[?1049l'* ]] && got=yes
+            [[ $2 == no && $4 == *$'\033'* ]] && got=yes
+            if [[ $got == "$2" && $4 == *"rc=$3"* ]]; then echo "ok: $1"
+            else echo "FAIL: $1"; printf '%q\n' "$4"; fail=1; fi
+          }
+          want "dropped, on a terminal" yes 255 "$(script -qec "bash $D/run.sh 255" /dev/null)"
+          want "the remote command failed" no 3 "$(script -qec "bash $D/run.sh 3" /dev/null)"
+          want "a clean exit" no 0 "$(script -qec "bash $D/run.sh 0" /dev/null)"
+          want "dropped, in a pipe" no 255 "$(bash "$D/run.sh" 255 </dev/null 2>&1)"
           exit $fail
 
       # The `icons` key in theme.conf is read by the shell for `ls`: Material

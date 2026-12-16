@@ -175,6 +175,9 @@ exists:
 touch ~/.bash_local && chmod 600 ~/.bash_local   # paths, exports, PS1 colors, anything sensitive
 ```
 
+[`bash/bash_local.example`](bash/bash_local.example) has ideas to copy into it, such as a
+function that copies a password from the desktop keyring, so the file never holds it.
+
 What dotfiles itself installs and looks like on this machine is in `~/.config/dotfiles/`:
 
 | File | Holds |

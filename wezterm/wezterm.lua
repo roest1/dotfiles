@@ -961,13 +961,22 @@ local function is_tab_zoomed(tab)
 	return false
 end
 
+-- Focus the neighbor in `dir`. If the tab is zoomed and there is one, unzoom
+-- first, so leaving a zoomed pane never feels stuck.
+local function move_focus(window, pane, dir)
+	local tab = window:active_tab()
+	if is_tab_zoomed(tab) and (not tab.get_pane_direction or tab:get_pane_direction(dir) ~= nil) then
+		tab:set_zoomed(false)
+	end
+	window:perform_action(act.ActivatePaneDirection(dir), pane)
+end
+
 -- Seamless Ctrl+h/j/k/l across WezTerm panes and Neovim splits:
 --   - Single-pane tab: pass the key through (keeps bash Ctrl+l clear, etc.)
---   - Neovim focused:  pass the key to Neovim; nvim/lua/external/wezterm.lua
---                      crosses into the adjacent WezTerm pane at the edge.
---   - Any other pane:  if the tab is zoomed and a neighbor exists in that
---                      direction, unzoom cleanly before moving so exiting a
---                      zoomed nvim into bash never feels stuck.
+--   - Neovim focused:  pass the key to Neovim; at the edge of its own splits
+--                      nvim/lua/external/wezterm.lua asks for the move back,
+--                      through NVIM_NAV below.
+--   - Any other pane:  move.
 local function split_nav(key, dir)
 	return {
 		key = key,
@@ -978,14 +987,29 @@ local function split_nav(key, dir)
 			if single or is_nvim_pane(pane) then
 				window:perform_action(act.SendKey({ key = key, mods = "CTRL" }), pane)
 			else
-				if is_tab_zoomed(tab) and (not tab.get_pane_direction or tab:get_pane_direction(dir) ~= nil) then
-					tab:set_zoomed(false)
-				end
-				window:perform_action(act.ActivatePaneDirection(dir), pane)
+				move_focus(window, pane, dir)
 			end
 		end),
 	}
 end
+
+-- Neovim at the edge of its splits, asking for the pane next to it. It arrives as
+-- a user var because that is part of nvim's output and so crosses ssh, where
+-- `wezterm cli` has no terminal to talk to. WezTerm raises this for every set,
+-- the same direction twice included.
+--
+-- Anything a pane prints can set one, so it counts only from the pane that has
+-- focus, and only for a direction.
+local NAV_DIRS = { Left = true, Down = true, Up = true, Right = true }
+wezterm.on("user-var-changed", function(window, pane, name, value)
+	if name ~= "NVIM_NAV" or not NAV_DIRS[value] then
+		return
+	end
+	local focused = window:active_pane()
+	if focused ~= nil and focused:pane_id() == pane:pane_id() then
+		move_focus(window, pane, value)
+	end
+end)
 
 -- First resize step from leader enters `resize_pane` mode so you can keep
 -- tapping H/J/K/L (with or without Ctrl/Shift held) without re-pressing Ctrl+p.
