@@ -33,6 +33,8 @@ source "$HERE_STATUS/pkg.sh"
 # read as one. It also sources sgr.sh and tty.sh, whose escapes are empty in a pipe.
 # shellcheck source=./install_ui.sh
 source "$HERE_STATUS/install_ui.sh"
+# shellcheck source=./nvim_plugins.sh
+source "$HERE_STATUS/nvim_plugins.sh"
 
 MARK_OK="${TTY_OK}✓${TTY_OFF}"
 MARK_BAD="${TTY_BAD}✗${TTY_OFF}"
@@ -606,6 +608,32 @@ status_fonts_resolution() {
   fi
 }
 
+# ── nvim plugins ─────────────────────────────────────────────────────────────
+#
+# Drift, unlike a clone that is behind: the lockfile in this checkout names a
+# commit and the machine runs another. No plugins at all is not: `make link`
+# installs none, and nvim fetches them at its first start.
+status_nvim_plugins() {
+  local pack out name off
+  pack="$(nvim_plugins_dir)"
+  if [[ ! -d "$pack" ]]; then
+    _st_line "$MARK_NA" "plugins not installed yet — nvim fetches them when it first starts"
+    return 0
+  fi
+  if ! out="$(nvim_plugins_off "$MANIFEST_ROOT/nvim/nvim-pack-lock.json" "$pack")"; then
+    _st_line "$MARK_NA" "plugins not checked — needs jq and a readable nvim-pack-lock.json"
+    return 0
+  fi
+  if [[ -z "$out" ]]; then
+    _st_line "$MARK_OK" "every plugin is on the commit nvim-pack-lock.json pins"
+    return 0
+  fi
+  while IFS=$'\t' read -r name off; do
+    _st_line "$MARK_BAD" "$name $off"
+    _st_bad "plugin off pin" "$name: $off" "make sync"
+  done <<<"$out"
+}
+
 # ── Behind upstream ──────────────────────────────────────────────────────────
 #
 # Whether this clone or a plugin is behind what git-autofetch last fetched.
@@ -709,6 +737,7 @@ _status_section() {
   if _st_is_core; then
     case "$s" in
       bash)          status_dnf ;;
+      nvim)          status_nvim_plugins ;;
       wezterm)       status_fonts ;;
       git-autofetch) status_updates ;;
     esac
