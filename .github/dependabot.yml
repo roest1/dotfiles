@@ -147,7 +147,9 @@ updates:
   # This is what moves their pins: a push there reaches machines only after a
   # PR here bumps the commit and CI has run against it. Daily with no
   # cooldown, unlike the rest: the cooldown waits out a stranger's hijacked
-  # release, and these are ours. Daily because the lag is the cost: until the
+  # release, and these are ours. The `exclude` is what turns it off: with no
+  # `cooldown` key at all, GitHub applies its own default of 3 days.
+  # Daily because the lag is the cost: until the
   # pin moves, `make install` rebuilds tui/github and tui/theme from the old
   # commit and overwrites a newer local build. A newer commit supersedes an
   # open bump PR rather than adding a second one. Submodule bump PRs are
@@ -162,6 +164,10 @@ updates:
       prefix: "submodule"
     labels:
       - "dependencies"
+    cooldown:
+      default-days: 3
+      exclude:
+        - "*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
