@@ -79,5 +79,13 @@ W.setup()
 vim.api.nvim_exec_autocmds('VimLeavePre', { group = 'external.wezterm' })
 check('nvim announces itself, and clears it on exit', vim.deep_equal(sent, { 'IS_NVIM=true', 'IS_NVIM=' }))
 
+-- A new pane opens in the folder last reported, so a :cd is reported.
+local dir = vim.fn.tempname() .. '/50% done'
+vim.fn.mkdir(dir, 'p')
+sent = {}
+vim.cmd.cd(vim.fn.fnameescape(dir))
+local want = ('\027]7;file://%s%s/50%%25%%20done\027\\'):format(vim.uv.os_gethostname(), vim.uv.fs_realpath(vim.fs.dirname(dir)))
+check('a :cd tells the terminal the machine and the folder', vim.deep_equal(sent, { want }))
+
 print ''
 print(ok and 'ALL PASS' or 'FAILURES')

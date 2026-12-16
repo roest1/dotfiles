@@ -234,6 +234,23 @@ source ~/.bash_github
 
 export PATH="$HOME/.local/bin:$PATH"
 
+# ─── Tell the terminal where this shell is ────────────────────────
+# OSC 7, the machine and the folder at every prompt: a new pane opens there. The
+# scripts wezterm and vte put in /etc/profile.d send it, so this is for a machine
+# with neither, reached over ssh.
+__report_cwd() {
+  local dir=${PWD//[[:cntrl:]]/}
+  dir=${dir//%/%25} dir=${dir//\?/%3F} dir=${dir//\#/%23}
+  printf '\033]7;file://%s%s\033\\' "$HOSTNAME" "$dir"
+}
+if [[ ${TERM:-dumb} != @(dumb|linux) ]] \
+  && ! declare -F __wezterm_osc7 >/dev/null && ! declare -F __vte_osc7 >/dev/null; then
+  case ";${PROMPT_COMMAND};" in
+    *";__report_cwd;"*) : ;;
+    *) PROMPT_COMMAND="${PROMPT_COMMAND:+${PROMPT_COMMAND};}__report_cwd" ;;
+  esac
+fi
+
 # ─── Plugin drop-ins ──────────────────────────────────────────────
 # Shell code from plugins (see lib/plugins.sh), linked here by their own
 # deps.conf. Sourced LAST so a drop-in can wrap anything above. This repo

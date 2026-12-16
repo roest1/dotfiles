@@ -189,9 +189,33 @@ back() {
 # remote nvim that was cut off never takes back.
 #
 # ssh's own message goes with the screen it was printed on, hence the line here.
+#
+# It also shares the connection, so a host that asks for a password asks once: a
+# second login to it, such as a split of this pane (wezterm.lua, spawn_here), is a
+# new channel in the first. `ssh -G` prints the settings ssh would use, and what
+# they say wins:
+#   - Sharing set up in ~/.ssh/config, or given here, is left alone.
+#   - A login that forwards ports is not shared, or its ports would stay open after
+#     it ends, for as long as any other login to that host.
+#   - ControlPersist hands the connection to the background, or the first pane could
+#     not close before the last. 1 is a second after the last login ends: nobody can
+#     use it once you have left.
+#   - ServerAliveInterval gives up on a dead connection after 90 seconds. Without
+#     it, every new login joins the dead one and hangs.
+# Only on a terminal: that background process holds stderr open, and a script
+# reading it would wait.
 ssh() {
-  local rc=0
-  command ssh "$@" || rc=$?
+  local rc=0 cfg
+  local -a share=()
+  if [[ -t 0 && -t 1 && -t 2 && -d ${XDG_RUNTIME_DIR:-} ]]; then
+    cfg=$'\n'$(command ssh -G "$@" 2>/dev/null)
+    if [[ $cfg == *$'\nhostname '* && $cfg != *$'\ncontrolpath '* \
+      && ! $cfg =~ $'\n'(local|remote|dynamic)forward' ' ]]; then
+      share=(-o ControlMaster=auto -o "ControlPath=$XDG_RUNTIME_DIR/ssh-%C" -o ControlPersist=1)
+      [[ $cfg == *$'\nserveraliveinterval 0'* ]] && share+=(-o ServerAliveInterval=30)
+    fi
+  fi
+  command ssh ${share[@]+"${share[@]}"} "$@" || rc=$?
   if (( rc == 255 )) && [[ -t 0 && -t 1 && -r ${DOTFILES_ROOT:-}/lib/tty.sh ]]; then
     (
       # shellcheck source=../lib/tty.sh
@@ -1026,7 +1050,8 @@ h() {
     port <num>         What's running on this port?
     killport <num>     Kill the process listening on this port
     pw [text]          Pick a password, copy it for one paste          [fzf]
-    ssh <host>         ssh, with a clean prompt after a dropped connection
+    ssh <host>         ssh: one password for every pane on a host, and a clean
+                       prompt after a dropped connection
     wifi-switch [name] Switch Wi-Fi profile, show what it changed
     wifi-optimize      Try each profile of this network here, keep the best
 
@@ -1041,8 +1066,9 @@ h() {
     Alt+C              Fuzzy cd into subdirectory
 
   Terminal                                                    [wezterm]
-    Ctrl+T             New tab
-    Ctrl+Shift+T       New tab (a browser reopens the closed one; wezterm can't)
+    Ctrl+T             New tab where you are: same machine (ssh too), same folder
+    Ctrl+P v / h       Split where you are, side by side / top and bottom
+    Ctrl+Shift+T       New tab on this machine, even from an ssh pane
     theme              Pick the font and colors for each lane      [tui]
                        shell · nvim.ui · nvim.editor · claude
                        (theme show — also checks the lanes are live)

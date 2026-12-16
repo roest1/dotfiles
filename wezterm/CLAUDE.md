@@ -122,6 +122,23 @@ characters (`ls`, nvim), and `theme` has to be able to show the set before it is
 
 `wezterm/tests/theme_spec.lua` covers all four, the override through a stand-in window.
 
+## A new pane opens where you are
+
+Same machine, same folder: a split, a tab and a window inherit the context of the pane they
+came from. Treat a way to open one that breaks this as a bug. `Ctrl+Shift+T` is the one
+exception, always this machine. Four parts, and each works without the others:
+
+- **The shell reports machine and folder** at every prompt (OSC 7): `/etc/profile.d/wezterm.sh`
+  where WezTerm is installed, `__report_cwd` in `bash/bashrc` where it is not.
+- **nvim reports `:cd`** (`nvim/lua/external/wezterm.lua`).
+- **`spawn_here` in `wezterm.lua`** runs the pane's `ssh` again, in the folder reported.
+  WezTerm alone uses the folder and ignores the machine, so a split of an ssh pane was a
+  local shell in the folder of the same name.
+- **`ssh()` in `bash/bash_productivity`** shares the connection, so no second password.
+
+Not covered: ssh inside ssh (the first machine only), and a container shell. Ssh domains are
+WezTerm's own answer, and need you to connect through WezTerm instead of typing `ssh`.
+
 ## A symptom is a stale-process question first
 
 `wezterm --config <name>=<value> start` opens a window with that value forced, independent

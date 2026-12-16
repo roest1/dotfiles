@@ -80,6 +80,12 @@ local function load(files, config_dir, global)
         SplitVertical = function(arg)
           return { kind = 'SplitVertical', arg = arg }
         end,
+        SpawnCommandInNewTab = function(arg)
+          return { kind = 'SpawnCommandInNewTab', arg = arg }
+        end,
+        SpawnCommandInNewWindow = function(arg)
+          return { kind = 'SpawnCommandInNewWindow', arg = arg }
+        end,
         AdjustPaneSize = function(arg)
           return { kind = 'AdjustPaneSize', arg = arg }
         end,
@@ -105,6 +111,9 @@ local function load(files, config_dir, global)
       end,
       action_callback = function(fn)
         return fn
+      end,
+      hostname = function()
+        return 'Laptop.lan'
       end,
       GLOBAL = global or {},
       color = blank(),
@@ -509,11 +518,98 @@ local function find_key(cfg, key, mods)
   end
 end
 
-local split_v = find_key(nav_cfg, 'v', 'LEADER')
-local split_h = find_key(nav_cfg, 'h', 'LEADER')
-check('Ctrl+p v splits side-by-side (vertical divider)', split_v ~= nil and split_v.action.kind == 'SplitHorizontal')
-check('Ctrl+p h splits top/bottom (horizontal divider)', split_h ~= nil and split_h.action.kind == 'SplitVertical')
+-- A pane running `argv` (a local shell when nil) whose last OSC 7 report was `url`.
+local function here_pane(argv, url)
+  return {
+    get_foreground_process_name = function()
+      return argv and '/usr/bin/' .. argv[1] or '/usr/bin/bash'
+    end,
+    get_foreground_process_info = function()
+      return { argv = argv or { 'bash' }, cwd = '/home/me/notes' }
+    end,
+    get_current_working_dir = function()
+      return url
+    end,
+  }
+end
+local function at(host, path)
+  return { host = host, file_path = path }
+end
+local function open_with(action, pane)
+  local performed
+  action({
+    perform_action = function(_, act_val)
+      performed = act_val
+    end,
+  }, pane)
+  return performed
+end
 
+local here = here_pane(nil, at('laptop', '/home/me/code'))
+for _, want in ipairs {
+  { 'Ctrl+p v splits side-by-side (vertical divider)', 'v', 'LEADER', 'SplitHorizontal' },
+  { 'Ctrl+p h splits top/bottom (horizontal divider)', 'h', 'LEADER', 'SplitVertical' },
+  { 'Ctrl+T opens a tab', 't', 'CTRL', 'SpawnCommandInNewTab' },
+  { 'Ctrl+Shift+N opens a window', 'n', 'CTRL|SHIFT', 'SpawnCommandInNewWindow' },
+} do
+  local did = open_with(find_key(nav_cfg, want[2], want[3]).action, here)
+  check(want[1], did.kind == want[4])
+  check('  and a local pane is left to WezTerm', vim.deep_equal(did.arg, { domain = 'CurrentPaneDomain' }))
+end
+
+print 'a new pane beside ssh'
+local split = find_key(nav_cfg, 'v', 'LEADER').action
+-- What ssh is handed, after the bash that runs it.
+local function ssh_args(argv, url)
+  local arg = open_with(split, here_pane(argv, url)).arg
+  return arg.args and vim.list_slice(arg.args, 5), arg
+end
+local function same(name, argv, url, want)
+  local got = ssh_args(argv, url)
+  check(name, vim.deep_equal(got, want))
+end
+local CLEAR = '-oClearAllForwardings=yes'
+local function cd(dir)
+  return "cd '" .. dir .. "' 2>/dev/null; exec \"$SHELL\" -l"
+end
+local remote = at('server', '/srv/app')
+
+same('it goes to the same machine and folder', { 'ssh', 'server' }, remote, { CLEAR, '-oRemoteCommand=none', '-t', 'server', cd '/srv/app' })
+local _, spawn = ssh_args({ 'ssh', 'server' }, remote)
+check('the remote folder is never looked for on this machine', spawn.cwd == '/home/me/notes')
+same('options stay, on either side of the host', { 'ssh', '-vAp22', '-i', 'key', 'me@server', '-l', 'root' }, remote, { '-vAp22', '-i', 'key', '-l', 'root', CLEAR, '-oRemoteCommand=none', '-t', 'me@server', cd '/srv/app' })
+same('the command it ran there does not', { 'ssh', '-t', 'server', 'htop', '-d', '5' }, remote, { '-t', CLEAR, '-oRemoteCommand=none', '-t', 'server', cd '/srv/app' })
+same('a quote in a folder name stays in the name', { 'ssh', 'server' }, at('server', "/srv/it's; reboot"), { CLEAR, '-oRemoteCommand=none', '-t', 'server', cd [[/srv/it'\''s; reboot]] })
+-- Before the remote prompt, or from a shell that reports nothing, the last report
+-- is this machine's own.
+same('a folder of this machine is not used over there', { 'ssh', 'server' }, at('laptop', '/home/me/notes'), { CLEAR, 'server' })
+same('nor is no report at all', { 'ssh', 'server' }, nil, { CLEAR, 'server' })
+for name, argv in pairs {
+  ['a tunnel'] = { 'ssh', '-N', '-L', '8080:localhost:80', 'server' },
+  ['a tunnel with joined options'] = { 'ssh', '-vNL', '8080:localhost:80', 'server' },
+  ['a control command'] = { 'ssh', '-O', 'exit', 'server' },
+  ['ssh with no host'] = { 'ssh', '-v' },
+  ['another program with an ssh of its own'] = { 'git', 'fetch', 'server' },
+} do
+  local args = ssh_args(argv, at('laptop', '/home/me/notes'))
+  check(name .. ' opens a local pane', args == nil)
+end
+
+local local_tab = open_with(find_key(nav_cfg, 't', 'CTRL|SHIFT').action, here_pane({ 'ssh', 'server' }, remote))
+check('Ctrl+Shift+T stays on this machine, where ssh was typed', local_tab.arg.args == nil and local_tab.arg.cwd == '/home/me/notes')
+
+local pressed
+local button = nav_events['new-tab-button-click']
+local button_window = {
+  perform_action = function(_, act_val)
+    pressed = act_val
+  end,
+}
+check('the + button follows ssh, in place of the default', button(button_window, here_pane({ 'ssh', 'server' }, remote), 'Left') == false and pressed.arg.args ~= nil)
+pressed = nil
+check('a right click on it keeps the launcher', button(button_window, here, 'Right') == nil and pressed == nil)
+
+print 'pane resizing and navigation'
 local resize_l = find_key(nav_cfg, 'L', 'LEADER|SHIFT')
 local resize_ctrl_l = find_key(nav_cfg, 'L', 'LEADER|CTRL|SHIFT')
 check('Ctrl+p L resizes and enters resize_pane mode', resize_l ~= nil and resize_l.action.kind == 'Multiple' and resize_l.action.actions[2].kind == 'ActivateKeyTable' and resize_l.action.actions[2].arg.name == 'resize_pane')
