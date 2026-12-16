@@ -11,10 +11,14 @@ Leader is **`Ctrl+p`** (*p* for pane — mirrors Vim's `Ctrl+w`). Status pills a
 | `Ctrl+p` then `v` | Split side-by-side (vertical divider) | `:vsp` / `Ctrl+w v` |
 | `Ctrl+p` then `h` | Split top/bottom (horizontal divider) | `:sp` / `Ctrl+w s` |
 | `Ctrl+h / j / k / l` | Move seamlessly across Neovim splits (including Oil) **and** WezTerm panes (auto-unzooms if zoomed) | `Ctrl+h/j/k/l` |
+| `Ctrl+t` | New tab | `:tabnew` |
+| `Ctrl+Shift+t` | New tab on **this** machine, even from an ssh pane | — |
 | `Ctrl+p` then `z` | Zoom / unzoom current pane (fullscreen toggle; shows `ZOOM` pill) | *(reversible `Ctrl+w o`)* |
 | `Ctrl+p` then `q` | Close current pane (prompts to confirm; `Ctrl+d` closes a shell immediately) | `:q` / `Ctrl+w q` |
 | `Ctrl+p` then `H / J / K / L` | Resize pane (5 cells) and stay in **`RESIZE`** mode — keep pressing `H/J/K/L` (with or without `Ctrl`/`Shift`) until you type anything else, press `Esc`/`Enter`, or pause 1.5s | `Ctrl+w > / < / + / -` |
 | `Ctrl+p` then `p` | Visual pane picker (`PaneSelect`) | — |
+
+A split, a new tab (the `+` button too) and a new window (`Ctrl+Shift+n`) open **where you are**: same machine, same folder. In an ssh pane that is a new login to the same host, over the first one's connection, so a password is asked for once.
 
 ### Escape hatches & window controls
 

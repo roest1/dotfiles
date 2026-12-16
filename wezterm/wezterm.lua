@@ -1011,6 +1011,150 @@ wezterm.on("user-var-changed", function(window, pane, name, value)
 	end
 end)
 
+-- ─── A new pane opens where you are: same machine, same folder ───────────────
+--
+-- WezTerm starts a new tab or pane in the folder the current one last reported
+-- (OSC 7, sent by the shell at every prompt). The report names the machine too,
+-- and WezTerm ignores that half: split an ssh pane and you got a LOCAL shell in
+-- the folder of the same name, which on two machines with the same home looks
+-- exactly like the remote one.
+--
+-- So where ssh holds the pane, the new one runs that ssh again and goes to the
+-- folder the remote shell reported. WezTerm's own answer is an ssh domain, whose
+-- panes do this already, but only if you connect through WezTerm; this follows an
+-- `ssh` typed at a prompt.
+--
+-- Ssh inside ssh reaches the first machine only: the second hop is a process over
+-- there. A host that asks for a password asks once: the ssh() function in
+-- bash/bash_productivity shares the first pane's connection.
+
+-- ssh's options that take a value, and the ones that mean the pane is no login: a
+-- tunnel, a control command, `ssh -T git@github.com`.
+local SSH_VALUE_OPTS = "[BbcDEeFIiJLlmOoPpQRSWw]"
+local SSH_NO_LOGIN_OPTS = "[fGNnOQsTVW]"
+
+-- The options and the destination of an ssh command line, without the command it
+-- ran there. nil when it is not a login.
+local function ssh_login(argv)
+	local opts, dest = {}, nil
+	local i = 2
+	while i <= #argv do
+		local arg = argv[i]
+		if arg == "--" then
+			dest = dest or argv[i + 1]
+			break
+		elseif arg:match("^%-.") then
+			opts[#opts + 1] = arg
+			-- Letters can be joined (-vA), and a value can be too (-p22).
+			for j = 2, #arg do
+				local letter = arg:sub(j, j)
+				if letter:match(SSH_NO_LOGIN_OPTS) then
+					return nil
+				end
+				if letter:match(SSH_VALUE_OPTS) then
+					if j == #arg then
+						i = i + 1
+						opts[#opts + 1] = argv[i]
+					end
+					break
+				end
+			end
+		elseif dest == nil then
+			-- Options may still follow the destination: ssh host -p 22.
+			dest = arg
+		else
+			break
+		end
+		i = i + 1
+	end
+	if dest == nil then
+		return nil
+	end
+	return opts, dest
+end
+
+local function short_host(name)
+	return ((name or ""):match("^[^.]*") or ""):lower()
+end
+
+-- The folder the remote shell reported. A report naming this machine is from the
+-- prompt ssh was typed at: the remote shell sends none, or has not started yet.
+local function remote_dir(pane)
+	local url = pane:get_current_working_dir()
+	local host = url and short_host(url.host) or ""
+	if host == "" or host == "localhost" or host == short_host(wezterm.hostname()) then
+		return nil
+	end
+	local dir = url.file_path
+	return dir and dir:sub(1, 1) == "/" and dir or nil
+end
+
+-- An interactive bash, so this is the ssh() function and not the bare program.
+-- Leaving the remote shell closes the pane. A dropped connection (255) leaves a
+-- local shell with the command in its history, for the Up arrow ssh() suggests.
+local SSH_PANE = [[ssh "$@"; rc=$?
+if [ "$rc" -eq 255 ]; then history -s "ssh ${*@Q}"; history -a; exec bash; fi
+exit "$rc"]]
+
+-- The ssh command holding `pane`, if one is.
+local function pane_ssh(pane)
+	local proc = pane and pane:get_foreground_process_name() or ""
+	if proc:match("([^/]+)$") ~= "ssh" then
+		return nil
+	end
+	return pane:get_foreground_process_info()
+end
+
+-- What to spawn for a new pane beside `pane`: nothing but the domain for a local
+-- one, which is WezTerm's default.
+local function spawn_here(pane)
+	local spawn = { domain = "CurrentPaneDomain" }
+	local ssh = pane_ssh(pane)
+	local opts, dest = ssh_login(ssh and ssh.argv or {})
+	if opts == nil then
+		return spawn
+	end
+	local args = { "bash", "-ic", SSH_PANE, "bash" }
+	for _, opt in ipairs(opts) do
+		args[#args + 1] = opt
+	end
+	-- The first pane holds its forwarded ports already.
+	args[#args + 1] = "-oClearAllForwardings=yes"
+	local dir = remote_dir(pane)
+	if dir then
+		-- The folder is whatever the pane printed, so it is quoted for the remote
+		-- shell. One that is gone leaves you in the home folder.
+		args[#args + 1] = "-oRemoteCommand=none"
+		args[#args + 1] = "-t"
+		args[#args + 1] = dest
+		args[#args + 1] = "cd '" .. dir:gsub("'", "'\\''") .. "' 2>/dev/null; exec \"$SHELL\" -l"
+	else
+		args[#args + 1] = dest
+	end
+	spawn.args = args
+	-- Or WezTerm looks for the remote folder on this machine.
+	if ssh.cwd and ssh.cwd ~= "" then
+		spawn.cwd = ssh.cwd
+	end
+	return spawn
+end
+
+-- A key that opens something with one of WezTerm's spawn actions, where you are.
+local function open_here(action)
+	return wezterm.action_callback(function(window, pane)
+		window:perform_action(action(spawn_here(pane)), pane)
+	end)
+end
+
+-- The + button. A right click keeps WezTerm's launcher menu.
+wezterm.on("new-tab-button-click", function(window, pane, button)
+	if button ~= "Left" then
+		return
+	end
+	window:perform_action(act.SpawnCommandInNewTab(spawn_here(pane)), pane)
+	return false
+end)
+
 -- First resize step from leader enters `resize_pane` mode so you can keep
 -- tapping H/J/K/L (with or without Ctrl/Shift held) without re-pressing Ctrl+p.
 -- Exits automatically on any other key (`until_unknown`), Esc/Enter, or 1.5s idle.
@@ -1033,11 +1177,29 @@ end
 -- Submitting an EMPTY line clears the override and hands the tab back to the
 -- pane's own title, so this is reversible without restarting anything.
 config.keys = {
-	-- New tab on Ctrl+T, as in a browser. Ctrl+Shift+T stays wezterm's default
-	-- new tab: a browser reopens the closed tab there, and wezterm has no such
-	-- action. Ctrl+T no longer reaches the shell, which is why bash_productivity
-	-- moves fzf's file picker to Ctrl+F.
-	{ key = "t", mods = "CTRL", action = act.SpawnTab("CurrentPaneDomain") },
+	-- New tab on Ctrl+T, as in a browser. Ctrl+T no longer reaches the shell, which
+	-- is why bash_productivity moves fzf's file picker to Ctrl+F.
+	{ key = "t", mods = "CTRL", action = open_here(act.SpawnCommandInNewTab) },
+	-- Ctrl+Shift+T is the way out of an ssh pane: always this machine, in the folder
+	-- ssh was typed in. (A browser reopens the closed tab; wezterm has no such action.)
+	{
+		key = "t",
+		mods = "CTRL|SHIFT",
+		action = wezterm.action_callback(function(window, pane)
+			local ssh = pane_ssh(pane)
+			window:perform_action(
+				act.SpawnCommandInNewTab({
+					domain = "CurrentPaneDomain",
+					cwd = ssh and ssh.cwd ~= "" and ssh.cwd or nil,
+				}),
+				pane
+			)
+		end),
+	},
+	{ key = "n", mods = "CTRL|SHIFT", action = open_here(act.SpawnCommandInNewWindow) },
+	-- WezTerm's other default keys for the two.
+	{ key = "t", mods = "SUPER", action = open_here(act.SpawnCommandInNewTab) },
+	{ key = "n", mods = "SUPER", action = open_here(act.SpawnCommandInNewWindow) },
 
 	-- Seamless split/pane navigation (matches nvim's Ctrl+h/j/k/l)
 	split_nav("h", "Left"),
@@ -1047,8 +1209,8 @@ config.keys = {
 
 	-- Pane management behind Ctrl+p (v = vertical divider / side-by-side,
 	-- h = horizontal divider / top-bottom, z = zoom toggle, q = close pane)
-	{ key = "v", mods = "LEADER", action = act.SplitHorizontal({ domain = "CurrentPaneDomain" }) },
-	{ key = "h", mods = "LEADER", action = act.SplitVertical({ domain = "CurrentPaneDomain" }) },
+	{ key = "v", mods = "LEADER", action = open_here(act.SplitHorizontal) },
+	{ key = "h", mods = "LEADER", action = open_here(act.SplitVertical) },
 	{ key = "z", mods = "LEADER", action = act.TogglePaneZoomState },
 	{ key = "q", mods = "LEADER", action = act.CloseCurrentPane({ confirm = true }) },
 	{ key = "p", mods = "LEADER", action = act.PaneSelect },

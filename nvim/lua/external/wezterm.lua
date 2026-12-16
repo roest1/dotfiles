@@ -10,12 +10,16 @@
 --      change the current window), asks WezTerm to focus the adjacent pane, by
 --      setting a second user var, NVIM_NAV, to the direction.
 --
--- Both travel as escape sequences in nvim's own output, so they work wherever
+-- It also reports nvim's folder when `:cd` changes it (OSC 7, what the shell sends
+-- at every prompt), because a new pane opens in the folder last reported. The shell
+-- reports its own again once nvim is gone.
+--
+-- All of it travels as escape sequences in nvim's own output, so it works wherever
 -- nvim runs. `wezterm cli` did the second half until 2026-12-15 and cannot: over
 -- ssh there is no WEZTERM_PANE and no socket to the terminal, while half 1 still
 -- claimed the keys (ssh forwards TERM_PROGRAM here), so focus was stuck in nvim.
 --
--- Outside WezTerm, both halves are no-ops and <C-h/j/k/l> is plain wincmd.
+-- Outside WezTerm, all of it is a no-op and <C-h/j/k/l> is plain wincmd.
 
 local M = {}
 
@@ -40,6 +44,11 @@ local function set_user_var(name, val)
     return
   end
   M._send(('\027]1337;SetUserVar=%s=%s\007'):format(name, vim.base64.encode(val)))
+end
+
+local function report_cwd()
+  local path = vim.uri_from_fname(vim.fn.getcwd()):gsub('^file://', '')
+  M._send(('\027]7;file://%s%s\027\\'):format(vim.uv.os_gethostname(), path))
 end
 
 function M.navigate(dir)
@@ -75,8 +84,14 @@ function M.setup()
     group = group,
     callback = function()
       set_user_var('IS_NVIM', 'true')
+      report_cwd()
     end,
-    desc = 'Re-announce IS_NVIM to WezTerm after resume',
+    desc = 'Re-announce IS_NVIM and the folder to WezTerm after resume',
+  })
+  vim.api.nvim_create_autocmd('DirChanged', {
+    group = group,
+    callback = report_cwd,
+    desc = 'Tell WezTerm the folder, for the next pane',
   })
   vim.api.nvim_create_autocmd({ 'VimLeavePre', 'VimSuspend' }, {
     group = group,
