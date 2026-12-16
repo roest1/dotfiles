@@ -176,6 +176,36 @@ has "a filled one is not" "$(run 'status_fonts; echo "drift=$STATUS_DRIFT"')" "d
 stub theme 'exit 1'
 has "a lane naming a missing family is" "$(run 'status_fonts; echo "drift=$STATUS_DRIFT"')" "drift=1"
 
+# ── nvim plugins: the commit and the source, against the lockfile ────────────
+new_env plugins
+: >"$D/repo/deps.conf"
+pack="$D/home/.local/share/nvim/site/pack/core/opt"
+lock="$ROOT/nvim/nvim-pack-lock.json"
+# One fake clone per locked plugin: the two files the check reads.
+while IFS=$'\t' read -r name rev src; do
+  mkdir -p "$pack/$name/.git"
+  echo "$rev" >"$pack/$name/.git/HEAD"
+  printf '[core]\n\tbare = false\n[remote "origin"]\n\turl = %s\n[remote "other"]\n\turl = x\n' "$src" >"$pack/$name/.git/config"
+done < <(jq -r '.plugins | to_entries[] | [.key, .value.rev, .value.src] | @tsv' "$lock")
+plugins() { MANIFEST_ROOT_OVERRIDE="$ROOT" run 'MANIFEST_ROOT="$MANIFEST_ROOT_OVERRIDE"; status_ui_init; STATUS_SEC=nvim; status_nvim_plugins
+                 echo "drift=$STATUS_DRIFT"; printf "%s\n" "${STATUS_LINES[@]}"; cat "$DOTFILES_STATUS_DIR/findings.tsv"; status_ui_cleanup'; }
+report() { env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$D/home" DOTFILES_PLUGINS_FILE=/dev/null "$ROOT/git-autofetch/git-autofetch" --report | grep 'nvim plugins' || true; }
+ln -s "$ROOT/nvim" "$D/home/.config/nvim"
+has "plugins on their pins are not drift" "$(plugins)" "drift=0" "every plugin is on the commit"
+[[ -z "$(report)" ]] && ok "and a new shell says nothing" || fail "a new shell reported a healthy machine" "$(report)"
+
+echo 1111111111111111111111111111111111111111 >"$pack/oil.nvim/.git/HEAD"
+sed -i 's#url = https.*#url = https://invalid.example/gone.git#' "$pack/conform.nvim/.git/config"
+mv "$pack/plenary.nvim" "$D/plenary"
+out="$(plugins)"
+has "another commit, another source and a missing plugin are" "$out" "drift=3" "oil.nvim: at 1111111, the lockfile pins" \
+  "conform.nvim: fetches from https://invalid.example/gone.git" "plenary.nvim: not installed" "make sync"
+has "and a new shell names them" "$(report)" "(conform.nvim, oil.nvim, plenary.nvim): make -C" " sync"
+rm "$D/home/.config/nvim"
+[[ -z "$(report)" ]] && ok "unless nvim runs some other config" || fail "reported another config's plugins" "$(report)"
+rm -r "$pack"
+has "a machine with no plugins yet is not drift" "$(plugins)" "drift=0" "not installed yet"
+
 # ── The real manifest, through make: plugins share one set of panels ─────────
 new_env whole
 mkdir -p "$D/home/.config/dotfiles" "$D/plug"

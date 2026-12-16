@@ -100,7 +100,17 @@ end
 -- What `make -C nvim sync` runs, headless: put every plugin on the commit the
 -- lockfile names, and delete the ones no longer in the list. It never moves a
 -- plugin to something newer; that is vim.pack.update(), by hand.
+--
+-- The remote is set first because vim.pack sets it only when the lockfile and
+-- the list disagree. After a `src` change is committed and pulled they agree,
+-- and the clone still fetches from the old repository, which may be gone.
 function M.sync()
+  for _, p in ipairs(vim.pack.get(nil, { info = false })) do
+    local url = vim.system({ 'git', '-C', p.path, 'config', '--get', 'remote.origin.url' }, { text = true }):wait()
+    if vim.trim(url.stdout or '') ~= p.spec.src then
+      vim.system({ 'git', '-C', p.path, 'remote', 'set-url', 'origin', p.spec.src }):wait()
+    end
+  end
   vim.pack.update(nil, { target = 'lockfile', force = true })
   local stale = vim
     .iter(vim.pack.get(nil, { info = false }))
