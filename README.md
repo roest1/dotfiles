@@ -58,6 +58,7 @@ Each section of `deps.conf` is one pillar. Install them all, or name the ones yo
 | `[tui]` | Terminal apps: `github` (the current repo on GitHub, live; [roest1/github-tui](https://github.com/roest1/github-tui)), `theme` (pick fonts and colors per lane; [roest1/theme-tui](https://github.com/roest1/theme-tui)) |
 | `[claude]` | Claude Code (official installer) and its settings: deny rules for secrets, terminal status hooks |
 | `[git-autofetch]` | Fetches and prunes this repo, its plugins and `~/github` every 20 minutes, never pulls or deletes a local branch, and tells each new shell when you are behind |
+| `[tailscale]` | Checks that [Tailscale](https://tailscale.com) is its own current package, running and connected, and prints the command for whatever is not. Never installs it or signs in |
 
 ### Use a piece on its own
 
@@ -231,6 +232,7 @@ wezterm/         [wezterm] — config; fonts/ is roest1/fonts
 tui/             [tui] — theme/ and github/ are roest1/theme-tui, roest1/github-tui
 claude/          [claude]; statusline/ installs on its own (its README)
 git-autofetch/   [git-autofetch] — the script, its systemd units, the shell notice
+tailscale/       [tailscale] — the checks
 docs/decisions/  why things are the way they are
 ```
 
