@@ -1935,8 +1935,8 @@ jobs:
           submodules: true
       # The submodules run their own fmt, clippy and test suites. Here we prove
       # what dotfiles depends on: theme builds and passes its tests (its prompt
-      # test reads ps1/ two levels up), and github and services build and launch
-      # at the pinned commit (the install contract `tui/deps.sh` relies on).
+      # test reads ps1/ two levels up), and the others build and launch at the
+      # pinned commit (the install contract `tui/deps.sh` relies on).
       - name: theme builds and passes its tests at the pinned commit
         working-directory: tui/theme
         run: cargo test --locked && cargo build --release --locked
@@ -1946,6 +1946,9 @@ jobs:
       - name: services builds at the pinned commit
         working-directory: tui/services
         run: cargo build --release --locked && ./target/release/services --help >/dev/null
+      - name: tasks builds at the pinned commit
+        working-directory: tui/tasks
+        run: cargo build --release --locked && ./target/release/tasks --help >/dev/null
 
       # theme-tui stands alone, so it spells the defaults itself (lanes.rs) and
       # cannot read them from here. Drifted, `theme` labels the wrong default,

@@ -3,11 +3,12 @@
 The Rust terminal UIs. One crate per screen, **one binary per command**, each in its own
 repo and pinned here as a submodule: `theme`
 ([roest1/theme-tui](https://github.com/roest1/theme-tui) at `tui/theme`), `github`
-([roest1/github-tui](https://github.com/roest1/github-tui) at `tui/github`) and `services`
-([roest1/services-tui](https://github.com/roest1/services-tui) at `tui/services`). Their notes
+([roest1/github-tui](https://github.com/roest1/github-tui) at `tui/github`), `services`
+([roest1/services-tui](https://github.com/roest1/services-tui) at `tui/services`) and `tasks`
+([roest1/tasks-tui](https://github.com/roest1/tasks-tui) at `tui/tasks`). Their notes
 are in their own `CLAUDE.md` or `AGENTS.md`. They share [roest1/tui-core](https://github.com/roest1/tui-core)
 (the framework) as a Cargo git dependency, and nothing else, because a font picker, a CI
-dashboard and a list of systemd units have nothing else in common.
+dashboard, a list of systemd units and a task manager have nothing else in common.
 
 This directory holds no crate of its own: only `deps.sh`, which installs each from its path.
 

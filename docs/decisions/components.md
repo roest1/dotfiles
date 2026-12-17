@@ -1,7 +1,7 @@
 # Components and plugins
 
-**Status:** in force since 2026-11-23. Five components so far: `ps1/`, `wezterm/fonts/`,
-`tui/theme/`, `tui/github/`, `tui/services/`.
+**Status:** in force since 2026-11-23. Six components so far: `ps1/`, `wezterm/fonts/`,
+`tui/theme/`, `tui/github/`, `tui/services/`, `tui/tasks/`.
 **Applies to:** `.gitmodules`, `lib/submodules.sh`, `lib/plugins.sh`, Dependabot.
 
 Code that is not in this tree reaches a machine one of two ways. They are not
@@ -64,7 +64,7 @@ In this repo, in one commit:
 
 ## A library shared by components is a Cargo dependency, not a submodule
 
-`roest1/tui-core` is used by theme-tui, github-tui and services-tui. Each declares
+`roest1/tui-core` is used by theme-tui, github-tui, services-tui and tasks-tui. Each declares
 `tui-core = { git = "https://github.com/roest1/tui-core", branch = "main" }`, identically,
 and each `Cargo.lock` pins the commit. Nested submodules would check it out twice, and
 Dependabot cannot bump a nested pin. Dependabot's cargo ecosystem bumps a git dependency's lock to its branch head.

@@ -1056,6 +1056,9 @@ h() {
     services [unit]    systemctl and journalctl on one screen: what is
                        failing, what is yours, and any unit's log
 
+  Tasks                                                        [tui]
+    tasks              What is slow right now, and every program by its app
+
   Utilities
     port <num>         What's running on this port?
     killport <num>     Kill the process listening on this port
@@ -1510,6 +1513,22 @@ services — systemctl and journalctl on one screen
   Needs systemd 252 or later. Where systemd is not running, as in a
   container, it opens and shows systemctl's own error. Installed by
   `make install tui`.
+HELP
+      ;;
+    tasks)
+      cat <<'HELP'
+tasks — what is slow right now, and every program by its app
+
+  tasks             The verdict on top, then every app by what it uses
+
+  An app opens into the programs running in it, and a program into its
+  processes. `/` searches closed apps too, by name, folder, command line or
+  pid: /train, /folder:tides, /pid:2031. `x` ends what the cursor is on,
+  after asking. The footer states the other keys.
+
+  No root. A dash means not measured, which is not the same as 0. With no
+  pressure numbers from the kernel there is no verdict: RHEL needs psi=1 on
+  the kernel's command line. Installed by `make install tui`.
 HELP
       ;;
     theme)

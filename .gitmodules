@@ -13,3 +13,6 @@
 [submodule "tui/services"]
 	path = tui/services
 	url = https://github.com/roest1/services-tui.git
+[submodule "tui/tasks"]
+	path = tui/tasks
+	url = https://github.com/roest1/tasks-tui.git
