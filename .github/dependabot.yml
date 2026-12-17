@@ -143,14 +143,15 @@ updates:
           - "patch"
 
   # Our submodules: roest1/PS1 at ps1/, roest1/fonts at wezterm/fonts/,
-  # roest1/theme-tui at tui/theme/ and roest1/github-tui at tui/github/.
+  # roest1/theme-tui at tui/theme/, roest1/github-tui at tui/github/ and
+  # roest1/services-tui at tui/services/.
   # This is what moves their pins: a push there reaches machines only after a
   # PR here bumps the commit and CI has run against it. Daily with no
   # cooldown, unlike the rest: the cooldown waits out a stranger's hijacked
   # release, and these are ours. The `exclude` is what turns it off: with no
   # `cooldown` key at all, GitHub applies its own default of 3 days.
   # Daily because the lag is the cost: until the
-  # pin moves, `make install` rebuilds tui/github and tui/theme from the old
+  # pin moves, `make install` rebuilds the tui/ submodules from the old
   # commit and overwrites a newer local build. A newer commit supersedes an
   # open bump PR rather than adding a second one. Submodule bump PRs are
   # enabled for auto-merge once `ci ok` passes by
