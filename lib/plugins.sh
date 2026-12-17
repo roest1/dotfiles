@@ -61,8 +61,12 @@ plugins_line() {
   LINE_DIR="${LINE_DIR/#\~/$HOME}"
 }
 
-# ssh://, https:// and the like, user@host:path, or a path on this machine.
-plugins_is_url() { [[ "$1" == *://?* || "$1" == ?*@?*:?* || "$1" == /?* ]]; }
+# ssh://, https:// and the like, user@host:path, host:path with a host from
+# ~/.ssh/config, or a path on this machine. The host starts with a letter, so a
+# time of day in a comment is not one.
+plugins_is_url() {
+  [[ "$1" == *://?* || "$1" == ?*@?*:?* || "$1" == /?* || "$1" =~ ^[A-Za-z][A-Za-z0-9._-]*:. ]]
+}
 
 # One record per plugin: name<TAB>url<TAB>dir. Comments and blank lines are
 # skipped the way deps.conf's are; a malformed line warns on stderr and is

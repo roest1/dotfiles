@@ -97,22 +97,35 @@ OLD
 # removing the # and nothing else, so a note behind a name stays. <on> and <off>
 # are space-padded lists, like SECTIONS_ON. <reader> is sections_line or
 # plugins_line.
+#
+# Of several commented lines with one name, the first is the one that comes back,
+# and the one the picker shows. So a plugin's line that is switched off moves above
+# an older commented line of that name, or its url would be lost to the old one.
 _machine_flip() {
-  local reader="$1" lines="$2" on="$3" off="$4" raw live=" "
+  local reader="$1" lines="$2" on="$3" off="$4" raw live=" " was i
+  local -a out=() old=() # old: the name on a line that was commented already
   while IFS= read -r raw; do
     if "$reader" "$raw" && (( ! LINE_OFF )); then live+="$LINE_NAME "; fi
   done <<<"$lines"
   while IFS= read -r raw; do
+    was=""
     if "$reader" "$raw"; then
+      (( ! LINE_OFF )) || was="$LINE_NAME"
       if (( ! LINE_OFF )) && [[ "$off" == *" $LINE_NAME "* ]]; then
         raw="# $raw"
+        for (( i = 0; i < ${#out[@]}; i++ )); do
+          [[ "$reader" == plugins_line && "${old[i]}" == "$LINE_NAME" ]] || continue
+          out=("${out[@]:0:i}" "$raw" "${out[@]:i}") old=("${old[@]:0:i}" "" "${old[@]:i}")
+          continue 2
+        done
       elif (( LINE_OFF )) && [[ "$on" == *" $LINE_NAME "* && "$live" != *" $LINE_NAME "* ]]; then
         raw="${raw/\#/}" raw="${raw# }"
         live+="$LINE_NAME "
       fi
     fi
-    printf '%s\n' "$raw"
+    out+=("$raw") old+=("$was")
   done <<<"$lines"
+  printf '%s\n' "${out[@]}"
 }
 
 # machine_sync_sections <deps.conf> <sections file> [plugin] [on] [off]

@@ -129,9 +129,13 @@ _picker_sections() {
 
 _picker_load() {
   R_KIND=() R_SCOPE=() R_NAME=() R_DESC=() R_ON=() R_WAS=() R_NEW=() R_INFO=()
-  _picker_row head "" dotfiles "" 0 0
-  _picker_sections "$PICKER_CORE_CONF" "$DOTFILES_SECTIONS_FILE" ""
-  _picker_row gap "" "" "" 0 0
+  # Set to the empty string there is no file, and every section of this repo runs
+  # (lib/manifest.sh): nothing to choose, and nowhere to keep it.
+  if [[ -n "$DOTFILES_SECTIONS_FILE" ]]; then
+    _picker_row head "" dotfiles "" 0 0
+    _picker_sections "$PICKER_CORE_CONF" "$DOTFILES_SECTIONS_FILE" ""
+    _picker_row gap "" "" "" 0 0
+  fi
   _picker_row head "" plugins "" 0 0
 
   # Live lines first, so a name that is both on and commented out is one row, on.
@@ -425,17 +429,26 @@ _picker_add() {
 }
 
 # The new row goes above "+ add a plugin", which is always last. Its line is kept
-# in P_ADDED until Enter.
+# in P_ADDED until Enter. With a clone already there, its sections are asked about
+# now: no clone is coming that would open the screen again.
 _picker_added() {
-  local last=$(( ${#R_KIND[@]} - 1 )) info add_info
+  local last=$(( ${#R_KIND[@]} - 1 )) dir="${3/#\~/$HOME}" info add_info i
   add_info="${R_INFO[last]}"
   unset "R_KIND[last]" "R_SCOPE[last]" "R_NAME[last]" "R_DESC[last]" "R_ON[last]" "R_WAS[last]" "R_NEW[last]" "R_INFO[last]"
-  info="clone"$'\t'"$3"$'\n'"sections"$'\t'"asked about once \`make install\` has cloned it"$'\n'
-  _picker_row plugin "$1" "$1" "$2" 1 1 "$info"
+  info="clone"$'\t'"$3"$'\n'
+  if [[ -f "$dir/deps.conf" ]]; then
+    _picker_row plugin "$1" "$1" "$2" 1 1 "$info"
+    _picker_sections "$dir/deps.conf" "$DOTFILES_PLUGIN_SECTIONS.$1" "$1"
+  else
+    info+="sections"$'\t'"asked about once \`make install\` has cloned it"$'\n'
+    _picker_row plugin "$1" "$1" "$2" 1 1 "$info"
+  fi
   _picker_row add "" "+ add a plugin" "" 0 0 "$add_info"
   if [[ "$3" == "${DOTFILES_PLUGIN_HOME/#$HOME/\~}/$1" ]]; then P_ADDED+=("$1  $2"); else P_ADDED+=("$1  $2  $3"); fi
   _picker_visible
-  P_CUR=$(( ${#P_VIS[@]} - 2 ))
+  for (( i = 0; i < ${#P_VIS[@]}; i++ )); do
+    [[ "${P_VIS[i]}" != "$last" ]] || P_CUR=$i
+  done
 }
 
 # ─── The screen ──────────────────────────────────────────────────────────────
@@ -468,7 +481,8 @@ _picker_stopped() { echo "  Stopped. Nothing was changed${P_AFTER:+, and nothing
 
 # _picker_ask <enter's label> <what did not happen, if stopped>
 #
-# Fails on Esc, Ctrl-C, and a terminal that went away.
+# Fails with 1 on Esc, Ctrl-C, and a terminal that went away, and with 2 when the
+# choices could not be saved.
 _picker_ask() {
   local P_VERB="$1" P_AFTER="$2"
   local P_STTY="" P_KEY="" P_MODE="" P_TITLE="" P_TOP=0 P_CUR=0 P_ROWS P_COLS P_NAME_W=16 P_DESC_W P_FIRST=0
@@ -485,7 +499,7 @@ _picker_ask() {
   esac
   [[ "$P_UP" != up ]] || P_UP="up " P_DOWN=down
 
-  [[ -f "$DOTFILES_SECTIONS_FILE" ]] || P_FIRST=1
+  [[ -z "$DOTFILES_SECTIONS_FILE" || -f "$DOTFILES_SECTIONS_FILE" ]] || P_FIRST=1
   _picker_load
   _picker_visible
   for (( i = 0; i < ${#P_VIS[@]}; i++ )); do
@@ -563,6 +577,7 @@ _picker_check() {
 # was just chosen is worse than stopping.
 _picker_save() {
   local P_YES P_NO i on=" " off=" " add="" line name dir bad="" got=""
+  local -a names
   for (( i = 0; i < ${#R_KIND[@]}; i++ )); do
     [[ "${R_KIND[i]}" == plugin ]] || continue
     if [[ "${R_ON[i]}" == 1 ]]; then on+="${R_NAME[i]} "; else off+="${R_NAME[i]} "; fi
@@ -572,10 +587,16 @@ _picker_save() {
     add+="${add:+$'\n'}$line"
   done
 
-  _picker_answers ""
-  for name in $P_YES; do [[ "$name" == '*' ]] || got+="${got:+, }$name"; done
-  machine_sync_sections "$PICKER_CORE_CONF" "$DOTFILES_SECTIONS_FILE" "" "$P_YES" "$P_NO"
-  _picker_check "$PICKER_CORE_CONF" "$DOTFILES_SECTIONS_FILE" || bad="$DOTFILES_SECTIONS_FILE"
+  if [[ -n "$DOTFILES_SECTIONS_FILE" ]]; then
+    _picker_answers ""
+    # Not `for name in $P_YES`: the * in it would become the files in this folder.
+    read -ra names <<<"$P_YES"
+    for name in ${names[@]+"${names[@]}"}; do [[ "$name" == '*' ]] || got+="${got:+, }$name"; done
+    machine_sync_sections "$PICKER_CORE_CONF" "$DOTFILES_SECTIONS_FILE" "" "$P_YES" "$P_NO"
+    _picker_check "$PICKER_CORE_CONF" "$DOTFILES_SECTIONS_FILE" || bad="$DOTFILES_SECTIONS_FILE"
+  else
+    got="every section of dotfiles"
+  fi
 
   machine_sync_plugins "$DOTFILES_PLUGINS_FILE" "$on" "$off" "$add"
   line=" "
@@ -592,7 +613,7 @@ _picker_save() {
 
   if [[ -n "$bad" ]]; then
     echo "  ❌ your choices could not be saved in ${bad/#$HOME/\~}${P_AFTER:+, so nothing was $P_AFTER}" >&2
-    return 1
+    return 2
   fi
   for name in $on; do got+="${got:+, }plugin $name"; done
   echo "  ➡️  saved. This machine gets ${got:-nothing}. Change it with: make config"
@@ -633,10 +654,10 @@ picker_link() {
   machine_sync
 }
 
-# Stopping is a fine way to leave this one, so it is not a failure.
+# Stopping is a fine way to leave this one, so it is not a failure. Not saving is.
 picker_config() {
   if picker_terminal && [[ -n "$DOTFILES_SECTIONS_FILE" ]]; then
-    _picker_ask "save" "" || true
+    _picker_ask "save" "" || [[ $? == 1 ]]
   else
     machine_sync
   fi

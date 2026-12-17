@@ -88,6 +88,20 @@ plugs() { bash -c 'source "$1/lib/plugins.sh"; shift; "$@"' _ "$ROOT" "$@"; }
 plugs machine_sync_plugins "$P" " two " " one " "three  /src/three"
 is "plugins flip the same way, and a new one is added last" "$(own "$P")" \
   "# name  git-url  [clone dir]|# the desk one|# one  git@h:me/one.git  ~/one  # mine|two  https://h/two.git|three  /src/three"
+OLD="# mine  https://h/old.git" NEW="mine  https://h/new.git"
+for order in "$OLD|$NEW" "$NEW|$OLD"; do
+  tr '|' '\n' <<<"$order" >"$P"
+  plugs machine_sync_plugins "$P" " " " mine "
+  plugs machine_sync_plugins "$P" " mine " " "
+  is "off and on again is the same url [${order%%|*} first]" "$(own "$P" | tr '|' '\n' | grep -v '^#')" "$NEW"
+  has "and the other line is still there" "$(own "$P")" "$OLD"
+done
+for url in work:org/repo.git git@h:o/r.git ssh://h/r https://h/r /src/r; do
+  plugs plugins_is_url "$url" && ok "$url is a url" || fail "$url is a url"
+done
+for url in nope 10:30 note: git-url; do
+  plugs plugins_is_url "$url" && fail "$url is not a url" || ok "$url is not a url"
+done
 
 # ── All four files, through make ─────────────────────────────────────────────
 D="$HOME/.config/dotfiles"; mkdir -p "$D" "$TMP/plug"

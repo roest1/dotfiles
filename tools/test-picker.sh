@@ -194,7 +194,7 @@ has "the panel says what would install it" "$SCREEN" "own installer no-such-tool
 is "the answer is saved" "$(own "$D/sections")" "*|alpha|# beta|gamma"
 is "only what was chosen is installed" "$(cd "$H" && echo .alpha .beta* .gamma)" ".alpha .beta* .gamma"
 is "the terminal is handed back" "$TTYOK" 1
-has "it says what the machine gets" "$OUT" "This machine gets alpha, gamma"
+has "it says what the machine gets, and nothing else" "$OUT" "This machine gets alpha, gamma. Change it"
 is "stopping short of nothing, make succeeds" "$RC" 0
 
 before="$(state)"
@@ -286,6 +286,35 @@ is "it is cloned before the install" "$(cd "$H/.local/share/dotfiles/plugins/ext
 is "and its sections are asked about then" "$OPENED" 2
 is "and that answer is kept" "$(own "$D/sections.extras")" "*|one|# two"
 
+new_home
+git clone -q "$PLUG" "$H/.local/share/dotfiles/plugins/extras"
+press "end space text:$PLUG enter enter enter wait down down space enter" "${INSTALL[@]}"
+has "adding one that is already cloned asks about its sections at once" "$SCREEN" "[ ] two"
+is "on the one screen" "$OPENED" 1
+is "and that answer is kept too" "$(own "$D/plugins")|$(own "$D/sections.extras")" "extras  $PLUG|*|one|# two"
+has "and the install goes on" "$OUT" "linked ~/.alpha"
+new_home
+git clone -q "$PLUG" "$H/mine"
+press -e DOTFILES_PLUGIN_HOME="$H/p" "end space text:$PLUG enter enter $(printf 'bs %.0s' {1..10}) text:~/mine enter wait enter" "${CONFIG[@]}"
+is "so does one in a folder of its own" "$(own "$D/plugins")|$(own "$D/sections.extras")" "extras  $PLUG  ~/mine|*|one|two"
+
+new_home; mkdir -p "$D"; printf '*\nalpha\nbeta\ngamma\n' >"$D/sections"
+printf 'mine  work:org/repo.git\n' >"$D/plugins"
+press "down down down down space enter" "${CONFIG[@]}"
+is "a url with a host from ~/.ssh/config can be switched off" "$(own "$D/plugins")" "# mine  work:org/repo.git"
+press "down down down down space enter" "${CONFIG[@]}"
+is "and on again" "$(own "$D/plugins")" "mine  work:org/repo.git"
+
+# With no sections file, every section of dotfiles runs and none is offered.
+new_home; mkdir -p "$D"
+printf 'extras  %s\n' "$PLUG" >"$D/plugins"; printf '*\none\n' >"$D/sections.extras"
+git clone -q "$PLUG" "$H/.local/share/dotfiles/plugins/extras"
+press -e DOTFILES_SECTIONS_FILE= "space enter" "${INSTALL[@]}"
+has "DOTFILES_SECTIONS_FILE= still asks about a plugin's new section" "$SCREEN" "1 new section"
+hasnt "but offers no section it cannot switch off" "$SCREEN" "] beta"
+has "and says they all run" "$OUT" "This machine gets every section of dotfiles, plugin extras. Change it"
+is "and saves the plugin's answer" "$(own "$D/sections.extras")" "*|one|# two"
+
 # ── No terminal, no question ─────────────────────────────────────────────────
 # Against the files and output of the engine without the picker.
 for target in config link install; do
@@ -326,6 +355,8 @@ if (( EUID != 0 )); then
   press "enter" "${INSTALL[@]}"
   has "an answer that cannot be saved is said" "$OUT" "could not be saved"
   is "and nothing is installed" "$(ls -A "$H")" ".config"
+  press "enter" "${CONFIG[@]}"
+  if (( RC != 0 && RC != 124 )); then ok "and make config fails too"; else fail "and make config fails too" "rc=$RC"; fi
 fi
 
 # ── The one-liner: the script is stdin, the keys come from the terminal ──────
