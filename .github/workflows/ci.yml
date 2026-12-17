@@ -513,6 +513,10 @@ jobs:
       - name: The picker asks, saves, stops and hands the terminal back
         run: ./tools/test-picker.sh
 
+      # A skip that is wrong leaves an old program in place and says ✅.
+      - name: The tui section builds once per commit and cleans up after itself
+        run: ./tools/test-tui.sh
+
       # A wrong "not here" silently stops a tool installing.
       - name: tool_applies_here suppresses only a server whose toolchain is absent
         run: |
