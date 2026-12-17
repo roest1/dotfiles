@@ -9,8 +9,9 @@ final panels, `run.sh` runs sections (`run_install`, `run_tools`, `run_check`), 
 compares the machine with the manifest, `plugins.sh` runs other repos through the same
 engine, `submodules.sh` checks out submodules that are not checked out (for `install.sh`
 and the `post-merge` hook), `nvim_plugins.sh` compares the installed nvim plugins with
-their lockfile (for `status.sh` and `git-autofetch --report`), `machine.sh` keeps the files in `~/.config/dotfiles` complete
-(tests: `tools/test-machine.sh`). The rules for using them are in the root `CLAUDE.md`; what
+their lockfile (for `status.sh` and `git-autofetch --report`), `machine.sh` keeps the
+files in `~/.config/dotfiles` complete (tests: `tools/test-machine.sh`), `picker.sh` is the screen that asks what goes in them
+(tests: `tools/test-picker.sh`). The rules for using them are in the root `CLAUDE.md`; what
 follows is what you need before editing `status.sh` and the two escape files.
 
 ## `make status` (`status.sh`)
@@ -158,6 +159,19 @@ every runner and failed the row asserting the animation happens. `stty` reads
 the ioctl and never consults terminfo, so it answers in strictly more places.
 It has to read `/dev/tty` rather than fd 1: inside `$( )` fd 1 is the capture
 pipe, so `stty size <&1` reports *"Inappropriate ioctl for device"*.
+
+## The picker (`picker.sh`)
+
+- **Nothing is written before Enter**, and then each file once, whole: the answers go into
+  `machine_sync_sections` and `machine_sync_plugins` as lists of names, not as a second pass
+  over the file. It reads the files back and stops the install when they disagree.
+- **Ctrl-C is a key, not a signal** (`stty intr undef`). As a signal it reaches make and
+  `bootstrap.sh` in the same moment, and the terminal was left without echo. `stty -isig`
+  does not do it: bash's `read` turns `isig` back on.
+- **A key press forks nothing.** Everything a row shows is worked out when the screen opens.
+- **`bootstrap.sh` asks before `make` does**, because a plugin added on the screen can need the
+  GitHub login that comes next. `make install` then finds nothing left to ask, except which
+  sections of a plugin it has just cloned.
 
 ## The `make install` transient stream drawer (`lib/install_ui.sh`)
 
