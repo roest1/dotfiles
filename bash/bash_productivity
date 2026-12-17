@@ -1052,6 +1052,10 @@ h() {
   GitHub Stars                                             [gh, jq]
     stars [list]       Your stars, grouped by List (or one List)
 
+  Services (systemd)                                           [tui]
+    services [unit]    systemctl and journalctl on one screen: what is
+                       failing, what is yours, and any unit's log
+
   Utilities
     port <num>         What's running on this port?
     killport <num>     Kill the process listening on this port
@@ -1489,6 +1493,23 @@ wifi-optimize - find the best radio from where you are, and stay on it
   802-11-wireless-security.key-mgmt sae.
 
   Needs nmcli, iw, curl, ping, and a terminal.
+HELP
+      ;;
+    services)
+      cat <<'HELP'
+services — systemctl and journalctl on one screen
+
+  services          What is failing, what is yours, and what is running
+  services <unit>   Straight to one unit's log
+  services --sudo   Start in sudo mode, if sudo works without a password
+
+  The footer states the keys, and is always the command you would type for
+  what is on screen. Nothing is started or stopped without showing the
+  command first.
+
+  Needs systemd 252 or later. Where systemd is not running, as in a
+  container, it opens and shows systemctl's own error. Installed by
+  `make install tui`.
 HELP
       ;;
     theme)

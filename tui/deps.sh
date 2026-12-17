@@ -47,7 +47,7 @@ cargo_can_link || exit 1
 # `git pull` works. The git command reads the key file, as ssh does.
 export CARGO_NET_GIT_FETCH_WITH_CLI=true
 
-crates=(theme github)
+crates=(theme github services)
 failed=0
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
@@ -66,7 +66,7 @@ if cargo install --list 2>/dev/null | grep -qE '^dots v[^ ]+ \(.*/tui/dots\):$';
   rm -rf "$HERE/target"
 fi
 for crate in "${crates[@]}"; do
-  # tui/theme and tui/github are submodules: empty until checked out.
+  # Each of these is a submodule: empty until checked out.
   if [[ ! -f "$HERE/$crate/Cargo.toml" ]]; then
     echo "  ⚠️  tui/$crate is not checked out — run \`make install\` (needs network)"
     failed=1

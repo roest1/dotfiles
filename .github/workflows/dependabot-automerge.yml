@@ -5,6 +5,7 @@ name: dependabot submodule automerge
 #   - wezterm/fonts  (roest1/fonts)
 #   - tui/github     (roest1/github-tui)
 #   - tui/theme      (roest1/theme-tui)
+#   - tui/services   (roest1/services-tui)
 #
 # Each of those repos is ours and runs its own CI on main, and this repo's
 # `ci ok` gate still runs and must pass before GitHub merges the PR.
@@ -51,7 +52,7 @@ jobs:
           fi
           while IFS= read -r f; do
             case "$f" in
-              ps1 | wezterm/fonts | tui/github | tui/theme) ;;
+              ps1 | wezterm/fonts | tui/github | tui/theme | tui/services) ;;
               *)
                 echo "PR #$PR touches '$f' (not in auto-merge allowlist); skipping"
                 exit 0
