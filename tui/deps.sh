@@ -52,6 +52,38 @@ failed=0
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 
+# ─── Build once per commit, and keep nothing but the binary ─────────────────
+#
+# cargo never cleans target/, so each bump added to it: two crates held 1.2 GB
+# by 2026-12-17, for 7 MB of programs. It is deleted after an install that
+# worked. With it gone, cargo would compile everything on every `make install`,
+# so a crate is skipped when the binary on disk is the one built here from the
+# commit that is checked out.
+#
+# The record is "<commit> <sha256 of the binary>". The sum is what makes it safe
+# to believe: a binary that was removed, or replaced by another `cargo install`,
+# does not match and is built again. To force a build, delete the record.
+#
+# A tree with edits in it has no commit to record. It is always built and keeps
+# its target/, because someone is working there.
+built_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/tui"
+bin_dir="${CARGO_INSTALL_ROOT:-${CARGO_HOME:-$HOME/.cargo}}/bin"
+
+# The commit a crate is at, or nothing if it has edits or git cannot say.
+crate_commit() {
+  local edits
+  edits="$(git -C "$HERE/$1" status --porcelain 2>/dev/null)" || return 0
+  [[ -z "$edits" ]] || return 0
+  git -C "$HERE/$1" rev-parse HEAD 2>/dev/null || true
+}
+
+# What the record says once <crate> is built from <commit>. Fails with no binary.
+build_record() {
+  local sum
+  sum="$(sha256sum "$bin_dir/$1" 2>/dev/null)" || return 1
+  printf '%s %s\n' "$2" "${sum%% *}"
+}
+
 # `theme` was `font` until 2026-11. Left behind, the old binary still opens and
 # still writes picks, under a name nothing here mentions any more. cargo
 # knows what it installed and from where, so only a `font` that came from this
@@ -72,6 +104,14 @@ for crate in "${crates[@]}"; do
     failed=1
     continue
   fi
+
+  commit="$(crate_commit "$crate")"
+  if [[ -n "$commit" ]] && record="$(build_record "$crate" "$commit")" \
+    && [[ "$(cat "$built_dir/$crate" 2>/dev/null)" == "$record" ]]; then
+    echo "  ✅ $crate"
+    continue
+  fi
+
   # Two steps, so only the network can prompt. `cargo fetch` is the one that
   # reaches GitHub over SSH (tui-core), where a host key or passphrase may be
   # asked for on /dev/tty, so an active `make install` drawer pauses for it
@@ -92,6 +132,11 @@ for crate in "${crates[@]}"; do
     failed=1
   elif cargo install --locked --offline --path "$HERE/$crate" >"$log" 2>&1; then
     echo "  ✅ $crate"
+    # The record first: target/ goes only once the next run can do without it.
+    if [[ -n "$commit" ]] && mkdir -p "$built_dir" \
+      && build_record "$crate" "$commit" >"$built_dir/$crate"; then
+      rm -rf "${HERE:?}/$crate/target"
+    fi
   else
     echo "  ❌ cargo install --path $HERE/$crate failed:"
     tail -n 20 "$log" | sed 's/^/       /'
