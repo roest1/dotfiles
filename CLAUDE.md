@@ -36,6 +36,14 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
   bootstrap.sh edits. If you are editing those to add a tool, you're doing it wrong.
 - **Toggling is commenting.** No `WITHOUT=` flag, no profiles, no "areas"; that abstraction
   was removed because it earned nothing over a section named after the program.
+- **`lib/picker.sh` is the screen over a machine's choices.** `make install` and `make link`
+  open it only when there is something to decide (a first install, or a section the machine's
+  file does not name), `make config` any time. Esc or Ctrl-C stops the whole `make`, with
+  nothing written. With no terminal there is no question. It is bash, the one exception to
+  "screens are Rust TUIs": it runs before `[tui]` has built any. It may not become a second
+  reader or a new command, which is what got `dots` deleted: rows come from
+  `lib/manifest.sh` and `lib/plugins.sh`, saves go through `lib/machine.sh`. A section's
+  description there is the first sentence of its `# [name] — ...` line in `deps.conf`.
 - **Skipping a section on ONE machine is commenting its line in
   `~/.config/dotfiles/sections`**, never in `deps.conf`, where it would be a tracked diff.
   Deleting the line does not skip it: the file's `*` line decides for every section it does
@@ -45,9 +53,10 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
 - **`lib/machine.sh` keeps the files in `~/.config/dotfiles` complete** (`make install`,
   `make link`, `make config`). It owns the lines that start with `##` and never touches
   another. It adds a new section as the `*` line says, and never turns on one a machine was
-  running without: a work box narrows itself this way. A new `theme.conf` key is listed
-  behind `##` with its default, not written live, because a live line would hold the machine
-  to that default after the repo's changes. `plugins` gets no names: this repo is public.
+  running without, unless its owner ticks it: a work box narrows itself this way. A new
+  `theme.conf` key is listed behind `##` with its default, not written live, because a live
+  line would hold the machine to that default after the repo's changes. `plugins` gets no
+  names: this repo is public.
 - **Plugins are other repos run through this engine** (`lib/plugins.sh`): a git repo with
   its own `deps.conf`, listed per machine in `~/.config/dotfiles/plugins` (machine-local,
   because the list names private repos). Every path resolves from `MANIFEST_ROOT`, the

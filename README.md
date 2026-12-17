@@ -19,6 +19,10 @@ It asks where to clone; Enter keeps `~/dotfiles`. With no terminal to ask on (cl
 curl -fsSL https://raw.githubusercontent.com/roest1/dotfiles/main/bootstrap.sh | DOTFILES_DIR=~/src/dotfiles bash
 ```
 
+Before it installs anything, it shows what this machine can get, sections and plugins, and
+you switch each on or off. Space flips a row, Enter saves and installs, Esc or Ctrl-C stops
+with nothing changed. With no terminal it installs every section.
+
 Later runs of the one-liner find that clone on their own. Already cloned, anywhere?
 `make install` from inside it, then `exec bash`. To move the clone, do both in one go,
 because a new shell in between finds `~/.bashrc` pointing at nothing:
@@ -33,9 +37,9 @@ That needs no login: the repo is public and clones over HTTPS, and a clone that 
 this config pushes over SSH. Two things stay manual, because they are sign-ins:
 
 - **Claude Code**: `make install` installs it; run `claude` once and sign in. To keep it
-  off a machine, comment `claude` out of `~/.config/dotfiles/sections` first (below).
-- **Private plugins** (optional): put the plugin's line in
-  `~/.config/dotfiles/plugins` *before* the one-liner. If it names a GitHub repo over SSH
+  off a machine, switch `claude` off on that screen.
+- **Private plugins** (optional): add one on that screen, or put its line in
+  `~/.config/dotfiles/plugins` before the one-liner. If it names a GitHub repo over SSH
   and GitHub does not accept a key from this machine, the bootstrap runs `gh auth login`
   (say yes to generating a key) and the plugin clones in the same run. See
   `lib/plugins.sh` for the format.
@@ -112,6 +116,7 @@ post  bun install --cwd nvim/lsp-servers --frozen-lockfile
 | ------- | ---- |
 | `make install` | everything enabled in `deps.conf` |
 | `make install nvim` | one section (repeatable: `make install bash nvim`) |
+| `make config` | choose this machine's sections and plugins, any time |
 | `make link` | symlinks only — no sudo, no network, nothing downloaded |
 | `make check` | is each enabled tool present? |
 | `make status` | is this machine what `deps.conf` says? One row per section, then each problem with the command that fixes it. Name a section, or set `VERBOSE=1`, to list every link and tool |
@@ -121,10 +126,12 @@ post  bun install --cwd nvim/lsp-servers --frozen-lockfile
 **Adding a program is a new section plus its config file**, and no other edits: the
 `Makefile` reads sections from the manifest.
 
-To skip a section on one machine without editing the tracked file, comment its line out in
-`~/.config/dotfiles/sections`. Deleting the line does not skip it. `make config` writes that
-file, for when you want it before the first install. The one-liner takes a subset too:
-`DOTFILES_TARGET=bash curl ... | bash`.
+To skip a section on one machine without editing the tracked file, `make config`. The same
+screen opens by itself on a first `make install` or `make link`, and after a `git pull` that
+brings a new section; otherwise neither asks anything. Switching off a section that is
+installed removes nothing. The answers are lines in `~/.config/dotfiles/sections`, where a
+commented name is off, so an editor works too. Deleting a line does not skip it. The
+one-liner takes a subset too: `DOTFILES_TARGET=bash curl ... | bash`.
 
 ### Providers
 
@@ -148,8 +155,9 @@ shell without a curl-piped installer.
 
 ## Plugins
 
-Other repos can ride the same engine: a repo with its own `deps.conf` is a plugin. List the
-ones a machine wants in `~/.config/dotfiles/plugins` (machine-local, never in this repo):
+Other repos can ride the same engine: a repo with its own `deps.conf` is a plugin. Add one
+with `make config`, or list it yourself in `~/.config/dotfiles/plugins` (machine-local, never
+in this repo):
 
 ```conf
 # name   git-url                            [clone dir]
@@ -158,10 +166,10 @@ roest    git@github.com:roest1/roest.git    ~/roest
 
 `make install` clones what is missing and installs it; `make link`, `check` and `status`
 include plugins; naming a section (`make install bash`) leaves them alone. No file means no
-plugins, and one you cannot clone is skipped — the core never needs any. To run only some of
-a plugin's sections on one machine, name them in `~/.config/dotfiles/sections.<plugin>`, one
-a line. Write it before the first `make install`: no file means all of them, and a list you
-write yourself means only those, now and later. To move a
+plugins, and one you cannot clone is skipped — the core never needs any. At a terminal, a
+plugin that was just cloned asks which of its sections to run. The answer is in
+`~/.config/dotfiles/sections.<plugin>`: no file means all of them, and a list you write
+yourself means only those, now and later. To move a
 plugin, `mv` its clone, change its clone dir here, then `make install`; leave the line
 unchanged and `make install` clones a fresh copy at the old path. A plugin adds shell code by
 linking a `*.bash` file into `~/.config/dotfiles/bashrc.d/`, which `~/.bashrc` sources last.
@@ -189,7 +197,8 @@ What dotfiles itself installs and looks like on this machine is in `~/.config/do
 `make install`, `make link` and `make config` keep them complete: they rewrite the lines that
 start with `##`, add a section or theme key that is new in the repo, and leave every other
 line alone. In `sections`, the `*` line says whether a section added later arrives on (`*`)
-or off (`# *`).
+or off (`# *`). It is a row in `make config` too. At a terminal you are asked about a new
+section either way; `*` is how its box starts.
 
 **They all live in `$HOME`, not in this repo, and that is the security design:** git cannot
 commit a file outside its work tree. A gitignored file inside the repo would be protected

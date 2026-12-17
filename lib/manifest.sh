@@ -45,6 +45,27 @@ manifest_sections() {
   done < "$MANIFEST_FILE"
 }
 
+# One record per section that describes itself: name<TAB>description. The text is
+# the first sentence of the `# [name] — ...` comment above the section, which may
+# run over several lines. The picker (lib/picker.sh) shows it.
+manifest_about() {
+  local raw name="" text=""
+  while IFS= read -r raw || [[ -n "$raw" ]]; do
+    if [[ "$raw" =~ ^#\ \[([A-Za-z0-9_-]+)\]\ (—|-)\ +(.*)$ ]]; then
+      name="${BASH_REMATCH[1]}" text="${BASH_REMATCH[3]}"
+    elif [[ -n "$name" && "$raw" =~ ^#\ +([^#[:space:]].*)$ ]]; then
+      text+=" ${BASH_REMATCH[1]}"
+    elif [[ -n "$name" ]]; then
+      text+="."
+    fi
+    [[ -n "$name" && "$text " == *". "* ]] || continue
+    text="$text "
+    text="${text%%. *}"
+    printf '%s\t%s\n' "$name" "${text^}"
+    name=""
+  done < "$MANIFEST_FILE"
+}
+
 # ─── This machine's sections ─────────────────────────────────────────────────
 #
 # deps.conf is the CATALOGUE: everything this repo knows how to install, the
@@ -89,26 +110,35 @@ sections_read() {
   SECTIONS_ON=" " SECTIONS_OFF=" " SECTIONS_NEW="" SECTIONS_BAD=()
   if [[ ! -f "$DOTFILES_SECTIONS_FILE" ]]; then SECTIONS_NEW=on; return 0; fi
 
-  local raw line off
+  local raw
   while IFS= read -r raw || [[ -n "$raw" ]]; do
-    line="${raw#"${raw%%[![:space:]]*}"}"
-    off=0
-    if [[ "$line" == '#'* ]]; then off=1 line="${line#\#}"; fi
-    line="${line%%#*}"
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-    [[ -z "$line" ]] && continue
-
-    if [[ "$line" == '*' ]]; then
-      if (( ! off )); then SECTIONS_NEW=on; elif [[ -z "$SECTIONS_NEW" ]]; then SECTIONS_NEW=off; fi
-    elif [[ "$line" == *[[:space:]]* ]]; then
-      (( off )) || SECTIONS_BAD+=("$line")
-    elif (( off )); then
-      SECTIONS_OFF+="$line "
+    sections_line "$raw" || continue
+    if [[ "$LINE_NAME" == '*' ]]; then
+      if (( ! LINE_OFF )); then SECTIONS_NEW=on; elif [[ -z "$SECTIONS_NEW" ]]; then SECTIONS_NEW=off; fi
+    elif [[ "$LINE_NAME" == *[[:space:]]* ]]; then
+      SECTIONS_BAD+=("$LINE_NAME")
+    elif (( LINE_OFF )); then
+      SECTIONS_OFF+="$LINE_NAME "
     else
-      SECTIONS_ON+="$line "
+      SECTIONS_ON+="$LINE_NAME "
     fi
   done < "$DOTFILES_SECTIONS_FILE"
+}
+
+# What one line of the file says: LINE_NAME, and LINE_OFF 1 when it is commented
+# out. Fails on a line that names nothing. A live line of several words is
+# returned, for the warning. lib/machine.sh flips lines through this too, so what
+# it flips and what is read here cannot differ.
+sections_line() {
+  local line="${1#"${1%%[![:space:]]*}"}"
+  LINE_NAME="" LINE_OFF=0
+  if [[ "$line" == '#'* ]]; then LINE_OFF=1 line="${line#\#}"; fi
+  line="${line%%#*}"
+  line="${line#"${line%%[![:space:]]*}"}"
+  line="${line%"${line##*[![:space:]]}"}"
+  [[ -n "$line" ]] || return 1
+  [[ "$LINE_OFF" == 0 || "$line" != *[[:space:]]* ]] || return 1
+  LINE_NAME="$line"
 }
 
 # This machine's sections, in deps.conf's order.

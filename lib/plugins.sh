@@ -41,34 +41,62 @@ DOTFILES_PLUGINS_FILE="${DOTFILES_PLUGINS_FILE:-${XDG_CONFIG_HOME:-$HOME/.config
 DOTFILES_PLUGIN_SECTIONS="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/sections"
 DOTFILES_PLUGIN_HOME="${DOTFILES_PLUGIN_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/plugins}"
 
+# What one line of the plugins file says: LINE_NAME, LINE_URL and LINE_DIR, with
+# LINE_OFF 1 when it is commented out. Fails with 1 on a line that names nothing,
+# and with 2 on a live line that cannot be read. A commented line has to look like
+# a plugin in full, url included, or it is prose.
+plugins_line() {
+  local line="${1#"${1%%[![:space:]]*}"}" extra
+  LINE_NAME="" LINE_URL="" LINE_DIR="" LINE_OFF=0
+  [[ "$line" != '##'* ]] || return 1
+  if [[ "$line" == '#'* ]]; then LINE_OFF=1 line="${line#\#}"; fi
+  read -r LINE_NAME LINE_URL LINE_DIR extra <<<"${line%%#*}"
+  [[ -n "$LINE_NAME" ]] || return 1
+  if [[ -z "$LINE_URL" || -n "$extra" || ! "$LINE_NAME" =~ ^[A-Za-z0-9_-]+$ ]] ||
+    { (( LINE_OFF )) && ! plugins_is_url "$LINE_URL"; }; then
+    LINE_NAME=""
+    return $(( LINE_OFF ? 1 : 2 ))
+  fi
+  LINE_DIR="${LINE_DIR:-$DOTFILES_PLUGIN_HOME/$LINE_NAME}"
+  LINE_DIR="${LINE_DIR/#\~/$HOME}"
+}
+
+# ssh://, https:// and the like, user@host:path, host:path with a host from
+# ~/.ssh/config, or a path on this machine. The host starts with a letter, so a
+# time of day in a comment is not one.
+plugins_is_url() {
+  [[ "$1" == *://?* || "$1" == ?*@?*:?* || "$1" == /?* || "$1" =~ ^[A-Za-z][A-Za-z0-9._-]*:. ]]
+}
+
 # One record per plugin: name<TAB>url<TAB>dir. Comments and blank lines are
 # skipped the way deps.conf's are; a malformed line warns on stderr and is
 # skipped rather than guessed at.
 plugins_list() {
   [[ -f "$DOTFILES_PLUGINS_FILE" ]] || return 0
-  local raw line name url dir extra
+  local raw rc
   while IFS= read -r raw || [[ -n "$raw" ]]; do
-    line="${raw%%#*}"
-    read -r name url dir extra <<<"$line"
-    [[ -z "$name" ]] && continue
-    if [[ -z "$url" || -n "$extra" || ! "$name" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    rc=0; plugins_line "$raw" || rc=$?
+    if (( rc == 2 )); then
       echo "warning: $DOTFILES_PLUGINS_FILE: cannot read '$raw' (want: name url [dir])" >&2
-      continue
+    elif (( rc == 0 && ! LINE_OFF )); then
+      printf '%s\t%s\t%s\n' "$LINE_NAME" "$LINE_URL" "$LINE_DIR"
     fi
-    dir="${dir:-$DOTFILES_PLUGIN_HOME/$name}"
-    dir="${dir/#\~/$HOME}"
-    printf '%s\t%s\t%s\n' "$name" "$url" "$dir"
   done < "$DOTFILES_PLUGINS_FILE"
 }
 
 # Clone what is missing. Never pulls: `make install` does not pull this repo
 # either, and updating is a separate, deliberate step.
+#
+# `early` is lib/picker.sh's, which clones before the install so it can ask which
+# of the plugin's sections to run. It writes no sections file, because that is the
+# answer, and is quiet about a failure: the install tries again and says so.
 plugins_fetch() {
-  local name url dir
+  local name url dir early="${1:-}"
   while IFS=$'\t' read -r name url dir; do
     if [[ -d "$dir/.git" ]]; then
       continue
     elif [[ -e "$dir" ]]; then
+      [[ -z "$early" ]] || continue
       echo "  ⚠️  plugin $name: $dir exists and is not a git clone — skipped"
       continue
     fi
@@ -76,11 +104,11 @@ plugins_fetch() {
     install_ui_pause
     local clone_rc=0
     git clone --quiet "$url" "$dir" 2>/dev/null || clone_rc=$?
-    if [[ -f "$dir/deps.conf" ]]; then
+    if [[ -z "$early" && -f "$dir/deps.conf" ]]; then
       machine_sync_sections "$dir/deps.conf" "$DOTFILES_PLUGIN_SECTIONS.$name" "$name"
     fi
     install_ui_resume
-    if (( clone_rc != 0 )); then
+    if (( clone_rc != 0 )) && [[ -z "$early" ]]; then
       echo "  ↷  plugin $name: could not clone $url (no access, or offline) — skipped"
     fi
   done < <(plugins_list)
