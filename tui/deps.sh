@@ -47,7 +47,7 @@ cargo_can_link || exit 1
 # `git pull` works. The git command reads the key file, as ssh does.
 export CARGO_NET_GIT_FETCH_WITH_CLI=true
 
-crates=(theme github services)
+crates=(theme github services tasks)
 failed=0
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
