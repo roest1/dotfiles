@@ -49,6 +49,11 @@ pins that.
   crate NAME from crates.io, and `theme` is a name someone else owns there — it
   would install a stranger's crate and report success. The install is
   `cargo install --path` in `tui/deps.sh`. CI asserts both halves.
+- **A crate is built once per commit, and its `target/` is deleted.** cargo never cleans
+  it, and two crates held 1.2 GB for 7 MB of programs. The two halves need each other:
+  without the skip, deleting it would compile everything on every `make install`. A tree
+  with edits keeps its `target/`. How `tui/deps.sh` knows what is built is in its comment;
+  `tools/test-tui.sh` pins it.
 - **No bash function may be named after a binary here.** A shell function wins
   over PATH, so a `font()` in `bash_productivity` would silently reinstate the
   picker this replaced. CI asserts it.
