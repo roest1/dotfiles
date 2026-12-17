@@ -12,7 +12,8 @@ This directory holds no crate of its own: only `deps.sh`, which installs each fr
 
 `dots`, a console over the Makefile's targets and the sections, was the third until
 2026-12-15. It was deleted because it was never used: `make help` lists the targets, and a
-section is switched by commenting its line in `~/.config/dotfiles/sections`.
+section is switched in `make config` (`lib/picker.sh`, which is bash because it runs before
+this section is built).
 
 ## Why Rust here and not elsewhere
 

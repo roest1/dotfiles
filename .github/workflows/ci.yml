@@ -509,6 +509,10 @@ jobs:
       - name: The files in ~/.config/dotfiles are completed, never overwritten
         run: ./tools/test-machine.sh
 
+      # Real key presses on a PTY, through make and the curl | bash one-liner.
+      - name: The picker asks, saves, stops and hands the terminal back
+        run: ./tools/test-picker.sh
+
       # A wrong "not here" silently stops a tool installing.
       - name: tool_applies_here suppresses only a server whose toolchain is absent
         run: |
@@ -1091,6 +1095,10 @@ jobs:
         run: |
           dnf install -y psmisc iproute python3
           ./tools/test-bash.sh
+
+      # Here too, because bash's `read` and stty differ by distro.
+      - name: The picker works on this bash
+        run: ./tools/test-picker.sh
 
       # dnf has a uv package, so a regression to pkg shows here. Provenance, not presence.
       - name: Install the uv section

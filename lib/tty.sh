@@ -48,6 +48,13 @@ if [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ]; then
   TTY_LEAVE_APP=$'\033[?2026l\033[?1000l\033[?1002l\033[?1003l\033[?1006l'
   TTY_LEAVE_APP+=$'\033[?1004l\033[?2031l\033[?2004l\033[?1l\033>'
   TTY_LEAVE_APP+=$'\033[>4;0m\033[<u\033[?1049l\033[0m\033[?25h'
+  # A full-screen program in bash (lib/picker.sh): the alternate screen, so what
+  # was on screen comes back after it, then home, and erase to the end of the
+  # line and of the screen.
+  TTY_ENTER_APP=$'\033[?1049h\033[H\033[J'
+  TTY_HOME=$'\033[H'
+  TTY_EL=$'\033[K'
+  TTY_ED=$'\033[J'
   TTY_ANIM=1
 else
   TTY_HIDE=''
@@ -55,6 +62,10 @@ else
   TTY_NOWRAP=''
   TTY_WRAP=''
   TTY_LEAVE_APP=''
+  TTY_ENTER_APP=''
+  TTY_HOME=''
+  TTY_EL=''
+  TTY_ED=''
   TTY_ANIM=0
 fi
 
@@ -77,6 +88,11 @@ if [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ] && [ -z "${NO_COLOR+x}" ]; then
   TTY_ACCENT=$'\033[35m' # magenta — repo and section labels
   TTY_DIM=$'\033[2m'     # dim     — secondary metadata and timings
   TTY_BOLD=$'\033[1m'    # bold    — panel headings
+  # Two fixed grays, for a row that is switched off: one that reads as disabled,
+  # and one that is easy to read when the cursor is on it. Not TTY_DIM, whose
+  # gray is the terminal's to choose and is close to unreadable in some.
+  TTY_FAINT=$'\033[38;5;242m'
+  TTY_GRAY=$'\033[38;5;247m'
   # 39 (default foreground), NOT 0. A full reset would also clear the Science
   # Gothic carrier, and lib/status.sh wraps whole lines in $SG ... $SG_OFF with
   # these marks INSIDE. Resetting the color must not silently drop the font
@@ -92,6 +108,8 @@ else
   TTY_ACCENT=''
   TTY_DIM=''
   TTY_BOLD=''
+  TTY_FAINT=''
+  TTY_GRAY=''
   TTY_OFF=''
   TTY_NORM=''
   TTY_ANIM=0

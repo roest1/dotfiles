@@ -74,6 +74,21 @@ out="$(enabled "$TMP/deps.conf")"
 has "a name that is no section warns" "$out" "'typo'"
 has "and so does a line that is no name" "$out" "'two words'"
 
+# ── The picker's answers flip lines in place, and touch nothing else ─────────
+printf '# *\n# why b is off\na   # needed\n  # b  # slow\n#c\n' >"$F"
+is "an answer says nothing itself" "$(machine machine_sync_sections "$TMP/grown.conf" "$F" "" " * b new " " a c ")" ""
+is "names flip, notes and prose stay" "$(own "$F")" "*|# why b is off|# a   # needed|  b  # slow|#c|new"
+is "and that is what runs" "$(enabled "$TMP/grown.conf")" "new b"
+printf 'a\na\n# b\n# b\nc\n' >"$F"
+machine machine_sync_sections "$TMP/deps.conf" "$F" "" " b c " " a " >/dev/null
+is "a name written twice goes off everywhere and on once" "$(own "$F")" "# *|# a|# a|b|# b|c"
+P="$TMP/flip"
+printf '# name  git-url  [clone dir]\n# the desk one\none  git@h:me/one.git  ~/one  # mine\n#two  https://h/two.git\n' >"$P"
+plugs() { bash -c 'source "$1/lib/plugins.sh"; shift; "$@"' _ "$ROOT" "$@"; }
+plugs machine_sync_plugins "$P" " two " " one " "three  /src/three"
+is "plugins flip the same way, and a new one is added last" "$(own "$P")" \
+  "# name  git-url  [clone dir]|# the desk one|# one  git@h:me/one.git  ~/one  # mine|two  https://h/two.git|three  /src/three"
+
 # ── All four files, through make ─────────────────────────────────────────────
 D="$HOME/.config/dotfiles"; mkdir -p "$D" "$TMP/plug"
 printf '[%s]\n' one two >"$TMP/plug/deps.conf"

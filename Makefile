@@ -10,9 +10,11 @@
 #   make install              everything enabled in deps.conf
 #   make install nvim         one section  (repeatable: make install bash nvim)
 #   make link                 symlinks only — no sudo, no network
+#   make config               choose this machine's sections and plugins
 #   make check                verify what's enabled is actually present
 #
-# To skip a tool, comment it out in deps.conf. There is no flag.
+# To skip a tool, comment it out in deps.conf. There is no flag. To skip a section
+# on one machine, `make config`.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -90,7 +92,7 @@ help: ## Show this help
 	  printf "%s    make check nvim          verify just that section%s\n" "$$SG" "$$SG_OFF"; \
 	  echo ""; \
 	  printf "%s  To skip a single tool, comment it out in deps.conf.%s\n" "$$SG" "$$SG_OFF"; \
-	  printf "%s  To skip a section on this machine: ~/.config/dotfiles/sections.%s\n" "$$SG" "$$SG_OFF" \
+	  printf "%s  To choose this machine's sections and plugins: make config%s\n" "$$SG" "$$SG_OFF" \
 	); \
 	echo ""; \
 	tty_banner "$$SG_B" "$$SG_OFF" "dotfiles — $(UNAME)" "$$body"
@@ -101,33 +103,41 @@ sections: ## List sections declared in deps.conf
 # The files in ~/.config/dotfiles: which sections and plugins this machine has,
 # and its fonts and colors. Adds what is new in the repo and keeps every line of
 # yours: a section you commented out stays out, a font you picked stays picked.
-# `make install` and `make link` do this first; on its own it is how to get the
-# files before a first install, to comment sections out.
-config: ## Write or update this machine's files in ~/.config/dotfiles
-	@$(PLUGINS) machine_sync
+# At a terminal this is a screen to choose on (lib/picker.sh). `make install` and
+# `make link` do the same first, and open the screen only when there is something
+# to decide: a first install, or a section that is new here.
+config: ## Choose this machine's sections and plugins
+	@$(PICKER) picker_config
 
 # Plugins (lib/plugins.sh) ride along only when NO section is named: `make
 # install nvim` means this repo's [nvim] and nothing else, and a plugin's
 # sections are not this repo's to name. `make link` links plugins already
 # cloned but never clones one -- it promises no network.
 PLUGINS := source "$(DOTFILES_DIR)/lib/plugins.sh" &&
+PICKER := source "$(DOTFILES_DIR)/lib/picker.sh" &&
 
 # Links the whole repo first (before any sudo or network step), then runs each
 # section's tools, platform fixups, post steps and verification together. A
 # failing step never stops the other sections: full output is written to
 # ~/.local/state/dotfiles/install.log, and every failure, change and manual
 # action is printed together at the end (exiting non-zero on any failure).
+#
+# The question of what to install comes before all of it, and stopping there stops
+# everything: hence one shell, and the `exit`.
 install: ## Link config + install tools (optionally: make install <section>...)
-	@$(if $(ARGS),:,$(PLUGINS) machine_sync)
-	@source "$(DOTFILES_DIR)/lib/run.sh"; \
+	@first=0; \
+	$(if $(ARGS),:,( $(PICKER) picker_first_install ) && first=1; ( $(PICKER) picker_install ) || exit); \
+	source "$(DOTFILES_DIR)/lib/run.sh"; \
 	install_ui_init; \
 	trap 'install_ui_cleanup' EXIT; \
 	DOTFILES_FETCH_SUBMODULES=1 run_install $(ARGS) || exit; \
 	$(if $(ARGS),:,( $(PLUGINS) plugins_fetch && plugins_run install ) || true); \
-	install_ui_render_summary
+	install_ui_render_summary; rc=$$?; \
+	[ "$$first" = 0 ] || ( $(PICKER) picker_offer_theme ); \
+	exit $$rc
 
 link: ## Symlink config only — no sudo, no network, nothing installed
-	@$(if $(ARGS),:,$(PLUGINS) machine_sync)
+	@$(if $(ARGS),:,$(PICKER) picker_link)
 	@bash "$(DOTFILES_DIR)/install.sh" $(ARGS)
 	@$(if $(ARGS),:,$(PLUGINS) plugins_run link || true)
 

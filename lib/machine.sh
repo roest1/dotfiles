@@ -91,7 +91,35 @@ _machine_old_headers() {
 OLD
 }
 
-# machine_sync_sections <deps.conf> <sections file> [plugin]
+# _machine_flip <reader> <lines> <on> <off>
+#
+# The machine's own lines with the named ones switched on or off, by adding or
+# removing the # and nothing else, so a note behind a name stays. <on> and <off>
+# are space-padded lists, like SECTIONS_ON. <reader> is sections_line or
+# plugins_line.
+_machine_flip() {
+  local reader="$1" lines="$2" on="$3" off="$4" raw live=" "
+  while IFS= read -r raw; do
+    if "$reader" "$raw" && (( ! LINE_OFF )); then live+="$LINE_NAME "; fi
+  done <<<"$lines"
+  while IFS= read -r raw; do
+    if "$reader" "$raw"; then
+      if (( ! LINE_OFF )) && [[ "$off" == *" $LINE_NAME "* ]]; then
+        raw="# $raw"
+      elif (( LINE_OFF )) && [[ "$on" == *" $LINE_NAME "* && "$live" != *" $LINE_NAME "* ]]; then
+        raw="${raw/\#/}" raw="${raw# }"
+        live+="$LINE_NAME "
+      fi
+    fi
+    printf '%s\n' "$raw"
+  done <<<"$lines"
+}
+
+# machine_sync_sections <deps.conf> <sections file> [plugin] [on] [off]
+#
+# <on> and <off> are the picker's answers, space-padded lists of section names
+# and *. They go into the same single write, so a file is never left complete but
+# without the answers. With them nothing is printed: the picker says it.
 #
 # A file with no * line is from before 2026-12, or written by hand to narrow a
 # machine (`printf '%s\n' bash nvim > sections`). Its contract was "exactly
@@ -99,7 +127,7 @@ OLD
 # syncing never turns on something a machine was running without.
 machine_sync_sections() {
   # shellcheck disable=SC2034  # read by manifest_sections
-  local MANIFEST_FILE="$1" DOTFILES_SECTIONS_FILE="$2" plugin="${3:-}"
+  local MANIFEST_FILE="$1" DOTFILES_SECTIONS_FILE="$2" plugin="${3:-}" on="${4:-}" off="${5:-}"
   [[ -n "$DOTFILES_SECTIONS_FILE" ]] || return 0
   local file="$DOTFILES_SECTIONS_FILE" had=0 mark="" own added="" text s
   [[ -f "$file" ]] && had=1
@@ -114,14 +142,16 @@ machine_sync_sections() {
     own+=$'\n'"$mark$s"
     added+="${added:+, }$s"
   done < <(manifest_sections)
+  [[ -z "$on$off" ]] || own="$(_machine_flip sections_line "$own" "$on" "$off")"
 
-  text="## Which sections of ${plugin:-dotfiles} this machine installs. Edit it: dotfiles
-## rewrites only the ## lines, and adds a section this list is missing.
+  text="## Which sections of ${plugin:-dotfiles} this machine installs. \`make config\` is a
+## screen for it. Or edit it here: dotfiles rewrites only the ## lines, and adds a
+## section this list is missing.
 ##
 ##   name     on
 ##   # name   off
 ##   *        a section added to ${plugin:-dotfiles} later arrives on. Make it \"# *\" and
-##            it arrives off.
+##            it arrives off. At a terminal, \`make install\` asks first.
 ##
 ## To skip a section, comment its line out. DELETING THE LINE DOES NOT SKIP IT:
 ## the name comes back, on or off as the * line says."
@@ -129,6 +159,7 @@ machine_sync_sections() {
 ## \`make install <name>\` installs a section even when it is off here."
 
   _machine_write "$file" "$text"$'\n\n'"$own" || return 0
+  [[ -z "$on$off" ]] || return 0
   if (( ! had )); then
     echo "  ➡️  wrote ${file/#$HOME/\~}: every section is on"
   elif [[ -n "$added" ]]; then
@@ -137,12 +168,18 @@ machine_sync_sections() {
 }
 
 # No names to add: which plugins exist is nowhere but in this file, because the
-# list names private repos and this repo is public.
+# list names private repos and this repo is public. <on>, <off> and <add>, whole
+# lines, are the picker's answers.
+#
+# machine_sync_plugins <plugins file> [on] [off] [add]
 machine_sync_plugins() {
-  local file="$1" own text
+  local file="$1" on="${2:-}" off="${3:-}" add="${4:-}" own text
   own="$(_machine_own_lines "$file")"
+  [[ -z "$on$off" ]] || own="$(_machine_flip plugins_line "$own" "$on" "$off")"
+  [[ -z "$add" ]] || own+="${own:+$'\n'}$add"
   text="## The plugins this machine uses: other repos installed by dotfiles' engine.
-## Edit it: dotfiles rewrites only the ## lines.
+## \`make config\` is a screen for it. Or edit it here: dotfiles rewrites only the
+## ## lines.
 ##
 ##   name   git-url   [clone dir]
 ##

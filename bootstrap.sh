@@ -20,6 +20,9 @@ set -euo pipefail
 # choose with no terminal, say where up front; later runs find the clone
 # through ~/.bashrc's link and ask nothing:
 #   curl ... | DOTFILES_DIR=~/src/dotfiles bash
+# Then, before it installs anything, it asks what this machine should get:
+# sections, and plugins (lib/picker.sh). Esc or Ctrl-C there stops it. With no
+# terminal it installs every section.
 # The clone can also be moved later: mv it, then `make install` from it.
 #
 # Pick a scope with DOTFILES_TARGET:
@@ -187,6 +190,22 @@ fi
 
 cd "$DOTFILES_DIR"
 
+# --- what to install -----------------------------------------------
+#
+# `make install` asks this too, but a plugin added on that screen can need the
+# login below, so it is asked here first. Then make has nothing left to ask but
+# which sections of a plugin it has just cloned. It gets the terminal as stdin to
+# ask on: the pipe from curl is empty by now.
+
+ASK=0
+if [[ "$TARGET" == install || "$TARGET" == link ]] && has_terminal; then
+  ASK=1
+  if [[ -f lib/picker.sh ]]; then
+    if bash -c 'source lib/picker.sh && picker_first_install'; then export DOTFILES_FIRST_INSTALL=1; fi
+    bash -c 'source lib/picker.sh && picker_ask_if_needed "save and $0" "$0ed"' "$TARGET" </dev/tty || exit
+  fi
+fi
+
 # --- a login, only for a machine that asked for a private plugin ---------
 #
 # The one sign-in this script can need, and only when the machine asked for it:
@@ -250,7 +269,7 @@ fi
 # we know, or the name of a section in the manifest.
 case "$TARGET" in
   install|link)
-    make "$TARGET"
+    if (( ASK )); then make "$TARGET" </dev/tty; else make "$TARGET"; fi
     ;;
   *)
     if ! grep -qE "^\[$TARGET\]" deps.conf; then
