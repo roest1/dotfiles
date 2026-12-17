@@ -10,3 +10,6 @@
 [submodule "tui/font"]
 	path = tui/theme
 	url = https://github.com/roest1/theme-tui.git
+[submodule "tui/services"]
+	path = tui/services
+	url = https://github.com/roest1/services-tui.git

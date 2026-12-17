@@ -173,7 +173,7 @@ rule makes on purpose: the distro's security stream is tier 1's screen.
 | Lane | Screened by | State |
 | --- | --- | --- |
 | `nvim/lsp-servers/yarn.lock` (bun's tree, regenerated) | Dependabot | working — see `.github/dependabot.yml` |
-| the TUIs' `Cargo.lock` | Dependabot, in roest1/theme-tui and roest1/github-tui | working, monthly version PRs there |
+| the TUIs' `Cargo.lock` | Dependabot, in roest1/theme-tui, roest1/github-tui and roest1/services-tui | working, monthly version PRs there |
 | GitHub Actions | Dependabot | working |
 | `mise.toml` / `mise.lock` | Renovate (`renovate.json`), version bumps only | configured; needs the Renovate GitHub app on the repo. No advisory database covers these as CLI tools |
 | distro packages | the distro | `dnf updateinfo --security` / `apt list --upgradable` |
