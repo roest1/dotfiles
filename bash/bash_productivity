@@ -932,7 +932,13 @@ pw() { # pw [text]: pick a password command and run it; a single match runs at o
     # --filter and not --select-1, which opens the terminal even for a single match
     pick=$(printf '%s\n' "${cmds[@]}" | fzf --filter="$*") || return
     if [[ $pick == *$'\n'* ]]; then
-        pick=$(printf '%s\n' "${cmds[@]}" | fzf --prompt='password> ' --query="$*") || return
+        # Keys like nvim: j and k move, / searches, Esc leaves the search and then the list.
+        # Any other letter is cleared as it is typed. --no-input would say that in one
+        # flag, but it needs fzf 0.59 and RHEL has 0.58.
+        pick=$(printf '%s\n' "${cmds[@]}" | fzf --prompt='password> ' --query="$*" \
+            --bind 'j:down,k:up,change:clear-query' \
+            --bind '/:unbind(j,k,/,change)+change-prompt(/)' \
+            --bind 'esc:transform:[ "$FZF_PROMPT" = / ] && echo "rebind(j,k,/,change)+clear-query+change-prompt(password> )" || echo abort') || return
     fi
     "$pick"
 }
@@ -1124,7 +1130,10 @@ HELP
 pw — copy a password from the desktop keyring
 
   pw          Pick one from a list
-  pw vpn      Start with "vpn" typed; a single match is copied at once
+  pw vpn      Only what matches "vpn"; a single match is copied at once
+
+  In the list: j and k move, Enter copies, / searches, Esc leaves the search
+  and then the list.
 
   The list is every command in ~/.bash_local that calls _copy_secret:
 

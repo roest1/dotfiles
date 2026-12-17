@@ -193,10 +193,11 @@ Python upgrade broke.
   `gh` and shared helpers). An interactive screen growing back into `bash_github` is drift;
   screens are Rust TUIs. History: roest1/github-tui's
   [`docs/decisions/github-tui.md`](https://github.com/roest1/github-tui/blob/main/docs/decisions/github-tui.md).
-- **There are no interactive fzf commands left**, and fzf has no version floor. Only fzf's
-  own Ctrl+R / Ctrl+F / Alt+C remain. Don't add a floor back without a caller that needs it:
-  a floor cannot fail safe. If an fzf screen is ever wanted again, restore the menu
-  wrappers *and* their CI row from git history together.
+- **`pw` is the only interactive fzf command left**, and fzf has no version floor, so `pw`
+  uses nothing newer than RHEL's 0.58. The rest is fzf's own Ctrl+R / Ctrl+F / Alt+C. Don't
+  add a floor back without a caller that needs it: a floor cannot fail safe. If a second
+  fzf screen is ever wanted, restore the menu wrappers *and* their CI row from git history
+  together.
 - **Pruning is measured, and the measurements live in `$HOME`.** `~/.bash_history`
   (dated, appended every prompt) and `~/.local/state/nvim/keymap-usage.json`
   (`:KeymapUsage`). `tools/usage.sh` prints both, zeros first. Never add a log inside the
