@@ -232,6 +232,61 @@ pw_run "$cmds; pw vpn";  is "pw runs a single match at once" "$OUT" "Copied a-vp
 pw_run "$cmds; pw other"; fails "pw offers only password commands"
 pw_run "pw";             has "pw with no commands says how to add one" "$OUT" "bash_local.example"
 
+# pw_keys <pw command line> <key>...: the list on a real terminal, a key at a time.
+cat >"$TMP/keys.py" <<'PY'
+import fcntl, os, pty, re, select, struct, sys, termios, time
+# fzf asks the terminal these as it starts, and loses keys until each has its answer.
+ASKS = re.compile(rb"\x1b\[6n|\x1b\[\?(\d+)\$p")
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", "-c", sys.argv[1]])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+def drain(quiet, limit):
+    """Read until nothing came for `quiet` seconds. False once the program is gone."""
+    end = last = time.monotonic()
+    end += limit
+    seen = False
+    while time.monotonic() < end and not (seen and time.monotonic() - last > quiet):
+        if select.select([fd], [], [], 0.05)[0]:
+            try:
+                data = os.read(fd, 65536)
+            except OSError:
+                return False
+            if not data:
+                return False
+            for ask in ASKS.finditer(data):
+                os.write(fd, b"\x1b[?%s;2$y" % ask[1] if ask[1] else b"\x1b[1;1R")
+            seen, last = True, time.monotonic()
+    return True
+alive = drain(0.5, 15)
+for key in sys.argv[2:]:
+    if not alive:
+        break
+    os.write(fd, {"enter": b"\r", "esc": b"\x1b"}.get(key, key.encode()))
+    alive = drain(0.3, 1)
+if alive and drain(0.3, 3):
+    os.kill(pid, 9)
+    os.waitpid(pid, 0)
+    sys.exit(124)
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+PY
+pw_keys() {
+  local line="$1"; shift
+  rm -f "$P/picked"; RC=0
+  TERM=xterm-256color FZF_DEFAULT_OPTS='' python3 "$TMP/keys.py" "source '$ROOT/bash/bash_productivity'
+    _copy_secret() { echo \"\${FUNCNAME[1]}\" >'$P/picked'; }
+    a-vpn() { _copy_secret x; }; b-root() { _copy_secret x; }; c-vpn() { _copy_secret x; }; jk-mail() { _copy_secret x; }
+    $line" "$@" >/dev/null || RC=$?
+  PICKED="$(cat "$P/picked" 2>/dev/null || true)"
+}
+pw_keys pw j j k enter;           is "j and k move in pw's list" "$PICKED" b-root
+pw_keys pw v p n j enter;         is "another letter does nothing" "$PICKED" b-root
+pw_keys pw / j k enter;           is "after / they are search text" "$PICKED" jk-mail
+pw_keys pw / v p esc j enter;     is "Esc leaves the search, with the whole list back" "$PICKED" b-root
+pw_keys "pw vpn" j enter;         is "pw vpn moves among the matches only" "$PICKED" c-vpn
+pw_keys pw esc;                   is "Esc in the list copies nothing" "$RC:$PICKED" "130:"
+pw_keys pw / v esc esc;           is "nor does Esc twice from a search" "$RC:$PICKED" "130:"
+
 # ── findword ─────────────────────────────────────────────────────────────────
 echo "findword"
 W="$TMP/w"; mkdir -p "$W/src" "$W/dist" "$W/cov" "$W/node_modules"
