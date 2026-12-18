@@ -643,11 +643,12 @@ status_nvim_plugins() {
 status_updates() {
   local line n=0
   while IFS= read -r line; do
-    [[ "$line" == *": git "* ]] || continue
+    # A clone's line; the nvim plugins line ends in a make command too.
+    [[ "$line" == *" behind "*": make "* ]] || continue
     n=$(( n + 1 ))
     line="${line#⬇}"; line="${line#"${line%%[![:space:]]*}"}"
-    _st_line "$MARK_WARN" "${line%%: git *}"
-    _st_warn "clone behind" "${line%%: git *}" "git ${line#*: git }"
+    _st_line "$MARK_WARN" "${line%%: make *}"
+    _st_warn "clone behind" "${line%%: make *}" "make ${line#*: make }"
   done < <("$MANIFEST_ROOT/git-autofetch/git-autofetch" --report 2>/dev/null)
   (( n )) || _st_line "$MARK_OK" "clones are up to date with what was last fetched"
 }

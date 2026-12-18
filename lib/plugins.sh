@@ -52,13 +52,21 @@ plugins_line() {
   if [[ "$line" == '#'* ]]; then LINE_OFF=1 line="${line#\#}"; fi
   read -r LINE_NAME LINE_URL LINE_DIR extra <<<"${line%%#*}"
   [[ -n "$LINE_NAME" ]] || return 1
-  if [[ -z "$LINE_URL" || -n "$extra" || ! "$LINE_NAME" =~ ^[A-Za-z0-9_-]+$ ]] ||
+  if [[ -z "$LINE_URL" || -n "$extra" ]] || ! plugins_is_name "$LINE_NAME" ||
     { (( LINE_OFF )) && ! plugins_is_url "$LINE_URL"; }; then
     LINE_NAME=""
     return $(( LINE_OFF ? 1 : 2 ))
   fi
   LINE_DIR="${LINE_DIR:-$DOTFILES_PLUGIN_HOME/$LINE_NAME}"
   LINE_DIR="${LINE_DIR/#\~/$HOME}"
+}
+
+# A name is a file name twice over: sections.<name> beside the plugins file, and
+# the clone's default directory. So letters, digits, `.`, `-` and `_`, as repo
+# names are (`.github`), but never `.` or `..`, which would name the directory
+# itself or its parent.
+plugins_is_name() {
+  [[ "$1" =~ ^[A-Za-z0-9._-]+$ && "$1" != . && "$1" != .. ]]
 }
 
 # ssh://, https:// and the like, user@host:path, host:path with a host from
@@ -85,7 +93,7 @@ plugins_list() {
 }
 
 # Clone what is missing. Never pulls: `make install` does not pull this repo
-# either, and updating is a separate, deliberate step.
+# either, and updating is a separate, deliberate step (`make update`, lib/update.sh).
 #
 # `early` is lib/picker.sh's, which clones before the install so it can ask which
 # of the plugin's sections to run. It writes no sections file, because that is the

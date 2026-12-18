@@ -2354,6 +2354,11 @@ jobs:
             || { echo "a repo mid-merge was not skipped"; exit 1; }
           echo "ok: fetched without moving HEAD, reported the plugin, pruned without deleting a branch, skipped the busy repo"
 
+      # The pull git-autofetch never does: forward only, local work kept, a
+      # pushed branch never rewritten, a busy clone left alone.
+      - name: make update moves clones forward without losing work
+        run: ./tools/test-update.sh
+
   # ── The one required check ─────────────────────────────────────────────────
   # main-ci requires only this job, so adding or renaming a job cannot desync
   # the ruleset. `if: always()`: a skipped required check counts as passing.

@@ -406,10 +406,10 @@ _picker_add() {
           0)
             plugins_is_url "$value" || { P_NOTE="That is not a git url. Like git@github.com:you/repo.git"; continue; }
             value="${value%/}" value="${value##*[/:]}" value="${value%.git}"
-            P_FIELDS[1]="${value//[!A-Za-z0-9_-]/-}"
+            P_FIELDS[1]="${value//[!A-Za-z0-9._-]/-}"
             ;;
           1)
-            [[ "$value" =~ ^[A-Za-z0-9_-]+$ ]] || { P_NOTE="Letters, digits, - and _ only"; continue; }
+            plugins_is_name "$value" || { P_NOTE="Letters, digits, ., - and _ only"; continue; }
             ! _picker_has_plugin "$value" || { P_NOTE="There is a plugin with that name already"; continue; }
             P_FIELDS[2]="${DOTFILES_PLUGIN_HOME/#$HOME/\~}/$value"
             ;;

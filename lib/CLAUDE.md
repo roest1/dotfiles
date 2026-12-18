@@ -7,7 +7,8 @@ provider to an installer and walks `||` chains, `pkg.sh` is the only implementat
 (`~/.local/state/dotfiles/install.log`), output classifier (`❌`/`⚠️`/changes), and pinned
 final panels, `run.sh` runs sections (`run_install`, `run_tools`, `run_check`), `status.sh`
 compares the machine with the manifest, `plugins.sh` runs other repos through the same
-engine, `submodules.sh` checks out submodules that are not checked out (for `install.sh`
+engine, `update.sh` pulls this clone and its plugins forward for `make update` and names them
+for `git-autofetch`, `submodules.sh` checks out submodules that are not checked out (for `install.sh`
 and the `post-merge` hook), `nvim_plugins.sh` compares the installed nvim plugins with
 their lockfile (for `status.sh` and `git-autofetch --report`), `machine.sh` keeps the
 files in `~/.config/dotfiles` complete (tests: `tools/test-machine.sh`), `picker.sh` is the screen that asks what goes in them
