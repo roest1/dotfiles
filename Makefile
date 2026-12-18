@@ -159,6 +159,15 @@ status: ## Sync status: is the machine what deps.conf says? (declared vs. actual
 	$(if $(ARGS),:,( $(PLUGINS) plugins_run status ) || true); \
 	status_render || true
 
+# Pulls this clone and every plugin forward without losing work (the rules are
+# in lib/update.sh), then installs. The install is a second make, so it runs the
+# Makefile the pull just brought in. It runs even when a clone could not move:
+# the others still get installed, and the exit code says one failed.
+update: ## Pull this clone and its plugins forward, keeping local work, then install
+	@source "$(DOTFILES_DIR)/lib/update.sh"; update_all; rc=$$?; \
+	$(MAKE) --no-print-directory -C "$(DOTFILES_DIR)" install || exit; \
+	exit $$rc
+
 plugins: ## Clone + install the plugins in ~/.config/dotfiles/plugins
 	@$(PLUGINS) plugins_fetch && plugins_run install
 

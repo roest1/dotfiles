@@ -93,7 +93,7 @@ plugins_list() {
 }
 
 # Clone what is missing. Never pulls: `make install` does not pull this repo
-# either, and updating is a separate, deliberate step.
+# either, and updating is a separate, deliberate step (`make update`, lib/update.sh).
 #
 # `early` is lib/picker.sh's, which clones before the install so it can ask which
 # of the plugin's sections to run. It writes no sections file, because that is the

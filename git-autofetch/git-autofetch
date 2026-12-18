@@ -28,17 +28,11 @@ case ${1:-} in
   *) echo "usage: git-autofetch [--dry-run|--report]" >&2; exit 2 ;;
 esac
 
-# The repos whose updates reach this machine through `make install`: this clone
-# and each plugin clone. lib/plugins.sh owns the plugins file's format.
-managed_repos() {
-  echo "$DOTFILES_CORE"
-  # shellcheck source=../lib/plugins.sh
-  source "$DOTFILES_CORE/lib/plugins.sh"
-  local dir
-  while IFS=$'\t' read -r _ _ dir; do
-    [[ -d $dir/.git ]] && echo "$dir"
-  done < <(plugins_list 2>/dev/null)
-}
+# The repos whose updates reach this machine through `make install` (this clone
+# and each plugin clone), and which of them git is busy in: lib/update.sh's, so
+# what this reports and what `make update` moves are the same list.
+# shellcheck source=../lib/update.sh
+source "$DOTFILES_CORE/lib/update.sh"
 
 if [[ $mode == report ]]; then
   while IFS= read -r repo; do
@@ -46,9 +40,9 @@ if [[ $mode == report ]]; then
     up=$(git -C "$repo" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null) || continue
     n=$(git -C "$repo" rev-list --count "HEAD..@{upstream}" 2>/dev/null) || continue
     (( n > 0 )) || continue
-    printf '⬇  %s is %d commit(s) behind %s: git -C %s pull && make -C %s install\n' \
-      "${repo/#$HOME/\~}" "$n" "$up" "${repo/#$HOME/\~}" "${DOTFILES_CORE/#$HOME/\~}"
-  done < <(managed_repos)
+    printf '⬇  %s is %d commit(s) behind %s: make -C %s update\n' \
+      "${repo/#$HOME/\~}" "$n" "$up" "${DOTFILES_CORE/#$HOME/\~}"
+  done < <(update_repos)
 
   # The other half of "behind": a pull that moved nvim-pack-lock.json changed no
   # plugin. Only where nvim runs this clone's config; elsewhere they are not ours.
@@ -71,15 +65,8 @@ if [[ -z ${SSH_AUTH_SOCK:-} && -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/gcr/ssh ]];
   export SSH_AUTH_SOCK=${XDG_RUNTIME_DIR:-/run/user/$UID}/gcr/ssh
 fi
 
-busy_reason() { # prints why a repo should be left alone, if anything
-  local repo=$1 f
-  for f in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
-    [[ -e $(git -C "$repo" rev-parse --path-format=absolute --git-path "$f") ]] && { echo "$f in progress"; return; }
-  done
-}
-
 all_repos() {
-  managed_repos
+  update_repos
   [[ -d $root ]] && find "$root" -maxdepth 4 -name .git -prune -printf '%h\n'
 }
 
@@ -89,7 +76,7 @@ while IFS= read -r repo; do
   if [[ -z $(git -C "$repo" remote) ]]; then
     echo "skip  $name (no remotes)"; ((skipped++)); continue
   fi
-  reason=$(busy_reason "$repo")
+  reason=$(update_busy "$repo")
   if [[ -n $reason ]]; then
     echo "skip  $name ($reason)"; ((skipped++)); continue
   fi

@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ─── Tests for lib/update.sh ─────────────────────────────────────────────────
+#
+# `make update` moves people's clones, so most of this is about what it must NOT
+# do: lose an uncommitted change or a commit not pushed, rewrite a branch that is
+# on the remote, or leave a clone mid-rebase. Scratch repos, no network. update_all
+# is not run here: it would pull this very clone. Each case calls update_repo on
+# one scratch clone instead.
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+PASS=0
+FAIL=0
+ok()   { echo "  ok: $1"; PASS=$(( PASS + 1 )); }
+fail() { echo "  FAIL: $1" >&2; [[ -z "${2:-}" ]] || sed 's/^/      | /' <<<"$2" >&2; FAIL=$(( FAIL + 1 )); }
+# is <name> <got> <want>
+is() { if [[ "$2" == "$3" ]]; then ok "$1"; else fail "$1" "got:  $2"$'\n'"want: $3"; fi; }
+# has <name> <text> <string>
+has() { if [[ "$2" == *"$3"* ]]; then ok "$1"; else fail "$1" "$2"; fi; }
+
+unset XDG_CONFIG_HOME XDG_DATA_HOME DOTFILES_PLUGINS_FILE
+export HOME="$TMP/home"; mkdir -p "$HOME"
+export GIT_CONFIG_GLOBAL="$TMP/gitconfig" GIT_CONFIG_NOSYSTEM=1
+git config --global user.name test
+git config --global user.email test@example.invalid
+git config --global init.defaultBranch main
+git config --global advice.detachedHead false
+
+# A gh that answers whatever GH_STATE says.
+mkdir -p "$TMP/bin"
+printf '#!/usr/bin/env bash\necho "${GH_STATE:-}"\n' >"$TMP/bin/gh"
+chmod +x "$TMP/bin/gh"
+export UPDATE_GH="$TMP/bin/gh"
+
+# run <function> [args]: its output and exit code, as update.sh has them.
+run() { bash -c 'source "$1/lib/update.sh"; shift; "$@"' _ "$ROOT" "$@" 2>&1; }
+# update: the same, never stopping this script, so a case that should have
+# succeeded fails on its own assertion, with a name, instead of on set -e.
+update() { run "$@" || true; }
+head_of() { git -C "$1" rev-parse "${2:-HEAD}"; }
+
+# new <name>: a remote with one commit, a clone `w` that pushes to it, and the
+# clone under test `c`. Sets R to the case's directory.
+new() {
+  R="$TMP/$1"; mkdir -p "$R"
+  git init -q --bare "$R/o.git"
+  git clone -q "$R/o.git" "$R/w" 2>/dev/null
+  echo one >"$R/w/f"; echo x >"$R/w/g"
+  git -C "$R/w" add f g; git -C "$R/w" commit -qm one; git -C "$R/w" push -q origin main
+  git clone -q "$R/o.git" "$R/c"
+}
+# push <file> <text>: the remote moves on.
+push() { echo "$2" >"$R/w/$1"; git -C "$R/w" commit -qam "$2"; git -C "$R/w" push -q; }
+
+# ── Behind, nothing local: forward ───────────────────────────────────────────
+new behind; push f two
+out=$(update update_repo "$R/c")
+is "a clone behind moves to its upstream" "$(head_of "$R/c")" "$(head_of "$R/w")"
+has "and says how far" "$out" "moved forward 1 commit(s)"
+
+# ── Behind, with an uncommitted change the pull does not touch: kept ─────────
+new dirty-apart; push f two
+echo mine >"$R/c/g"
+update update_repo "$R/c" >/dev/null
+is "it moves forward" "$(head_of "$R/c")" "$(head_of "$R/w")"
+is "and the change is still there" "$(cat "$R/c/g")" "mine"
+
+# ── Behind, with an uncommitted change to a file the pull changes: refused ───
+new dirty-same; push f two
+before=$(head_of "$R/c")
+echo mine >"$R/c/f"
+out=$(run update_repo "$R/c") && rc=0 || rc=$?
+is "the clone does not move" "$(head_of "$R/c")" "$before"
+is "the change is still there" "$(cat "$R/c/f")" "mine"
+is "and it counts as a failure" "$rc" "1"
+
+# ── Commits not pushed, remote moved, tree clean: replayed on top ────────────
+new diverged; push f two
+echo local >"$R/c/g"; git -C "$R/c" commit -qam local
+update update_repo "$R/c" >/dev/null
+is "the upstream is under the local commit" "$(head_of "$R/c" HEAD~1)" "$(head_of "$R/w")"
+is "the local commit is still the tip" "$(git -C "$R/c" log -1 --format=%s)" "local"
+
+# ── The same with an uncommitted change: left alone ──────────────────────────
+new diverged-dirty; push f two
+echo local >"$R/c/g"; git -C "$R/c" commit -qam local
+echo mine >"$R/c/g"
+before=$(head_of "$R/c")
+out=$(update update_repo "$R/c")
+is "the clone does not move" "$(head_of "$R/c")" "$before"
+has "and says why" "$out" "left as it was"
+
+# ── Commits not pushed that conflict: aborted, as it was ─────────────────────
+new conflict; push f two
+echo local >"$R/c/f"; git -C "$R/c" commit -qam local
+before=$(head_of "$R/c")
+update update_repo "$R/c" >/dev/null
+is "the clone does not move" "$(head_of "$R/c")" "$before"
+if [[ -d "$R/c/.git/rebase-merge" || -d "$R/c/.git/rebase-apply" ]]; then
+  fail "no rebase is left in progress"
+else
+  ok "no rebase is left in progress"
+fi
+
+# ── A branch behind the default branch: named, never rebased ─────────────────
+new stacked
+git -C "$R/c" switch -qc feature; echo feat >"$R/c/g"; git -C "$R/c" commit -qam feat
+git -C "$R/c" push -qu origin feature 2>/dev/null
+push f two
+before=$(head_of "$R/c")
+out=$(update update_repo "$R/c")
+is "the branch is not rebased" "$(head_of "$R/c")" "$before"
+has "it says how far behind main it is" "$out" "feature is 1 commit(s) behind origin/main"
+
+# ── A branch whose upstream is gone ──────────────────────────────────────────
+new gone
+git -C "$R/c" switch -qc shipped; echo feat >"$R/c/g"; git -C "$R/c" commit -qam feat
+git -C "$R/c" push -qu origin shipped 2>/dev/null
+git -C "$R/w" pull -q origin shipped; git -C "$R/w" push -q origin main
+git -C "$R/w" push -q origin :shipped
+out=$(GH_STATE=OPEN update update_repo "$R/c")
+is "not merged: it stays on the branch" "$(git -C "$R/c" branch --show-current)" "shipped"
+has "and says so" "$out" "its pull request is open, not merged"
+out=$(GH_STATE='' update update_repo "$R/c")
+has "gh with no answer: it stays, and says gh could not tell" "$out" "gh could not say"
+out=$(GH_STATE=MERGED update update_repo "$R/c")
+is "merged: it switches to main" "$(git -C "$R/c" branch --show-current)" "main"
+is "main is the remote's" "$(head_of "$R/c")" "$(head_of "$R/w")"
+git -C "$R/c" rev-parse -q --verify refs/heads/shipped >/dev/null \
+  && ok "the merged branch is kept" || fail "the merged branch is kept"
+
+# ── Busy, or on no branch: skipped ───────────────────────────────────────────
+new busy; push f two
+before=$(head_of "$R/c")
+touch "$R/c/.git/MERGE_HEAD"
+out=$(update update_repo "$R/c")
+is "a clone mid-merge does not move" "$(head_of "$R/c")" "$before"
+has "and says why" "$out" "MERGE_HEAD in progress"
+new detached; push f two
+git -C "$R/c" switch -q --detach
+before=$(head_of "$R/c")
+out=$(update update_repo "$R/c")
+is "a detached clone does not move" "$(head_of "$R/c")" "$before"
+has "and says why" "$out" "on no branch"
+
+# ── Which repos: this clone and each plugin clone ────────────────────────────
+new plugin
+printf '.github  file://%s/o.git  %s/c\n# off  file://%s/o.git  %s/off\n' "$R" "$R" "$R" "$R" >"$TMP/plugins"
+out=$(DOTFILES_PLUGINS_FILE="$TMP/plugins" update update_repos)
+is "update_repos is this clone, then the plugin named .github" "$out" "$ROOT"$'\n'"$R/c"
+
+# ── Plugin names ─────────────────────────────────────────────────────────────
+for name in .github a.b x_y-z; do
+  run plugins_is_name "$name" >/dev/null && ok "'$name' is a name" || fail "'$name' is a name"
+done
+for name in . .. a/b ""; do
+  run plugins_is_name "$name" >/dev/null && fail "'$name' is not a name" || ok "'$name' is not a name"
+done
+
+echo ""
+echo "$PASS passed, $FAIL failed"
+(( FAIL == 0 ))
