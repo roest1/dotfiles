@@ -46,6 +46,7 @@ FONTS=(
   '0xProto Nerd Font'
   'JetBrainsMono Nerd Font'
   'IosevkaTerm Nerd Font'
+  'Hack Nerd Font'
   'Science Gothic'
 )
 if [[ -x "$HERE/fonts/install.sh" ]]; then
