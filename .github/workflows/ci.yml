@@ -158,7 +158,7 @@ jobs:
           fail=0
           # Throwaway HOME: the target list includes `link`.
           tmphome=$(mktemp -d); export HOME="$tmphome"
-          for t in help sections status check test sync link lint; do
+          for t in help status check test sync link lint; do
             if make $t 2>&1 | grep -qE "warning: (overriding|ignoring old) recipe"; then
               echo "make $t triggers a recipe override"; fail=1
             fi
@@ -331,7 +331,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp=$(mktemp -d)
-          make sections | sed 's/^wezterm$/# wezterm/' > "$tmp/sections"
+          bash -c 'source lib/manifest.sh && manifest_sections' | sed 's/^wezterm$/# wezterm/' > "$tmp/sections"
           fail=0
 
           out=$(DOTFILES_SECTIONS_FILE=$tmp/sections make status 2>&1)

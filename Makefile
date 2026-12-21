@@ -7,15 +7,15 @@
 # does not know what a "bash" or an "nvim" is; it reads sections from the
 # manifest. Adding a program means adding a section there, not editing here.
 #
-#   make install              pull this clone and its plugins, then install
-#                             everything enabled in deps.conf
-#   make install nvim         pull this clone, then one section (repeatable)
-#   make link                 symlinks only — no sudo, no network
 #   make config               choose this machine's sections and plugins
-#   make check                verify what's enabled is actually present
+#   make install              pull this clone and its plugins, then install
+#                             what config chose; also how a machine updates
+#   make install nvim         pull this clone, then one section (repeatable)
+#   make status               is this machine what deps.conf says?
 #
-# To skip a tool, comment it out in deps.conf. There is no flag. To skip a section
-# on one machine, `make config`.
+# Every other target is one step of install on its own, or work on this repo:
+# `make help` lists them. To skip a tool everywhere, comment it out in
+# deps.conf. There is no flag. To skip a section on one machine, `make config`.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -26,7 +26,6 @@ SHELL := /bin/bash
 # cargo, bun, uv or mise.
 export PATH := $(HOME)/.local/bin:$(HOME)/.local/share/mise/shims:$(HOME)/.cargo/bin:$(HOME)/.bun/bin:$(HOME)/.dotnet/tools:$(PATH)
 
-UNAME := $(shell uname -s)
 # make's own functions split their argument on whitespace, so $(abspath) and
 # $(dir) cannot survive a path with a space in it: every later
 # $(DOTFILES_DIR)/lib/... would resolve to /lib/... and `make help` would die
@@ -52,8 +51,8 @@ SECTIONS := $(shell bash -c 'source "$(DOTFILES_DIR)/lib/manifest.sh" && manifes
 # not targets, so they get a no-op rule to stop make complaining.
 #
 # This MUST be an allowlist of real section names, not a blocklist of known
-# targets: with filter-out, every goal that wasn't listed — help, sync, shell,
-# update, sections — got a stub rule that silently overrode the real one, which
+# targets: with filter-out, every goal that wasn't listed — help, sync, status
+# — got a stub rule that silently overrode the real one, which
 # is why `make help` printed "overriding recipe for target 'help'".
 ARGS := $(filter $(SECTIONS),$(MAKECMDGOALS))
 $(eval $(ARGS):;@:)
@@ -70,36 +69,38 @@ $(eval $(ARGS):;@:)
 #
 # CI asserts this list stays complete, because the failure is invisible until
 # a path happens to share a target's name.
-.PHONY: help install link check status plugins lint sync prune test shell sections config mise-lock media $(SECTIONS)
+.PHONY: help install link check status plugins lint sync prune test config mise-lock media $(SECTIONS)
 
+# `## text` after a target lists it with the commands a user runs (config,
+# install, status); `##step` with the steps install runs, for running one alone;
+# `##dev` with work on this repo. No `##` keeps it out of the list. Each group
+# keeps this file's order.
+#
 # One recipe line, not twelve, because lib/sgr.sh has to be sourced in the same
 # shell that uses it — make runs each recipe line in its own.
 #
-# The escapes sit OUTSIDE awk's format specifiers, so %-12s still pads the
-# target name alone and the columns land exactly where they did before. They
-# are also empty unless stdout is a WezTerm terminal; see lib/sgr.sh.
-help: ## Show this help
+# The escapes sit OUTSIDE awk's format specifiers, so the width w still pads
+# the target name alone. They are also empty unless stdout is a WezTerm terminal;
+# see lib/sgr.sh.
+help:
 	@source "$(DOTFILES_DIR)/lib/sgr.sh"; \
 	source "$(DOTFILES_DIR)/lib/tty.sh"; \
 	body=$$( \
 	  echo ""; \
-	  awk -v b="$$SG_B" -v r="$$SG_R" -v o="$$SG_OFF" \
-	      'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ \
-	       {printf "  %smake %-12s%s %s%s\n", b, $$1, r, $$2, o}' $(MAKEFILE_LIST); \
-	  echo ""; \
-	  printf "  %sSections (from deps.conf):%s %s\n" "$$SG_B" "$$SG_OFF" "$(SECTIONS)"; \
-	  printf "%s    make install nvim        install just that section%s\n" "$$SG" "$$SG_OFF"; \
-	  printf "%s    make link bash           link just that section's config%s\n" "$$SG" "$$SG_OFF"; \
-	  printf "%s    make check nvim          verify just that section%s\n" "$$SG" "$$SG_OFF"; \
-	  echo ""; \
-	  printf "%s  To skip a single tool, comment it out in deps.conf.%s\n" "$$SG" "$$SG_OFF"; \
-	  printf "%s  To choose this machine's sections and plugins: make config%s\n" "$$SG" "$$SG_OFF" \
+	  awk -v b="$$SG_B" -v r="$$SG_R" -v o="$$SG_OFF" -v g="$$SG" \
+	      'BEGIN { FS = ":.*##"; w = 13 } /^[a-zA-Z_-]+:.*##/ { \
+	         k = "main"; d = $$2; \
+	         if (match(d, /^(step|dev) /)) { k = substr(d, 1, RLENGTH - 1); d = substr(d, RLENGTH + 1) } \
+	         sub(/^ /, "", d); \
+	         rows[k] = rows[k] sprintf("  %smake %-" w "s%s %s%s\n", b, $$1, r, d, o) } \
+	       END { \
+	         printf "%s", rows["main"]; \
+	         printf "%s%" w + 8 "s%s%s\n", g, "", "One section: make install nvim, make status nvim", o; \
+	         printf "\n  %sOne step of install, on its own%s\n%s", b, o, rows["step"]; \
+	         printf "\n  %sWorking on this repo%s\n%s", b, o, rows["dev"] }' $(MAKEFILE_LIST) \
 	); \
 	echo ""; \
-	tty_banner "$$SG_B" "$$SG_OFF" "dotfiles — $(UNAME)" "$$body"
-
-sections: ## List sections declared in deps.conf
-	@echo "$(SECTIONS)" | tr ' ' '\n'
+	tty_banner "$$SG_B" "$$SG_OFF" "dotfiles" "$$body"
 
 # The files in ~/.config/dotfiles: which sections and plugins this machine has,
 # and its fonts and colors. Adds what is new in the repo and keeps every line of
@@ -130,7 +131,7 @@ PICKER := source "$(DOTFILES_DIR)/lib/picker.sh" &&
 #
 # The question of what to install comes before all of it, and stopping there stops
 # everything: hence one shell, and the `exit`.
-install: ## Pull, link config + install tools (optionally: make install <section>...)
+install: ## Pull, then link and install what config chose
 	@if [ -z "$${DOTFILES_PULL_REPORT+set}" ]; then \
 	  report=$$(mktemp); \
 	  ( source "$(DOTFILES_DIR)/lib/update.sh" && $(if $(ARGS),update_repo "$(DOTFILES_DIR)",update_all) ) | tee "$$report"; \
@@ -148,12 +149,12 @@ install: ## Pull, link config + install tools (optionally: make install <section
 	[ "$$first" = 0 ] || ( $(PICKER) picker_offer_theme ); \
 	exit $$rc
 
-link: ## Symlink config only — no sudo, no network, nothing installed
+link: ##step Symlinks only: no sudo, no network
 	@$(if $(ARGS),:,$(PICKER) picker_link)
 	@bash "$(DOTFILES_DIR)/install.sh" $(ARGS)
 	@$(if $(ARGS),:,$(PLUGINS) plugins_run link || true)
 
-check: ## Verify enabled tools are present (optionally: make check <section>...)
+check: ##dev Is each enabled command on PATH?
 	@source "$(DOTFILES_DIR)/lib/run.sh" && run_check $(ARGS) || true
 	@$(if $(ARGS),:,$(PLUGINS) plugins_run check || true)
 
@@ -163,7 +164,7 @@ check: ## Verify enabled tools are present (optionally: make check <section>...)
 #   ⚠  it is, and something still needs you: a bypassed pin, a clone behind
 #   ·  worth knowing, nothing to fix
 # Name a section, or set VERBOSE=1, to see every link and tool in it.
-status: ## Sync status: is the machine what deps.conf says? (declared vs. actual)
+status: ## Is this machine what deps.conf says?
 	@source "$(DOTFILES_DIR)/lib/status.sh"; \
 	status_ui_init; \
 	trap 'status_ui_cleanup' EXIT; \
@@ -171,16 +172,16 @@ status: ## Sync status: is the machine what deps.conf says? (declared vs. actual
 	$(if $(ARGS),:,( $(PLUGINS) plugins_run status ) || true); \
 	status_render || true
 
-plugins: ## Clone + install the plugins in ~/.config/dotfiles/plugins
+plugins: ##step Clone and install the plugins, not this repo
 	@$(PLUGINS) plugins_fetch && plugins_run install
 
 # No file list here either — tools/lint.sh holds it, and .githooks/pre-commit
 # and the CI job call the same script. This is the whole-tree sweep, which is
 # what CI runs; the hook passes only what is staged.
-lint: ## Run shellcheck over every shell source (same check CI runs)
+lint: ##dev shellcheck over every shell source, as CI runs it
 	@bash "$(DOTFILES_DIR)/tools/lint.sh"
 
-sync: ## Install/update nvim plugins + parsers (headless)
+sync: ##step Put nvim plugins on their pinned commits, build parsers
 	@$(MAKE) -C "$(DOTFILES_DIR)/nvim" sync
 
 # `mise prune` is two unrelated jobs behind one name: it prunes tracked
@@ -190,7 +191,7 @@ sync: ## Install/update nvim plugins + parsers (headless)
 # half, prints "pruned configuration links", removes nothing, and looks like it
 # worked. That is not a flag worth remembering under pressure, so it lives here
 # instead. Shows what will go, then does it.
-prune: ## Remove superseded mise tool versions (shows them first)
+prune: ##dev Remove superseded mise tool versions (shows them first)
 	@command -v mise >/dev/null 2>&1 || { echo "mise not installed — nothing to prune"; exit 0; }
 	@if [ -z "$$(mise ls --prunable 2>/dev/null)" ]; then \
 		echo "no superseded mise versions"; \
@@ -204,15 +205,15 @@ prune: ## Remove superseded mise tool versions (shows them first)
 # turns them into a checksummed, per-platform lockfile. Same arrangement as
 # nvim/lsp-servers: one authored file, one generated file, CI asserting both
 # still agree. Run after adding or removing a mise-provided tool, or to bump.
-mise-lock: ## Regenerate mise.toml from deps.conf and refresh mise.lock
+mise-lock: ##dev Regenerate mise.toml from deps.conf and refresh mise.lock
 	@bash "$(DOTFILES_DIR)/tools/gen-mise.sh"
 	@cd "$(DOTFILES_DIR)" && mise lock
 
 # Needs Xvfb, which deps.conf does not install; tools/media/record.sh says why.
-media: ## Record the demo clips (CLIPS="tabs nvim" for only those)
+media: ##dev Record the demo clips (CLIPS="tabs nvim" for only those)
 	@bash "$(DOTFILES_DIR)/tools/media/record.sh" $(CLIPS)
 
-test: ## Run the Lua unit tests (no plugins, no network)
+test: ##dev Lua unit tests, no plugins, no network
 	@command -v nvim >/dev/null 2>&1 || { echo "nvim not installed — skipping"; exit 0; }
 	@# Logs go to $TMPDIR: inside Claude's sandbox /tmp and ~/.local/state are
 	@# read-only, and nvim would drop its log in the working tree instead. -n: no
@@ -283,21 +284,4 @@ test: ## Run the Lua unit tests (no plugins, no network)
 		grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-lsp.txt" || { echo "lsp handshake failed"; exit 1; }; \
 	else \
 		echo "lsp servers not installed — skipping handshake test"; \
-	fi
-
-# --------------------------------------------------------------------------- #
-#  Misc                                                                        #
-# --------------------------------------------------------------------------- #
-
-# `sudo chsh`, not a bare `chsh`, which asks for the USER'S password through PAM:
-# a second prompt, beside the sudo one that everything else here uses.
-shell: ## Set default shell to bash
-	@current=$$(getent passwd $$USER 2>/dev/null | cut -d: -f7); \
-	if echo "$$current" | grep -q bash; then \
-		echo "Already using bash ($$current)"; \
-	else \
-		echo "Current shell: $$current"; \
-		echo "Switching default shell to /bin/bash (sudo):"; \
-		sudo chsh -s /bin/bash "$$USER"; \
-		echo "Done. Log out and back in to use bash."; \
 	fi
