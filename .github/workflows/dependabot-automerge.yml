@@ -61,5 +61,5 @@ jobs:
             esac
           done <<<"$files"
           echo "all files in PR #$PR are in the submodule allowlist:"
-          echo "$files" | sed 's/^/  /'
+          printf '  %s\n' "${files//$'\n'/$'\n  '}"
           gh pr merge --auto --merge "$PR" --repo "$REPO"

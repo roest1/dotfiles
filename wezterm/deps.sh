@@ -69,12 +69,14 @@ fi
 #   gh api repos/erweixin/RaTeX/releases/tags/v<version> \
 #     --jq '.assets[] | "\(.name) \(.digest)"'
 #
-# To update: change RATEX_VERSION and both hashes, and delete
-# ~/.local/bin/ratex-render so the next install replaces it. Nothing else here
-# notices a new release.
+# Renovate bumps RATEX_VERSION (renovate.json) and leaves the hashes; the
+# wezterm job in ci.yml fails until both match that release. Paste them from the
+# command above. A machine keeps its copy until ~/.local/bin/ratex-render is
+# deleted, so the next install replaces it.
 #
 # The archive holds three binaries. Only `render`, which writes PNGs, is
 # installed, under the name the plugin looks for.
+# renovate: datasource=github-releases depName=erweixin/RaTeX
 RATEX_VERSION="0.1.16"
 
 install_ratex() {

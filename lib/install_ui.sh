@@ -661,7 +661,7 @@ install_ui_section_has_notice() {
 _install_ui_is_marker() {
   local t="$1"
   case "$t" in
-    ✅*|⚠️*|⚠*|❌*|➡️*|➡*|⬆️*|⬆*|↷*|↩︎*|↩*|🔗*|\[*\]|---*|===*) return 0 ;;
+    ✅*|⚠️*|⚠*|❌*|➡️*|➡*|⬆️*|⬆*|⬇*|✓*|·*|↷*|↩︎*|↩*|🔗*|\[*\]|---*|===*) return 0 ;;
   esac
   return 1
 }
@@ -775,6 +775,14 @@ install_ui_classify_output() {
         rest="${rest#⬆}"
         rest="${rest#"${rest%%[![:space:]]*}"}"
         install_ui_record_change "$repo" "$section" "upgraded $rest"
+        INSTALL_STEP_HAD_CHANGE=1
+        ;;
+      # A clone that moved (lib/update.sh).
+      ⬇*|➡️*)
+        rest="${t#⬇}"
+        rest="${rest#➡️}"
+        rest="${rest#"${rest%%[![:space:]]*}"}"
+        install_ui_record_change "$repo" "$section" "$rest"
         INSTALL_STEP_HAD_CHANGE=1
         ;;
     esac

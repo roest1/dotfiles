@@ -30,7 +30,7 @@ esac
 
 # The repos whose updates reach this machine through `make install` (this clone
 # and each plugin clone), and which of them git is busy in: lib/update.sh's, so
-# what this reports and what `make update` moves are the same list.
+# what this reports and what `make install` moves are the same list.
 # shellcheck source=../lib/update.sh
 source "$DOTFILES_CORE/lib/update.sh"
 
@@ -40,7 +40,7 @@ if [[ $mode == report ]]; then
     up=$(git -C "$repo" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null) || continue
     n=$(git -C "$repo" rev-list --count "HEAD..@{upstream}" 2>/dev/null) || continue
     (( n > 0 )) || continue
-    printf '⬇  %s is %d commit(s) behind %s: make -C %s update\n' \
+    printf '⬇  %s is %d commit(s) behind %s: make -C %s install\n' \
       "${repo/#$HOME/\~}" "$n" "$up" "${DOTFILES_CORE/#$HOME/\~}"
   done < <(update_repos)
 
