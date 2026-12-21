@@ -39,7 +39,7 @@ with a real LSP handshake.
 - `lua/external/altfont.lua` — renders file buffers in a different terminal font from oil and the rest of the UI. See below.
 - `lua/external/wezterm.lua` — seamless `<C-h/j/k/l>` across Neovim splits and WezTerm panes (sets the `IS_NVIM` user var, and `NVIM_NAV` at split edges for `wezterm.lua` to act on; never `wezterm cli`, which cannot reach the terminal over ssh).
 - `lua/external/usage.lua` — `:KeymapUsage`, counts real presses of each mapping into `stdpath('state')`, outside the work tree. See "Pruning is measured" below.
-- `lua/external/oilgit.lua` — `:OilGit`, the diffstat column in oil; loaded from `plugins/oil.lua`, not `init.lua`.
+- `lua/external/oilgit.lua` — oil's right edge: `:OilGit`'s diffstat, then the stat columns (`size`, `mtime`) `plugins/oil.lua` passes it. Oil draws its own columns only left of the name; these are virtual text. Loaded from `plugins/oil.lua`, not `init.lua`.
 - `lua/external/theme.lua` — colorscheme lanes (`nvim.ui`, `nvim.editor`) read from machine-local `~/.config/dotfiles/theme.conf`; the editor lane is a per-window highlight namespace. Loaded from `plugins/theme.lua`'s `setup`, not `init.lua`. See "The color lanes" below.
 - `lua/external/icons.lua` — which set draws a file's icon in oil and telescope: Material unless `theme.conf` says `icons = nerd`. Called from `theme.lua`, not `init.lua`. See "The icon set" below.
 - `lua/external/filebuf.lua` — the one definition of "a file you write", shared by `altfont` and `theme` so the font lane and the color lane cannot disagree about which windows are the editor.

@@ -103,7 +103,9 @@ Respects .gitignore and skips binary files.
                     text.
 
                                                                       *:OilGit*
-:OilGit             Turn the +N -N column in oil off or on.
+:OilGit             Turn the +N -N column in oil off or on. The size
+                    column at oil's right edge stays: it is set in
+                    lua/external/plugins/oil.lua.
 
                                                                      *:AltFont*
 :AltFont            Say whether files are being drawn in the editor font, and

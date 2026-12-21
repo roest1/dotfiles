@@ -85,5 +85,19 @@ check('the top directory', counts(root .. '/'), {
 check('a subdirectory names its files from itself', counts(root .. '/sub/'), { ['inner.txt'] = { added = 0, deleted = 1 } })
 check('outside a repo there is nothing', counts(vim.fs.dirname(root) .. '/'), {})
 
+-- The stat columns: right-aligned within the widest value, nothing for a directory.
+write('k.txt', string.rep('x', 1500))
+M.setup { columns = { 'size' } }
+check(
+  'size pads to the widest and skips directories',
+  M.stat_texts(root .. '/', {
+    [1] = { name = 'sub', type = 'directory' },
+    [2] = { name = 'k.txt', type = 'file' },
+    [3] = { name = 'empty.txt', type = 'file' },
+  }),
+  { { '    ' }, { '1.5k' }, { '   0' } }
+)
+check('a name that is gone is blank', M.stat_texts(root .. '/', { [1] = { name = 'nope', type = 'file' } }), { { '' } })
+
 vim.fn.delete(root, 'rf')
 print(ok and 'ALL PASS' or 'FAILURES')
