@@ -33,7 +33,7 @@ end
 local function pick(path)
   local buf = vim.fn.bufadd(path)
   local names = W.code(buf)
-  return names[1], W.formatters[names[1]].args(nil, { dirname = vim.fs.dirname(path) }), #names
+  return names[1], W.formatters[names[1]].args(nil, { buf = buf, dirname = vim.fs.dirname(path) }), #names
 end
 
 print 'web_formatters'
@@ -72,6 +72,17 @@ check('from nvim/lsp-servers', args[1] == vim.fs.joinpath(ours, 'prettier'))
 
 -- ── Markdown in a Biome project has no prettier of its own ─────────────────
 check('prettier in a Biome project falls back', W.bin('prettier', vim.fs.joinpath(root, 'biome')) == vim.fs.joinpath(ours, 'prettier'))
+-- ── markdown prose wraps at the reading width ──────────────────────────────
+local function prettier_args(path, filetype)
+  local buf = vim.fn.bufadd(path)
+  vim.bo[buf].filetype = filetype
+  return W.formatters.prettier.args(nil, { buf = buf, dirname = vim.fs.dirname(path) })
+end
+args = prettier_args(touch 'notes/a.md', 'markdown')
+check('markdown wraps its prose', table.concat(args, ' '):find('--prose-wrap always --print-width ' .. W.PROSE_WIDTH, 1, true) ~= nil)
+check("and a project's prettier config wins", vim.list_contains(args, 'prefer-file'))
+args = prettier_args(touch 'notes/a.yaml', 'yaml')
+check('other filetypes keep their width', not vim.list_contains(args, '--print-width'))
 
 -- ── neither may need node ──────────────────────────────────────────────────
 for key, def in pairs(W.formatters) do

@@ -12,6 +12,17 @@ local M = {}
 
 local BIOME_CONFIGS = { 'biome.json', 'biome.jsonc', '.biome.json', '.biome.jsonc' }
 
+--- The column markdown prose is wrapped at, and the widest `:Render` draws anything
+--- (plugins/markdown.lua), so wrapped paragraphs and tables, headings and code blocks
+--- end at the same edge, like GitHub's one column.
+M.PROSE_WIDTH = 90
+
+--- prettier's own default, `preserve`, never wraps, so a paragraph an agent wrote as
+--- one line stayed one line: nvim soft-wraps that at the window's edge, past every
+--- other block. `prefer-file` drops these flags where the project has a prettier
+--- config, so its own wrapping wins and a save cannot fight its CI.
+local MARKDOWN_ARGS = { '--prose-wrap', 'always', '--print-width', tostring(M.PROSE_WIDTH), '--config-precedence', 'prefer-file' }
+
 --- The project's own copy of an npm tool, or the one in nvim/lsp-servers.
 --- Walks up, so a package in a monorepo finds what its root installed.
 ---@param name string
@@ -54,7 +65,11 @@ M.formatters = {
   prettier = {
     command = 'bun',
     args = function(_, ctx)
-      return { M.bin('prettier', ctx.dirname), '--write', '$FILENAME' }
+      local args = { M.bin('prettier', ctx.dirname), '--write', '$FILENAME' }
+      if vim.bo[ctx.buf].filetype == 'markdown' then
+        vim.list_extend(args, MARKDOWN_ARGS)
+      end
+      return args
     end,
     stdin = false,
   },

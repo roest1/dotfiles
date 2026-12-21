@@ -39,8 +39,9 @@ local gh = {
   danger = '#f85149', -- CAUTION
 }
 
--- The widest the rendering gets, in columns.
-local READING_WIDTH = 90
+-- The widest the rendering gets, in columns: the width prettier wraps markdown
+-- prose at on save.
+local READING_WIDTH = require('external.web_formatters').PROSE_WIDTH
 
 -- Octicons, the icon set GitHub draws its alerts with, from the Nerd Font.
 -- mermaid-cli, from the tree `make install wezterm` installs (deps.conf). The
@@ -75,7 +76,8 @@ return {
       -- stop at it. Without it the plugin takes the whole window, so in a wide
       -- terminal a table ran far past paragraphs that are wrapped in the file
       -- at 85-90. A paragraph written as one long line is not capped: nvim
-      -- wraps that at the window's edge, and nothing can reflow it.
+      -- wraps that at the window's edge, and nothing here can reflow it.
+      -- Saving the file can: prettier wraps prose at the same width.
       max_width = READING_WIDTH,
       -- Pictures and video take the plugin's defaults, which are all on, so
       -- there is no `images` table here. Local images are drawn, GIFs and
