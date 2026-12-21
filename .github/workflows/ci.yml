@@ -70,7 +70,7 @@ jobs:
               *) full=true ;;
             esac
           done <<<"$files"
-          echo "$files" | sed 's/^/  /'
+          printf '  %s\n' "${files//$'\n'/$'\n  '}"
           echo "full=$full" >>"$GITHUB_OUTPUT"
           echo "full=$full"
 
@@ -82,6 +82,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
 
       - name: Install shellcheck
         run: sudo apt-get update && sudo apt-get install -y shellcheck
@@ -122,6 +123,42 @@ jobs:
           fi
           echo "ok: no credential helper, insteadOf scoped to owners"
 
+  # ── Workflows: lint Actions YAML, inline shell, and security audits ────────
+  workflows:
+    name: workflows (actionlint, zizmor)
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # actionlint's documented download script checks no checksum. Fetch the
+      # release binary into RUNNER_TEMP and verify its published sha256 so a
+      # replaced asset fails and the checkout stays clean.
+      - name: actionlint
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          dir="$RUNNER_TEMP/actionlint"
+          mkdir -p "$dir"
+          tarball="actionlint_${VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$dir/$tarball" "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/${tarball}"
+          echo "${SHA256}  $dir/$tarball" | sha256sum -c -
+          tar -xzf "$dir/$tarball" -C "$dir" actionlint
+          "$dir/actionlint" -color
+
+      # advanced-security: false so findings fail the job (and gate `ci ok`)
+      # instead of only uploading SARIF to the Security tab. Version pinned so
+      # a new zizmor audit does not break unrelated PRs unannounced.
+      - name: zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          version: 1.33.1
+
   # ── engine: deps.conf, make, links, status ─────────────────────────────────
   # What every pillar runs through. Stays in this repo after any split.
   engine:
@@ -133,6 +170,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
       # A target that shares a name with a path silently runs nothing.
       - name: Every Makefile target is .PHONY
         run: |
@@ -361,7 +399,7 @@ jobs:
         run: |
           source lib/manifest.sh
           bad=0
-          while IFS=$'\t' read -r section provider cmd pkg; do
+          while IFS=$'\t' read -r section provider cmd _; do
             for p in ${provider//||/ }; do
               case "$p" in
                 pkg|uv|cargo|mise|manual) ;;
@@ -375,7 +413,7 @@ jobs:
         run: |
           source lib/manifest.sh
           bad=0
-          while IFS=$'\t' read -r section src dest; do
+          while IFS=$'\t' read -r section src _; do
             [ -e "$src" ] || { echo "[$section] missing link source: $src"; bad=1; }
           done < <(manifest_lines link)
           exit $bad
@@ -419,6 +457,7 @@ jobs:
           git config --global user.name ci; git config --global user.email ci@example.invalid
           p="$t/plug"; mkdir -p "$p/cfg"; git -C "$p" init -q
           printf 'hello\n' > "$p/cfg/demo.conf"
+          # shellcheck disable=SC2016 # literal $HOME written into fixture deps.conf
           printf '[demo]\nlink  cfg/demo.conf  ~/.config/demo/demo.conf\npost  touch "$HOME/post-ran"\n' > "$p/deps.conf"
           git -C "$p" add -A; git -C "$p" commit -qm init
           printf 'demo  %s  ~/demo-plugin\nghost  https://invalid.example/none.git\n' "$p" > "$HOME/.config/dotfiles/plugins"
@@ -436,6 +475,7 @@ jobs:
           if plugins_run status >/dev/null; then echo "status missed a plugin link that is gone"; exit 1; fi
           out=$(make link bash); if grep -q 'plugin:' <<<"$out"; then echo "a named section ran plugins"; exit 1; fi
           # sections.<plugin> picks from the plugin's manifest, for links and for post steps.
+          # shellcheck disable=SC2016 # literal $HOME written into fixture deps.conf
           printf '[demo]\nlink  cfg/demo.conf  ~/.config/demo/demo.conf\n[other]\nlink  cfg/demo.conf  ~/.config/other/demo.conf\npost  touch "$HOME/other-ran"\n' > "$HOME/demo-plugin/deps.conf"
           printf 'demo\n# other\n' > "$HOME/.config/dotfiles/sections.demo"
           plugins_run install
@@ -449,9 +489,10 @@ jobs:
           printf '[demo]\ntool  pkg  no-such-tool\n[byhand]\ntool  manual  no-such-tool\n' > "$HOME/demo-plugin/deps.conf"
           mkdir -p "$HOME/demo-plugin/byhand"; touch "$HOME/demo-plugin/byhand/deps.sh"
           out=$(plugins_run check || true)
-          grep -qxF "  run 'make install'" <<<"$out" \
-            && grep -qxF "  run 'make install'; if it is still missing, see ~/demo-plugin/byhand/deps.sh" <<<"$out" \
-            || { echo "wrong hint for a tool a plugin is missing:"; echo "$out"; exit 1; }
+          if ! { grep -qxF "  run 'make install'" <<<"$out" \
+                 && grep -qxF "  run 'make install'; if it is still missing, see ~/demo-plugin/byhand/deps.sh" <<<"$out"; }; then
+            echo "wrong hint for a tool a plugin is missing:"; echo "$out"; exit 1
+          fi
           rm "$HOME/.config/dotfiles/plugins"
           [ -z "$(plugins_list)" ] || { echo "no plugins file still listed plugins"; exit 1; }
           echo "ok: plugins link from their clone, skip what cannot be cloned, and stay out of named sections"
@@ -551,6 +592,7 @@ jobs:
           # already installed, which would end the run before dnf is reached.
           asked() {
             : > "$stub/asked"
+            # shellcheck disable=SC2034 # PM is read by sourced lib/providers.sh
             ( PATH="$stub"; PM=dnf; provider_install pkg "$1" "$2" >/dev/null 2>&1 ) || true
             cat "$stub/asked"
           }
@@ -593,6 +635,7 @@ jobs:
           ln -s "$t/Cellar/foo/1.0/bin/foo" "$t/bin/foo"
           export PATH="$t/bin:$PATH"
           mise() { return 1; }; uv() { :; }
+          # shellcheck disable=SC2034 # PM is read by sourced lib/status.sh
           PM=dnf; got=$(provider_of foo); [ "$got" = brew ] || { echo "Cellar copy reported '$got', want brew"; exit 1; }
           ! provider_satisfies 'pkg'         brew || { echo "pkg accepted brew"; exit 1; }
           ! provider_satisfies 'pkg||manual' brew || { echo "manual wildcard absorbed brew"; exit 1; }
@@ -697,7 +740,11 @@ jobs:
           for a; do d=$a; done
           mkdir -p "$d/.git"
           SH
-          printf '#!/bin/sh\n[ -t 0 ] || cat >/dev/null\necho "make $*" >> "$LOG"\n' > "$stub/make"
+          cat > "$stub/make" <<'SH'
+          #!/bin/sh
+          [ -t 0 ] || cat >/dev/null
+          echo "make $*" >> "$LOG"
+          SH
           cat > "$stub/ssh" <<'SH'
           #!/bin/sh
           [ -t 0 ] || cat >/dev/null
@@ -729,14 +776,15 @@ jobs:
             mkdir -p "$home/dotfiles/.git" "$home/.config/dotfiles"
             [ -z "$1" ] || echo "$1" > "$home/.config/dotfiles/plugins"
             : > "$LOG"
-            local cmd="env ${*:3} HOME=$home XDG_CONFIG_HOME=$home/.config PATH=$stub:$PATH bash $PWD/bootstrap.sh"
+            local cmd=(env "${@:3}" "HOME=$home" "XDG_CONFIG_HOME=$home/.config" "PATH=$stub:$PATH" bash "$PWD/bootstrap.sh")
             if [ "$2" = tty ]; then
-              out=$(script -qec "$cmd" /dev/null 2>&1)
+              out=$(script -qec "${cmd[*]}" /dev/null 2>&1)
             else
-              out=$(setsid -w $cmd 2>&1 </dev/null)
+              out=$(setsid -w "${cmd[@]}" 2>&1 </dev/null)
             fi
           }
           SSH_PLUGIN='mine  git@github.com:someone/private.git  ~/mine'
+          # shellcheck disable=SC2329 # invoked indirectly through `check`
           only_install() { [ "$(cat "$LOG")" = "make install" ]; }
 
           rm -f "$KEY"
@@ -768,7 +816,8 @@ jobs:
           check "with a terminal it logs in over ssh, before the install" \
             test "$(sed -n 1,2p "$LOG")" = "$(printf 'make install bash\ngh auth login -h github.com -p ssh')"
           # The token keeps the scope the key upload took (git/SSH_KEYS.md).
-          check "and asks for nothing after the login" bash -c '! grep -q "gh auth refresh" "$LOG"'
+          # shellcheck disable=SC2016 # $1 is expanded inside the inner bash -c
+          check "and asks for nothing after the login" bash -c '! grep -q "gh auth refresh" "$1"' _ "$LOG"
           check "and then installs, once" test "$(tail -n1 "$LOG")" = "make install"
           check "and says GitHub accepts the key" grep -q "GitHub accepts this machine's key" <<<"$out"
 
@@ -826,12 +875,12 @@ jobs:
             local home; home=$(mktemp -d)
             mkdir -p "$home/taken"
             : > "$LOG"
-            local cmd="env HOME=$home XDG_CONFIG_HOME=$home/.config PATH=$stub:$PATH bash $PWD/bootstrap.sh"
+            local cmd=(env "HOME=$home" "XDG_CONFIG_HOME=$home/.config" "PATH=$stub:$PATH" bash "$PWD/bootstrap.sh")
             if [ "${2-}" = none ]; then
-              out=$(setsid -w $cmd 2>&1 </dev/null) || true
+              out=$(setsid -w "${cmd[@]}" 2>&1 </dev/null) || true
             else
               # shellcheck disable=SC2059
-              out=$(printf "$1" | script -qec "$cmd" /dev/null 2>&1) || true
+              out=$(printf "$1" | script -qec "${cmd[*]}" /dev/null 2>&1) || true
             fi
             out=${out//$'\r'/}
             dest=$(sed -n 's/^  dest:   \([^ ]*\) .*/\1/p' <<<"$out"); dest=${dest#"$home"}
@@ -843,9 +892,11 @@ jobs:
           asked '\n'
           check "at a terminal, Enter keeps ~/dotfiles" test "$dest" = /dotfiles
           check "and the question was asked" grep -q "Where should dotfiles be cloned" <<<"$out"
+          # shellcheck disable=SC2016 # literal $HOME typed as interactive answer
           asked 'src/x\n~/taken\n$HOME/picked/\n'
           check "a relative path is asked again" grep -q "Give the whole path" <<<"$out"
           check "so is a folder that is no clone" grep -q "taken is already there" <<<"$out"
+          # shellcheck disable=SC2016 # literal $HOME in test label
           check 'and the answer that fits is used, $HOME and all' test "$dest" = /picked
           check "and installed from" only_install
           asked ''
@@ -882,6 +933,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
       - name: make link
         run: make link
       - name: Config is symlinked into the repo
@@ -966,6 +1018,7 @@ jobs:
       # drops the controlling tty the way Claude Code does.
       - name: claude/tab-state.sh reaches the pane without a controlling terminal
         run: |
+          # shellcheck disable=SC2016 # $(mktemp -d) runs inside the inner bash -c
           out=$(python3 -I -c 'import pty, sys; pty.spawn(sys.argv[1:])' setsid -w bash -c \
             'echo "{\"session_id\":\"ci\"}" | XDG_RUNTIME_DIR=$(mktemp -d) claude/tab-state.sh asking; :' </dev/null)
           grep -q "agent_state=$(printf asking | base64 -w0)" <<<"$out" \
@@ -1079,6 +1132,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
 
       # Before [bash], which sets dnf's one key.
       - name: Snapshot dnf.conf
@@ -1166,6 +1220,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
           fetch-depth: 0
       # The reverse of the check above: a path bashrc sources unguarded must be
       # declared, or every shell on a new machine errors. Guarded ones are machine-local.
@@ -1262,6 +1317,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
       # The installer preference cannot live in a || chain (pkg would win, and
       # the distro's uv cannot self-update), so the declaration is asserted here.
       - name: '[uv] is installed by its own installer, never the distro''s'
@@ -1315,7 +1371,7 @@ jobs:
           declared="$(manifest_lines tool | awk -F'\t' '{ n = split($2, p, /\|\|/); for (i = 1; i <= n; i++) if (p[i] == "uv") { print ($4 != "" ? $4 : $3); break } }' | sort -u)"
           pinned="$(sed 's/#.*//; s/[[:space:]]//g' uv/tools.txt | awk -F'==' 'NF == 2 && $2 != "" { print $1 }' | sort -u)"
           bad="$(sed 's/#.*//; s/[[:space:]]//g' uv/tools.txt | awk -F'==' 'NF > 0 && $0 != "" && (NF != 2 || $2 == "")')"
-          echo "declared: $(echo $declared)"; echo "pinned:   $(echo $pinned)"
+          echo "declared: ${declared//$'\n'/ }"; echo "pinned:   ${pinned//$'\n'/ }"
           fail=0
           [ -z "$bad" ] || { echo "uv/tools.txt lines that are not name==version: $bad"; fail=1; }
           d="$(comm -3 <(echo "$declared") <(echo "$pinned"))"
@@ -1335,6 +1391,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
 
       # The editor's `h` check: <leader> keys and user commands, read from lua/.
       - name: nvim help names only mappings that exist, and every mapping and command is documented
@@ -1400,7 +1457,7 @@ jobs:
             echo "npm provider reintroduced in deps.conf"; fail=1
           fi
           # command column — node itself, and pip under any provider
-          while IFS=$'\t' read -r section provider cmd pkg; do
+          while IFS=$'\t' read -r section _ cmd _; do
             case "$cmd" in
               node|npm|npx|pip|pip3) echo "[$section] '$cmd' reintroduced"; fail=1 ;;
             esac
@@ -1464,8 +1521,8 @@ jobs:
           bun install --cwd nvim/lsp-servers --frozen-lockfile
           MIN=$(mktemp -d)
           for b in sh bash env timeout bun; do ln -sf "$(command -v $b)" "$MIN/$b"; done
-          ! PATH=$MIN command -v node
-          ! PATH=$MIN command -v npm
+          if PATH=$MIN command -v node; then echo "node leaked onto minimal PATH"; exit 1; fi
+          if PATH=$MIN command -v npm; then echo "npm leaked onto minimal PATH"; exit 1; fi
           PATH=$MIN bun nvim/lsp-servers/verify.ts | tee /tmp/lsp.txt
           grep -q "ALL PASS" /tmp/lsp.txt
 
@@ -1495,6 +1552,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
 
       - name: Resolve nvim through the real provider chain
         run: |
@@ -1608,7 +1666,7 @@ jobs:
           # Captured, then grepped: grep -q under pipefail SIGPIPEs script.
           emits() {
             local out
-            out=$(HOME="$1" XDG_CONFIG_HOME= TERM_PROGRAM="$2" \
+            out=$(HOME="$1" XDG_CONFIG_HOME='' TERM_PROGRAM="$2" \
               script -qec "'$nvim_bin' --clean -u '$work/init.lua' -c 'redraw!' -c 'sleep 300m' -c 'q!' '$work/probe.lua'" \
                 /dev/null 2>/dev/null) || true
             grep -aqE "$carrier" <<<"$out"
@@ -1634,7 +1692,7 @@ jobs:
             printf "vim.api.nvim_buf_set_lines(b, 0, -1, false, { 'oilrow' })\n"
             printf "vim.api.nvim_set_current_buf(b)\n"
           } > "$work/oil.lua"
-          oil_out=$(HOME="$linked" XDG_CONFIG_HOME= TERM_PROGRAM=WezTerm \
+          oil_out=$(HOME="$linked" XDG_CONFIG_HOME='' TERM_PROGRAM=WezTerm \
              script -qec "'$nvim_bin' --clean -u '$work/oil.lua' -c 'redraw!' -c 'sleep 300m' -c 'qa!'" \
                /dev/null 2>/dev/null) || true
           if grep -aqE "$carrier" <<<"$oil_out"; then
@@ -1659,6 +1717,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
 
       # setup-bun (pinned, Dependabot-watched), not a curl-piped installer. Its
       # version comes from mise.toml: another bun rewrites yarn.lock's header.
@@ -1753,6 +1812,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
       # wezterm/MIN_VERSION stays retired: a version floor cannot fail safe.
       - name: The font lane check asks what it can prove
         run: |
@@ -1881,6 +1941,7 @@ jobs:
         run: |
           # agy runs title.command via `sh -c` with stdout piped back to agy and
           # no controlling terminal; the script walks up to agy's pty.
+          # shellcheck disable=SC2016 # $title and $(...) run inside the inner bash -c
           out=$(python3 -I -c 'import pty, sys; pty.spawn(sys.argv[1:])' setsid -w bash -c \
             'title=$(printf "{\"conversation_id\":\"c1\",\"agent_state\":\"working\",\"conversation_title\":\"Demo\"}" | XDG_RUNTIME_DIR=$(mktemp -d) wezterm/agy-tab-state.sh); [ "$title" = "Demo" ] || exit 1' </dev/null)
           grep -q "agent_state=$(printf working | base64 -w0)" <<<"$out" \
@@ -1890,6 +1951,7 @@ jobs:
       - name: wezterm/agy-tab-state.sh --setup wires settings.json safely
         run: |
           t=$(mktemp -d); fail=0
+          # shellcheck disable=SC2088 # literal ~/ stored in settings.json
           want='~/.config/wezterm/agy-tab-state.sh'
 
           # Fresh file: created at 0600 with .title
@@ -1904,6 +1966,7 @@ jobs:
           chmod 600 "$f2"
           AGY_SETTINGS_FILE=$f2 wezterm/agy-tab-state.sh --setup >/dev/null
           [ "$(jq -r '.model' "$f2")" = "pro" ] || { echo "FAIL lost model"; fail=1; }
+          # shellcheck disable=SC2088 # literal ~/ in JSON assertion
           [ "$(jq -r '.statusLine.command' "$f2")" = "~/sl.sh" ] || { echo "FAIL lost statusLine"; fail=1; }
           [ "$(jq -r '.title.command' "$f2")" = "$want" ] || { echo "FAIL missing title"; fail=1; }
 
@@ -1915,6 +1978,7 @@ jobs:
           # Custom other title command: left untouched
           printf '{"title":{"type":"command","command":"~/mine.sh"}}\n' >"$f2"
           AGY_SETTINGS_FILE=$f2 wezterm/agy-tab-state.sh --setup >/dev/null
+          # shellcheck disable=SC2088 # literal ~/ in JSON assertion
           [ "$(jq -r '.title.command' "$f2")" = "~/mine.sh" ] || { echo "FAIL clobbered custom title"; fail=1; }
 
           # Machine without agy and without settings.json: quiet no-op
@@ -1935,6 +1999,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
       # The submodules run their own fmt, clippy and test suites. Here we prove
       # what dotfiles depends on: theme builds and passes its tests (its prompt
       # test reads ps1/ two levels up), and the others build and launch at the
@@ -2000,7 +2065,7 @@ jobs:
           HOME="$linked" make link wezterm >/dev/null
 
           on_tty() {
-            HOME="$1" XDG_CONFIG_HOME= TERM_PROGRAM="$2" \
+            HOME="$1" XDG_CONFIG_HOME='' TERM_PROGRAM="$2" \
               script -qec "$PWD/$F show" /dev/null | grep -qF "$3"
           }
 
@@ -2051,6 +2116,7 @@ jobs:
           exit "$last"
           SH
           chmod +x "$D/bin/ssh"
+          # shellcheck disable=SC2016 # $1 is expanded inside the generated run.sh
           { sed -n '/^ssh() {/,/^}/p' bash/bash_productivity; echo 'ssh "$1"; echo "rc=$?"'; } > "$D/run.sh"
           grep -q '^ssh() {' "$D/run.sh" || { echo "ssh() is gone from bash/bash_productivity"; exit 1; }
           export DOTFILES_ROOT=$PWD PATH="$D/bin:$PATH" TERM=xterm-256color TERM_PROGRAM=WezTerm
@@ -2075,6 +2141,7 @@ jobs:
             if [[ $got == "$2" ]]; then echo "ok: $1"; else echo "FAIL: $1"; printf '%q\n' "$3"; fail=1; fi
           }
           shares "a login is shared" yes "$(script -qec "bash $D/run.sh 0" /dev/null)"
+          # shellcheck disable=SC2088 # literal ~/ in test case label
           shares "~/.ssh/config already shares" no "$(CFG='controlpath /x' script -qec "bash $D/run.sh 0" /dev/null)"
           shares "a login that forwards a port" no "$(CFG='localforward 1 [x]:1' script -qec "bash $D/run.sh 0" /dev/null)"
           shares "a script reading the output" no "$(bash "$D/run.sh" 0 </dev/null 2>&1)"
@@ -2182,6 +2249,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
       # Git sees the defaults whatever a machine set, personal keys never reach
       # this public repo, other keys survive, and the committed file is already
       # the filter's output.
@@ -2313,6 +2381,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          persist-credentials: false
       # Fetch and prune only: HEAD never moves, no local branch is deleted, a clone
       # behind is named, a busy one is skipped.
       - name: git-autofetch fetches, prunes and reports, never pulls
@@ -2365,10 +2434,12 @@ jobs:
   ci-ok:
     name: ci ok
     if: always()
-    needs: [changes, shellcheck, engine, link-only, install, bash, uv, nvim, nvim-floor, audit, wezterm, tui, claude, git-autofetch]
+    needs: [changes, shellcheck, workflows, engine, link-only, install, bash, uv, nvim, nvim-floor, audit, wezterm, tui, claude, git-autofetch]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # A job missing from needs would run and gate nothing.
       - name: Every job is in needs
