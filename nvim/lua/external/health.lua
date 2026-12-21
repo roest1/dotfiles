@@ -11,8 +11,8 @@ local check_version = function()
     return
   end
 
-  -- 0.12, matching the floor enforced by nvim/deps.sh. Set by roslyn.nvim,
-  -- which refuses to load below it; the config's own code only needs 0.10.
+  -- 0.12, matching the floor enforced by nvim/deps.sh: vim.pack and the
+  -- `blink` attribute altfont.lua draws with both arrived in it.
   if vim.version.ge(vim.version(), '0.12') then
     vim.health.ok(string.format("Neovim version is: '%s'", verstr))
   else

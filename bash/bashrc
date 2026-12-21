@@ -132,11 +132,6 @@ export PATH="$HOME/bin:$PATH"
 export DOTNET_ROOT="$HOME/.dotnet"
 export DOTNET_MULTILEVEL_LOOKUP=1
 export PATH="$DOTNET_ROOT:$PATH"
-# `dotnet tool install -g` lands in ~/.dotnet/tools and adds nothing to PATH
-# itself. roslyn-language-server lives there (deps.conf [nvim], installed by
-# nvim/deps.sh), and roslyn.nvim finds it by name on PATH -- so without this
-# line the server is installed and the plugin still reports it missing.
-[ -d "$DOTNET_ROOT/tools" ] && export PATH="$DOTNET_ROOT/tools:$PATH"
 
 # ─── Java ──────────────────────────────────────────────────────────
 if [[ -d /usr/lib/jvm ]]; then
