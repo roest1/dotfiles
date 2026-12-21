@@ -210,6 +210,9 @@ icon I_PUBLIC IW_PUBLIC PUBLIC 🌎; icon I_PRIVATE IW_PRIVATE PRIVATE 🔒
 icon I_PROTECTED IW_PROTECTED PROTECTED 🛡️; icon I_PR IW_PR PR '#'
 icon I_AHEAD IW_AHEAD AHEAD 🔼; icon I_BEHIND IW_BEHIND BEHIND 🔽
 icon I_CI_PASS IW_CI_PASS CI_PASS ✅; icon I_CI_FAIL IW_CI_FAIL CI_FAIL ❌; icon I_CI_RUN IW_CI_RUN CI_RUN ⏳
+# ⚠️ is U+26A0 and U+FE0F. Bare U+26A0 is text style, one column or two by font, so the
+# line's width would be a guess; with U+FE0F it is an emoji, two, as 🛡️ is.
+icon I_TMP IW_TMP TMP ⚠️
 # The status row in the prompt's colours: staged, unstaged, untracked, conflicted, CI.
 C_STAGED="${E}[38;5;150m"; C_UNSTAGED="${E}[38;5;203m"; C_UNTRACKED="${E}[38;5;180m"
 C_CI="${E}[38;5;250m"
@@ -586,7 +589,7 @@ if (( have_git )) || [[ -n "$ci_t" || -n "$tmp_row" ]]; then
   fi
   if [[ -n "$tmp_row" ]]; then
     c=$C_WARN; (( tmp_p >= 90 )) && c=$C_HOT
-    rs[tmp]="${c}tmp $tmp_p% full$OFF"; rw[tmp]=$(( 4 + ${#tmp_p} + 6 ))
+    rs[tmp]="${c}${I_TMP:+$I_TMP }tmp $tmp_p% full$OFF"; rw[tmp]=$(( ${I_TMP:+IW_TMP + 1 + }4 + ${#tmp_p} + 6 ))
   fi
   order=(tmp unmerged staged unstaged untracked sync ci)
   for drop in '' untracked unstaged staged sync ci unmerged tmp; do
