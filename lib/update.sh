@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ─── make update: this clone and its plugins, brought up to their remotes ────
+# ─── make install's first step: this clone and its plugins, brought up to date ─
 #
 # The repos are the ones whose changes reach this machine through `make
 # install`: this clone and each plugin clone (update_repos). Every other repo
@@ -20,9 +20,11 @@
 #     commits are on the remote, so rewriting them would take a force push of it
 #     and of every branch stacked on it. It is named, with how far behind it is.
 #   - A clone mid-rebase, mid-merge or on no branch is skipped.
+#   - A fetch that fails skips the clone, as an offline plugin clone is skipped:
+#     `make install` must work offline.
 #
 # Pulling is never automatic: git-autofetch only fetches, and this runs when
-# you type it. A work machine must not update itself.
+# you type `make install`. A work machine must not update itself.
 
 HERE_UPDATE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./plugins.sh
@@ -30,6 +32,10 @@ source "$HERE_UPDATE/plugins.sh"
 
 # gh answers "did this branch's pull request merge?". A stand-in for tests.
 UPDATE_GH="${UPDATE_GH:-gh}"
+
+# The 60 seconds git-autofetch allows: a stalled remote (a captive portal, a
+# half-up VPN) must not hold `make install` before it prints anything.
+UPDATE_FETCH_TIMEOUT="${UPDATE_FETCH_TIMEOUT:-60}"
 
 # This clone, then each plugin clone, one directory a line.
 update_repos() {
@@ -71,8 +77,11 @@ update_repo() {
   remote=$(git -C "$repo" config "branch.$branch.remote") \
     || { echo "  ↷  $name: $branch tracks no remote branch — skipped"; return 0; }
 
-  if ! out=$(git -C "$repo" fetch --all --prune --quiet 2>&1); then
-    echo "  ❌ $name: could not fetch: ${out//$'\n'/ | }"; return 1
+  # No submodules here: a pull, not a merge, moves the branch below because
+  # submodule.recurse (install.sh) makes it fetch and check out what the new pins
+  # need. That second fetch is the price of a pull that follows the pins.
+  if ! out=$(timeout "$UPDATE_FETCH_TIMEOUT" git -C "$repo" fetch --all --prune --quiet --recurse-submodules=no 2>&1); then
+    echo "  ↷  $name: could not fetch — skipped: ${out//$'\n'/ | }"; return 0
   fi
   default=$(_update_default "$repo" "$remote") || default=""
 
@@ -132,11 +141,10 @@ update_repo() {
   return 0
 }
 
-# Every repo update_repos names. Returns 1 when any of them failed.
+# Every repo update_repos names, each once.
 update_all() {
-  local repo rc=0
+  local repo
   while IFS= read -r repo; do
-    update_repo "$repo" || rc=1
+    update_repo "$repo"
   done < <(update_repos | awk '!seen[$0]++')
-  return $rc
 }

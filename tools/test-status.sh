@@ -206,7 +206,7 @@ rm "$D/home/.config/nvim"
 rm -r "$pack"
 has "a machine with no plugins yet is not drift" "$(plugins)" "drift=0" "not installed yet"
 
-# ── A clone behind: one warning, whose fix is make update ────────────────────
+# ── A clone behind: one warning, whose fix is make install ───────────────────
 new_env behind
 : >"$D/repo/deps.conf"
 g() { git -c user.name=t -c user.email=t@example.invalid -c init.defaultBranch=main "$@"; }
@@ -219,8 +219,8 @@ g -C "$D/c" fetch -q
 printf 'c file://%s/o.git %s/c\n' "$D" "$D" >"$D/plugins"
 updates() { DOTFILES_PLUGINS_FILE="$D/plugins" MANIFEST_ROOT_OVERRIDE="$ROOT" run 'MANIFEST_ROOT="$MANIFEST_ROOT_OVERRIDE"; status_ui_init; STATUS_SEC=git-autofetch; status_updates
                  printf "%s\n" "${STATUS_LINES[@]}"; cat "$DOTFILES_STATUS_DIR/findings.tsv"; status_ui_cleanup'; }
-has "a plugin behind is a warning whose fix is make update" "$(updates)" \
-  "$D/c is 1 commit(s) behind origin/main" "make -C" " update"
+has "a plugin behind is a warning whose fix is make install" "$(updates)" \
+  "$D/c is 1 commit(s) behind origin/main" "make -C" " install"
 g -C "$D/c" pull -q --ff-only
 has "and once it is pulled, it is up to date" "$(updates)" "clones are up to date"
 
