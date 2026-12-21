@@ -166,7 +166,7 @@ updates:
     labels:
       - "dependencies"
     cooldown:
-      default-days: 3
+      default-days: 7
       exclude:
         - "*"
 
