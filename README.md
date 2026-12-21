@@ -117,9 +117,8 @@ post  bun install --cwd nvim/lsp-servers --frozen-lockfile
 
 | Command | What |
 | ------- | ---- |
-| `make install` | everything enabled in `deps.conf` |
-| `make install nvim` | one section (repeatable: `make install bash nvim`) |
-| `make update` | pull this clone and every plugin forward, keeping work not pushed yet, then `make install` |
+| `make install` | pull this clone and every plugin forward, keeping work not pushed yet, then install everything enabled in `deps.conf`; also how a machine updates |
+| `make install nvim` | pull this clone, then one section (repeatable: `make install bash nvim`) |
 | `make config` | choose this machine's sections and plugins, any time |
 | `make link` | symlinks only — no sudo, no network, nothing downloaded |
 | `make check` | is each enabled tool present? |
@@ -168,8 +167,7 @@ in this repo):
 roest    git@github.com:roest1/roest.git    ~/roest
 ```
 
-`make install` clones what is missing and installs it; `make update` pulls each one forward
-first; `make link`, `check` and `status` include plugins; naming a section (`make install bash`) leaves them alone. No file means no
+`make install` clones what is missing, pulls the rest forward and installs them; `make link`, `check` and `status` include plugins; naming a section (`make install bash`) leaves them alone. No file means no
 plugins, and one you cannot clone is skipped — the core never needs any. At a terminal, a
 plugin that was just cloned asks which of its sections to run. The answer is in
 `~/.config/dotfiles/sections.<plugin>`: no file means all of them, and a list you write

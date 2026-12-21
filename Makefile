@@ -7,8 +7,9 @@
 # does not know what a "bash" or an "nvim" is; it reads sections from the
 # manifest. Adding a program means adding a section there, not editing here.
 #
-#   make install              everything enabled in deps.conf
-#   make install nvim         one section  (repeatable: make install bash nvim)
+#   make install              pull this clone and its plugins, then install
+#                             everything enabled in deps.conf
+#   make install nvim         pull this clone, then one section (repeatable)
 #   make link                 symlinks only — no sudo, no network
 #   make config               choose this machine's sections and plugins
 #   make check                verify what's enabled is actually present
@@ -69,7 +70,7 @@ $(eval $(ARGS):;@:)
 #
 # CI asserts this list stays complete, because the failure is invisible until
 # a path happens to share a target's name.
-.PHONY: help install link check status plugins lint sync prune test shell update sections config mise-lock media $(SECTIONS)
+.PHONY: help install link check status plugins lint sync prune test shell sections config mise-lock media $(SECTIONS)
 
 # One recipe line, not twelve, because lib/sgr.sh has to be sourced in the same
 # shell that uses it — make runs each recipe line in its own.
@@ -116,7 +117,12 @@ config: ## Choose this machine's sections and plugins
 PLUGINS := source "$(DOTFILES_DIR)/lib/plugins.sh" &&
 PICKER := source "$(DOTFILES_DIR)/lib/picker.sh" &&
 
-# Links the whole repo first (before any sudo or network step), then runs each
+# Pulls first: this clone and every plugin forward, without losing work (the
+# rules are in lib/update.sh), or this clone alone when sections are named. Then
+# it runs itself again, so the rest runs the Makefile the pull just brought in;
+# DOTFILES_PULL_REPORT, the pull's lines for the summary, marks that second run.
+#
+# Then it links the whole repo (before any sudo or network step), then runs each
 # section's tools, platform fixups, post steps and verification together. A
 # failing step never stops the other sections: full output is written to
 # ~/.local/state/dotfiles/install.log, and every failure, change and manual
@@ -124,12 +130,18 @@ PICKER := source "$(DOTFILES_DIR)/lib/picker.sh" &&
 #
 # The question of what to install comes before all of it, and stopping there stops
 # everything: hence one shell, and the `exit`.
-install: ## Link config + install tools (optionally: make install <section>...)
-	@first=0; \
+install: ## Pull, link config + install tools (optionally: make install <section>...)
+	@if [ -z "$${DOTFILES_PULL_REPORT+set}" ]; then \
+	  report=$$(mktemp); \
+	  ( source "$(DOTFILES_DIR)/lib/update.sh" && $(if $(ARGS),update_repo "$(DOTFILES_DIR)",update_all) ) | tee "$$report"; \
+	  DOTFILES_PULL_REPORT=$$report exec $(MAKE) --no-print-directory -C "$(DOTFILES_DIR)" install $(ARGS); \
+	fi; \
+	first=0; \
 	$(if $(ARGS),:,( $(PICKER) picker_first_install ) && first=1; ( $(PICKER) picker_install ) || exit); \
 	source "$(DOTFILES_DIR)/lib/run.sh"; \
 	install_ui_init; \
-	trap 'install_ui_cleanup' EXIT; \
+	trap 'install_ui_cleanup; rm -f "$$DOTFILES_PULL_REPORT"' EXIT; \
+	install_ui_classify_output dotfiles pull pull 0 "$$DOTFILES_PULL_REPORT"; \
 	DOTFILES_FETCH_SUBMODULES=1 run_install $(ARGS) || exit; \
 	$(if $(ARGS),:,( $(PLUGINS) plugins_fetch && plugins_run install ) || true); \
 	install_ui_render_summary; rc=$$?; \
@@ -158,15 +170,6 @@ status: ## Sync status: is the machine what deps.conf says? (declared vs. actual
 	status_all $(ARGS) || true; \
 	$(if $(ARGS),:,( $(PLUGINS) plugins_run status ) || true); \
 	status_render || true
-
-# Pulls this clone and every plugin forward without losing work (the rules are
-# in lib/update.sh), then installs. The install is a second make, so it runs the
-# Makefile the pull just brought in. It runs even when a clone could not move:
-# the others still get installed, and the exit code says one failed.
-update: ## Pull this clone and its plugins forward, keeping local work, then install
-	@source "$(DOTFILES_DIR)/lib/update.sh"; update_all; rc=$$?; \
-	$(MAKE) --no-print-directory -C "$(DOTFILES_DIR)" install || exit; \
-	exit $$rc
 
 plugins: ## Clone + install the plugins in ~/.config/dotfiles/plugins
 	@$(PLUGINS) plugins_fetch && plugins_run install

@@ -2356,7 +2356,7 @@ jobs:
 
       # The pull git-autofetch never does: forward only, local work kept, a
       # pushed branch never rewritten, a busy clone left alone.
-      - name: make update moves clones forward without losing work
+      - name: make install pulls clones forward without losing work
         run: ./tools/test-update.sh
 
   # ── The one required check ─────────────────────────────────────────────────
