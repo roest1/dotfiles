@@ -43,6 +43,9 @@ manifest_sections() {
 
     [[ "$line" =~ ^\[([A-Za-z0-9_-]+)\] ]] && printf '%s\n' "${BASH_REMATCH[1]}"
   done < "$MANIFEST_FILE"
+  # Otherwise the status is the last line's failed match, and a caller under
+  # `set -e -o pipefail` stops on a list that was read in full.
+  return 0
 }
 
 # One record per section that describes itself: name<TAB>description. The text is
