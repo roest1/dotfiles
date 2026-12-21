@@ -1436,6 +1436,29 @@ jobs:
           [ $bad -eq 0 ] && echo "ok: $(echo "$defined" | wc -l) leader keys and $(echo "$cmds" | wc -l) commands, all documented, nothing stale"
           exit $bad
 
+      # Renovate bumps LEMMINX_VERSION and cannot rehash, and no job installs
+      # lemminx, so without this a bot PR with stale hashes would pass and every
+      # machine would refuse the download. The release's .sha256 files cover
+      # the extracted binary, which is what nvim/deps.sh pins.
+      - name: lemminx hashes match the pinned release
+        run: |
+          set -euo pipefail
+          ver=$(sed -n 's/^LEMMINX_VERSION="\(.*\)"$/\1/p' nvim/deps.sh)
+          [ -n "$ver" ] || { echo "LEMMINX_VERSION not found in nvim/deps.sh"; exit 1; }
+          fail=0
+          for arch in x86_64 aarch_64; do
+            want=$(grep -A1 "arch=\"$arch\"" nvim/deps.sh \
+                     | sed -n 's/.*want="\([0-9a-f]*\)".*/\1/p')
+            got=$(curl -fsSL "https://github.com/redhat-developer/vscode-xml/releases/download/$ver/lemminx-linux-$arch.sha256" \
+                    | awk '{print $1}') || got=""
+            if [ -z "$want" ] || [ "$want" != "$got" ]; then
+              echo "$arch: deps.sh has '${want:-<none>}', release $ver has '${got:-<no asset>}'"
+              fail=1
+            fi
+          done
+          [ $fail -eq 0 ] && echo "ok: both lemminx hashes match $ver"
+          exit $fail
+
       # Same setup-bun as the audit job. bun lands outside ~/.bun/bin, so later steps use command -v.
       - id: bun
         run: |

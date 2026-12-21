@@ -32,7 +32,7 @@
     {
       "customType": "regex",
       "description": "The line after the annotation holds the pin: VERSION: 1.2.3, version: 1.2.3 or NAME_VERSION=\"1.2.3\". Release tags carry a v the pins leave out.",
-      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/", "/^wezterm/deps\\.sh$/"],
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/", "/^wezterm/deps\\.sh$/", "/^nvim/deps\\.sh$/"],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\S*?(?:VERSION|version)[:=]\\s*\"?(?<currentValue>[^\"\\s]+)\"?"
       ],
@@ -61,6 +61,11 @@
       "matchManagers": ["custom.regex"],
       "matchFileNames": ["wezterm/**"],
       "commitMessagePrefix": "wezterm:"
+    },
+    {
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["nvim/**"],
+      "commitMessagePrefix": "nvim:"
     },
     {
       "description": "One PR a month per lane for minor and patch bumps; each major arrives alone, as in dependabot.yml.",
