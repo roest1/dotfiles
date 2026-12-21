@@ -162,6 +162,14 @@ export EDITOR=nvim
 # against your own PATH — no need for an absolute path here.
 export SUDO_EDITOR=nvim
 
+# Claude Code's temp folder on disk, not in /tmp. Fedora's /tmp is a tmpfs, so it is RAM,
+# and agents leave build trees there: on 2026-12-21 a laptop's /tmp held 10.5 of 13.5 GB,
+# 11 GB of it Claude Code's, and swap was full. Claude Code appends /claude-<uid>/ to this
+# path (env-vars docs, read 2026-12-21). claude/tmpfiles.conf creates it and deletes what
+# sits there untouched for a week, which on a tmpfs a reboot used to do. Set here, not in
+# claude/settings.json, whose `env` takes no $HOME. Before bash_local, which may override.
+export CLAUDE_CODE_TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/claude-tmp"
+
 # Machine-local config: paths, exports, prompt colors, secrets. The one file for
 # all of it, outside the repo so git cannot see it. It runs BEFORE the package
 # managers below, so a line that calls a tool from mise or cargo has to name its
