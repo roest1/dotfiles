@@ -40,3 +40,8 @@
 	rebase = true
 [rebase]
 	autoStash = true
+; Hooks every repository on the machine runs, linked here by a plugin
+; (roest1/.github's [git] section). Git skips an include whose file is
+; missing, so a machine with no such plugin runs only each repository's own.
+[include]
+	path = ~/.config/git/hooks.config
