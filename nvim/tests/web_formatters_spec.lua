@@ -81,6 +81,7 @@ end
 args = prettier_args(touch 'notes/a.md', 'markdown')
 check('markdown wraps its prose', table.concat(args, ' '):find('--prose-wrap always --print-width ' .. W.PROSE_WIDTH, 1, true) ~= nil)
 check("and a project's prettier config wins", vim.list_contains(args, 'prefer-file'))
+check('and its code blocks stay as written', table.concat(args, ' '):find('--embedded-language-formatting off', 1, true) ~= nil)
 args = prettier_args(touch 'notes/a.yaml', 'yaml')
 check('other filetypes keep their width', not vim.list_contains(args, '--print-width'))
 

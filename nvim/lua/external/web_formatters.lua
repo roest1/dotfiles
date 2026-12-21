@@ -20,8 +20,19 @@ M.PROSE_WIDTH = 90
 --- prettier's own default, `preserve`, never wraps, so a paragraph an agent wrote as
 --- one line stayed one line: nvim soft-wraps that at the window's edge, past every
 --- other block. `prefer-file` drops these flags where the project has a prettier
---- config, so its own wrapping wins and a save cannot fight its CI.
-local MARKDOWN_ARGS = { '--prose-wrap', 'always', '--print-width', tostring(M.PROSE_WIDTH), '--config-precedence', 'prefer-file' }
+--- config, so its own wrapping wins and a save cannot fight its CI. Code blocks are left
+--- as written: a snippet is often a fragment whose indentation says where it goes, and
+--- prettier would reindent it as a whole file.
+local MARKDOWN_ARGS = {
+  '--prose-wrap',
+  'always',
+  '--print-width',
+  tostring(M.PROSE_WIDTH),
+  '--config-precedence',
+  'prefer-file',
+  '--embedded-language-formatting',
+  'off',
+}
 
 --- The project's own copy of an npm tool, or the one in nvim/lsp-servers.
 --- Walks up, so a package in a monorepo finds what its root installed.
