@@ -20,10 +20,12 @@ M.PROSE_WIDTH = 90
 --- prettier's own default, `preserve`, never wraps, so a paragraph an agent wrote as
 --- one line stayed one line: nvim soft-wraps that at the window's edge, past every
 --- other block. `prefer-file` drops these flags where the project has a prettier
---- config, so its own wrapping wins and a save cannot fight its CI. Code blocks are left
---- as written: a snippet is often a fragment whose indentation says where it goes, and
---- prettier would reindent it as a whole file.
+--- config, so its own wrapping wins and a save cannot fight its CI. `--no-editorconfig`
+--- because prettier counts an .editorconfig as that config too and drops every flag here
+--- (prettier 3.10.2). Code blocks are left as written: a snippet is often a fragment
+--- whose indentation says where it goes, and prettier would reindent it as a whole file.
 local MARKDOWN_ARGS = {
+  '--no-editorconfig',
   '--prose-wrap',
   'always',
   '--print-width',
