@@ -22,7 +22,7 @@ installs. Docs for a pillar live next to its code; this file holds only what cro
 | `[wezterm]` | the terminal, Science Gothic Mono, the `mux` domain, what nvim needs to draw pictures in it | [`wezterm/CLAUDE.md`](wezterm/CLAUDE.md) |
 | `[tui]` | Rust TUIs: `theme`, `github`, `services` and `tasks`, each roest1/`<name>`-tui at `tui/<name>` | [`tui/CLAUDE.md`](tui/CLAUDE.md) |
 | `[claude]` | Claude Code settings and hooks | the `[claude]` comment block in `deps.conf` |
-| `[git-autofetch]` | a timer that fetches and prunes (never pulls) this clone, its plugins and `~/github`, and says when a machine is behind; `make update` is the pull | the `[git-autofetch]` comment block in `deps.conf` |
+| `[git-autofetch]` | a timer that fetches and prunes (never pulls) this clone, its plugins and `~/github`, and says when a machine is behind; `make install` is the pull | the `[git-autofetch]` comment block in `deps.conf` |
 | `[tailscale]` | a check that Tailscale is its own package, running and connected; it prints commands and runs none | the `[tailscale]` comment block in `deps.conf` |
 
 Under them all is the engine: `Makefile`, `install.sh`, `bootstrap.sh`, [`lib/`](lib/CLAUDE.md).

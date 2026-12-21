@@ -92,8 +92,8 @@ plugins_list() {
   done < "$DOTFILES_PLUGINS_FILE"
 }
 
-# Clone what is missing. Never pulls: `make install` does not pull this repo
-# either, and updating is a separate, deliberate step (`make update`, lib/update.sh).
+# Clone what is missing. Never pulls: pulling is `make install`'s first step
+# (lib/update.sh), done before this runs.
 #
 # `early` is lib/picker.sh's, which clones before the install so it can ask which
 # of the plugin's sections to run. It writes no sections file, because that is the

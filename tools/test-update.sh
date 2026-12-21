@@ -3,7 +3,7 @@ set -euo pipefail
 
 # ─── Tests for lib/update.sh ─────────────────────────────────────────────────
 #
-# `make update` moves people's clones, so most of this is about what it must NOT
+# `make install` pulls first, so it moves people's clones, so most of this is about what it must NOT
 # do: lose an uncommitted change or a commit not pushed, rewrite a branch that is
 # on the remote, or leave a clone mid-rebase. Scratch repos, no network. update_all
 # is not run here: it would pull this very clone. Each case calls update_repo on
@@ -152,6 +152,30 @@ new plugin
 printf '.github  file://%s/o.git  %s/c\n# off  file://%s/o.git  %s/off\n' "$R" "$R" "$R" "$R" >"$TMP/plugins"
 out=$(DOTFILES_PLUGINS_FILE="$TMP/plugins" update update_repos)
 is "update_repos is this clone, then the plugin named .github" "$out" "$ROOT"$'\n'"$R/c"
+
+# ── Offline: make install must still work ────────────────────────────────────
+new offline
+before=$(head_of "$R/c")
+mv "$R/o.git" "$R/gone.git"
+out=$(run update_repo "$R/c") && rc=0 || rc=$?
+is "a fetch that fails is not a failure" "$rc" 0
+has "it skips the clone, as an offline plugin clone is skipped" "$out" "↷  "
+is "and the clone did not move" "$(head_of "$R/c")" "$before"
+
+# ── The pull's lines, in make install's summary ──────────────────────────────
+# Through install_ui_classify_output, as the Makefile passes them. A line after a
+# ❌ must not be read as its body.
+printf '%s\n' "  ⬇  repo-a: main moved forward 2 commit(s)" "  ➡️  repo-b: x merged — switched to main (x kept)" \
+  "  ⚠️  repo-c: x's upstream is gone" "  ❌ repo-d: could not move main forward" "  ✓  repo-e: main is up to date" \
+  "  ·  repo-f: x is 1 commit(s) behind origin/main" >"$TMP/pulled"
+out=$(bash -c 'source "$1/lib/install_ui.sh"
+  DOTFILES_INSTALL_LOG="$2/install.log" install_ui_init >/dev/null
+  install_ui_classify_output dotfiles pull pull 0 "$2/pulled"
+  cut -f3 "$DOTFILES_RUN_DIR/changes.tsv"; cat "$DOTFILES_RUN_DIR"/warnings/*.title
+  cat "$DOTFILES_RUN_DIR"/failures/*.title; cat "$DOTFILES_RUN_DIR"/failures/*.body
+  install_ui_cleanup' _ "$ROOT" "$TMP" 2>&1)
+is "moves are changes, problems are warnings and failures, the rest is left out" "$out" \
+  "repo-a: main moved forward 2 commit(s)"$'\n'"repo-b: x merged — switched to main (x kept)"$'\n'"repo-c: x's upstream is gone"$'\n'"repo-d: could not move main forward"
 
 # ── Plugin names ─────────────────────────────────────────────────────────────
 for name in .github a.b x_y-z; do

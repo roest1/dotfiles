@@ -42,7 +42,7 @@ jobs:
       contents: write   # push yarn.lock to the PR branch
       actions: write    # dispatch ci.yml, which the push alone will not start
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked] job pushes regenerated yarn.lock to the PR branch
         with:
           ref: ${{ github.event.pull_request.head.ref }}
 
