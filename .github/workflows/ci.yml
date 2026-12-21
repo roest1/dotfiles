@@ -136,9 +136,12 @@ jobs:
 
       # actionlint's documented download script checks no checksum. Fetch the
       # release binary into RUNNER_TEMP and verify its published sha256 so a
-      # replaced asset fails and the checkout stays clean.
+      # replaced asset fails and the checkout stays clean. Renovate bumps
+      # VERSION and not SHA256, so its PR fails here until the hash is pasted
+      # from the release (renovate.json).
       - name: actionlint
         env:
+          # renovate: datasource=github-releases depName=rhysd/actionlint
           VERSION: 1.7.12
           SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
@@ -157,6 +160,8 @@ jobs:
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           advanced-security: false
+          # Dependabot moves the action's ref, never this input; Renovate does.
+          # renovate: datasource=github-releases depName=zizmorcore/zizmor
           version: 1.33.1
 
   # ── engine: deps.conf, make, links, status ─────────────────────────────────
@@ -1830,6 +1835,33 @@ jobs:
             || { echo "make status wezterm no longer runs status_fonts"; bad=1; }
           [ $bad -eq 0 ] && echo "ok: no floor, and make status asks the font question"
           exit $bad
+
+      # Renovate bumps RATEX_VERSION and cannot rehash, and no job installs
+      # RaTeX, so without this a bot PR with stale hashes would pass and every
+      # machine would refuse the download. Checks both arches against the
+      # digests GitHub records for the release.
+      - name: RaTeX hashes match the pinned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ver=$(sed -n 's/^RATEX_VERSION="\(.*\)"$/\1/p' wezterm/deps.sh)
+          [ -n "$ver" ] || { echo "RATEX_VERSION not found in wezterm/deps.sh"; exit 1; }
+          digests=$(gh api "repos/erweixin/RaTeX/releases/tags/v$ver" \
+                      --jq '.assets[] | "\(.name) \(.digest)"')
+          fail=0
+          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
+            want=$(grep -A1 "target=\"$target\"" wezterm/deps.sh \
+                     | sed -n 's/.*want="\([0-9a-f]*\)".*/\1/p')
+            name="ratex-cli-v${ver}-${target}.tar.gz"
+            got=$(awk -v n="$name" '$1 == n { sub(/^sha256:/, "", $2); print $2 }' <<<"$digests")
+            if [ -z "$want" ] || [ "$want" != "$got" ]; then
+              echo "$target: deps.sh has '${want:-<none>}', release v$ver has '${got:-<no asset>}'"
+              fail=1
+            fi
+          done
+          [ $fail -eq 0 ] && echo "ok: both RaTeX hashes match v$ver"
+          exit $fail
 
       # The committed .ttf files must exist while the config names them; a
       # missing one silently falls back to another font.

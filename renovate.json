@@ -1,11 +1,16 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
-    "Renovate is here for TWO things: the mise pins (mise.toml) and the uv tool pins",
-    "(uv/tools.txt, read by its pip_requirements manager). Dependabot has no mise",
-    "ecosystem and its pip ecosystem is not configured here; it covers bun, cargo",
+    "Renovate is here for THREE things: the mise pins (mise.toml), the uv tool pins",
+    "(uv/tools.txt, read by its pip_requirements manager), and binaries pinned by hand",
+    "in a file, each under a `# renovate: datasource=... depName=...` line (custom.regex).",
+    "Dependabot has no mise ecosystem, its pip ecosystem is not configured here, and it",
+    "bumps an action's ref but not a version passed to it; it covers bun, cargo",
     "and Actions (.github/dependabot.yml), so every other manager is off to avoid",
     "two bots opening the same PR.",
+    "A hand pin with a sha256 beside it gets the version bumped and the hash left",
+    "alone: Renovate cannot hash a release asset. CI fails the PR on the old hash;",
+    "paste the new one on the PR branch, as for mise.lock below.",
     "minimumReleaseAge matches nvim/Makefile's SERVER_COOLDOWN and dependabot.yml's",
     "cooldown: a release must be a week old before a PR proposes it, because the",
     "first days after a release are when a hijacked one is usually caught.",
@@ -19,10 +24,21 @@
   ],
   "extends": [":dependencyDashboard"],
   "schedule": ["* * 1-3 * *"],
-  "enabledManagers": ["mise", "pip_requirements"],
+  "enabledManagers": ["mise", "pip_requirements", "custom.regex"],
   "pip_requirements": {
     "managerFilePatterns": ["/^uv/tools\\.txt$/"]
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The line after the annotation holds the pin: VERSION: 1.2.3, version: 1.2.3 or NAME_VERSION=\"1.2.3\". Release tags carry a v the pins leave out.",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/", "/^wezterm/deps\\.sh$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\S*?(?:VERSION|version)[:=]\\s*\"?(?<currentValue>[^\"\\s]+)\"?"
+      ],
+      "extractVersionTemplate": "^v?(?<version>.*)$"
+    }
+  ],
   "minimumReleaseAge": "7 days",
   "internalChecksFilter": "strict",
   "labels": ["dependencies"],
@@ -35,6 +51,16 @@
     {
       "matchManagers": ["pip_requirements"],
       "commitMessagePrefix": "uv:"
+    },
+    {
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": [".github/workflows/**"],
+      "commitMessagePrefix": "ci:"
+    },
+    {
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["wezterm/**"],
+      "commitMessagePrefix": "wezterm:"
     },
     {
       "description": "One PR a month per lane for minor and patch bumps; each major arrives alone, as in dependabot.yml.",
