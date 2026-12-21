@@ -116,7 +116,8 @@ The counts come from one `git status`, run in the background at most every 3 sec
 they trail the tree by a few seconds. That `git status` never takes git's index lock. CI
 needs `statusline-github.sh`. To turn the row off, and with it every `git status`, set
 `"STATUSLINE_GIT_ROW": "0"` in the `env` block. Its icons are `STATUSLINE_ICON_AHEAD`,
-`_BEHIND`, `_CI_PASS`, `_CI_FAIL` and `_CI_RUN`, set the same way as the markers.
+`_BEHIND`, `_CI_PASS`, `_CI_FAIL`, `_CI_RUN` and `_TMP` (the ⚠️ before the temp folder's
+warning), set the same way as the markers.
 
 ### In Antigravity CLI (agy)
 

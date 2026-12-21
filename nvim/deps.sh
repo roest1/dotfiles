@@ -112,49 +112,63 @@ fi
 # redhat-developer/vscode-xml's releases, so this does the same thing — which is
 # why deps.conf declares it `manual`.
 #
-# Checksums are published alongside each asset and are verified here. Downloading
-# an executable over the network without checking it is not something this repo
-# should do quietly.
+# The version and the sha256 of each arch's binary are pinned here, as for
+# RaTeX in wezterm/deps.sh: a download that is run has to be one that was
+# looked at. Each release publishes a .sha256 beside its zip, and it covers the
+# EXTRACTED BINARY, not the zip, so that is what is pinned and checked: the file
+# about to be executed. It also lets an installed copy be checked against the
+# pin, so a bump reaches a machine on its next install with nothing to delete.
+#
+# Not releases/latest: vscode-xml also publishes a nightly whose tag is
+# literally `latest`. Renovate bumps LEMMINX_VERSION (renovate.json) and leaves
+# the hashes; the nvim job in ci.yml fails until both match the release. Take
+# them from:
+#
+#   curl -fsSL https://github.com/redhat-developer/vscode-xml/releases/download/<version>/lemminx-linux-<arch>.sha256
+#
+# renovate: datasource=github-releases depName=redhat-developer/vscode-xml
+LEMMINX_VERSION="0.31.0"
 
 install_lemminx() {
-  command -v lemminx >/dev/null 2>&1 && { echo "  ✅ lemminx"; return 0; }
-
-  local os arch asset
-  case "$(uname -s)" in
-    Linux)  os="linux" ;;
-    *) echo "  ⚠️  lemminx: unsupported OS $(uname -s) — skipping"; return 0 ;;
-  esac
+  local arch want
   case "$(uname -m)" in
-    x86_64|amd64)  arch="x86_64" ;;
-    arm64|aarch64) arch="aarch_64" ;;
+    x86_64|amd64)
+      arch="x86_64"
+      want="2d9ddcc3b3175972bbcfa2d107c92c33d27256e8b8380465d15276d68b21d916" ;;
+    arm64|aarch64)
+      arch="aarch_64"
+      want="bcb58425345690603333308ffe2d9d85f5b281e683b7c54cfd927e6e3594d8f2" ;;
     *) echo "  ⚠️  lemminx: unsupported arch $(uname -m) — skipping"; return 0 ;;
   esac
-  asset="lemminx-${os}-${arch}"
+
+  # Only the copy this installs is replaced; one from somewhere else is left be.
+  local dest="$HOME/.local/bin/lemminx" asset="lemminx-linux-${arch}"
+  if [ -e "$dest" ]; then
+    [ "$(sha256sum "$dest" | awk '{print $1}')" = "$want" ] \
+      && { echo "  ✅ lemminx $LEMMINX_VERSION"; return 0; }
+    echo "  ➡️  ~/.local/bin/lemminx is not $LEMMINX_VERSION — replacing it"
+  elif command -v lemminx >/dev/null 2>&1; then
+    echo "  ✅ lemminx ($(command -v lemminx), not installed by this repo)"
+    return 0
+  fi
 
   command -v curl >/dev/null 2>&1 || { echo "  ⚠️  lemminx needs curl"; return 0; }
   command -v unzip >/dev/null 2>&1 || { echo "  ⚠️  lemminx needs unzip"; return 0; }
 
-  local base tmp
-  base="https://github.com/redhat-developer/vscode-xml/releases/latest/download"
+  local url tmp
+  url="https://github.com/redhat-developer/vscode-xml/releases/download/${LEMMINX_VERSION}/${asset}.zip"
   tmp="$(mktemp -d)"
 
-  echo "  ➡️  Installing lemminx ($asset)..."
-  if ! curl -fsSL "$base/${asset}.zip" -o "$tmp/l.zip" \
-    || ! curl -fsSL "$base/${asset}.sha256" -o "$tmp/l.sha256"; then
+  echo "  ➡️  Installing lemminx $LEMMINX_VERSION ($asset)..."
+  if ! curl -fsSL "$url" -o "$tmp/l.zip"; then
     echo "  ⚠️  lemminx download failed — skipping"
     rm -rf "$tmp"; return 0
   fi
 
   unzip -qo "$tmp/l.zip" -d "$tmp" || { echo "  ⚠️  lemminx unzip failed"; rm -rf "$tmp"; return 0; }
 
-  # The published .sha256 covers the EXTRACTED BINARY, not the zip — the
-  # filename recorded inside it ("lemminx-linux-x86_64") is the giveaway.
-  # That's the better thing to verify anyway: it checks the artifact actually
-  # about to be executed, not the container it arrived in.
-  local want got
-  want="$(awk '{print $1}' "$tmp/l.sha256")"
-  got="$(sha256sum "$tmp/$asset" 2>/dev/null | awk '{print $1}' \
-         || shasum -a 256 "$tmp/$asset" | awk '{print $1}')"
+  local got
+  got="$(sha256sum "$tmp/$asset" 2>/dev/null | awk '{print $1}')"
   if [ -z "$got" ] || [ "$want" != "$got" ]; then
     echo "  ❌ lemminx checksum mismatch — refusing to install"
     echo "     expected $want"
@@ -163,7 +177,7 @@ install_lemminx() {
   fi
 
   mkdir -p "$HOME/.local/bin"
-  install -m 0755 "$tmp/$asset" "$HOME/.local/bin/lemminx" 2>/dev/null \
+  install -m 0755 "$tmp/$asset" "$dest" 2>/dev/null \
     || { echo "  ⚠️  lemminx: could not place binary"; rm -rf "$tmp"; return 0; }
   rm -rf "$tmp"
   echo "  🔗 lemminx -> ~/.local/bin/lemminx"
