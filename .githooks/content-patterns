@@ -46,6 +46,8 @@ xox[abprs]-[A-Za-z0-9-]{10,}
 # payload, while `ANTHROPIC_API_KEY=<the real thing>` has both. Each letter
 # is a bracket of both cases because env names are upper case and code is
 # not, and grep -i would loosen every other line here too (AKIA, for one).
-# The trailing [A-Za-z0-9_-]* lets names like AWS_SECRET_ACCESS_KEY= or
-# SECRET_KEY= match; the quote before `:` lets a JSON key through ("api_key":).
-([Aa][Pp][Ii][_-]?[Kk][Ee][Yy]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Pp][Aa][Ss][Ss][Ww][Dd]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Tt][Oo][Kk][Ee][Nn])[A-Za-z0-9_-]*["']?[[:space:]]*[:=][[:space:]]*["']?[A-Za-z0-9/+_-]{24,}
+# Only `secret` accepts a key suffix (SECRET_KEY, AWS_SECRET_ACCESS_KEY,
+# STRIPE_SECRET_KEY) rather than any trailing word, so config names like
+# SECRET_FILE, secretName, or max_tokens stay allowed; the quote before `:`
+# lets a JSON key through ("api_key":).
+([Aa][Pp][Ii][_-]?[Kk][Ee][Yy]|[Ss][Ee][Cc][Rr][Ee][Tt]([_-]?([Aa][Cc][Cc][Ee][Ss][Ss][_-]?)?[Kk][Ee][Yy])?|[Pp][Aa][Ss][Ss][Ww][Dd]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Tt][Oo][Kk][Ee][Nn])["']?[[:space:]]*[:=][[:space:]]*["']?[A-Za-z0-9/+_-]{24,}
