@@ -7,11 +7,10 @@
 --
 -- Why this plugin and not md-render.nvim: in WezTerm, md-render cannot scale
 -- headings. Its OSC 66 text sizing only runs on Kitty (WezTerm drops the
--- sequence and its text), and the fork's image headings need kitty Unicode
--- placeholders, which WezTerm does not draw. scaled_markdown sends sixel to
--- WezTerm, which WezTerm does draw. It draws local images as pictures the
--- same way, plays GIFs and local videos, and draws display math and Mermaid
--- blocks as pictures.
+-- sequence and its text). scaled_markdown draws headings as pictures, in
+-- sixel or with kitty Unicode placeholders (graphics_protocol below). It draws
+-- local images as pictures the same way, plays GIFs and local videos, and
+-- draws display math and Mermaid blocks as pictures.
 --
 -- The look is GitHub's (GFM, dark theme): its heading scale, its font, no
 -- icons or pills on headings, its bullets, its alert icons and colors.
@@ -57,6 +56,27 @@ local oct = {
   stop = '\u{f46e} ',
   image = '\u{f4e5} ',
 }
+
+-- Kitty Unicode placeholders where the terminal draws them, else the plugin's
+-- own choice, which is sixel in WezTerm. Placeholders put each picture in the
+-- text, in full color: sixel is a 256-color palette, so a gradient shows dither
+-- bands, and the plugin's docs/terminals.md lists what sixel cannot do while
+-- the screen moves.
+--
+-- Upstream WezTerm does not draw placeholders: wezterm#7924 adds them and was
+-- still open on 2026-12-21. The fork's COPR (roest1/wezterm-daily, which
+-- wezterm/deps.sh installs on Fedora) carries it from its 2026-12-21 build, so
+-- both are checked: the terminal's build date, and the package's vendor. A
+-- terminal reached through tmux or SSH does not pass TERM_PROGRAM on, and gets
+-- the plugin's choice. Remove this once the plugin picks placeholders for
+-- WezTerm itself.
+local function graphics_protocol()
+  if vim.env.TERM_PROGRAM ~= 'WezTerm' or (vim.env.TERM_PROGRAM_VERSION or '') < '20261221' then
+    return 'auto'
+  end
+  local vendor = vim.fn.system { 'rpm', '-q', '--qf', '%{VENDOR}', 'wezterm-gui' }
+  return vendor:find('user roest1', 1, true) and 'kitty_placeholder' or 'auto'
+end
 
 return {
   -- ETieppo's master holds everything the fork's daily branch had: pictures,
@@ -122,6 +142,7 @@ return {
       -- 'wrap' is nvim's default; it is here so a window that turned it off
       -- still reads as a page. The plugin restores both when :Render ends.
       window_options = { concealcursor = 'n', wrap = true, linebreak = true },
+      terminal = { graphics_protocol = graphics_protocol() },
       mods = {
         heading = {
           -- No pill, no gradient, no icon: bold text in the text color.
