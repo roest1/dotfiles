@@ -64,7 +64,9 @@ as `~/.bash_local`. Details: `wezterm.lua` for the lanes, `nvim/CLAUDE.md` for t
 **The tab picks the base font and the reader gutters, never the focused pane.** Both are
 window-wide, and changing either resizes every pane, so following focus made each Ctrl+hjkl
 between Claude and a shell reflow the whole split. A split with an agent in it wears the
-`claude` font throughout.
+`claude` font throughout. The gutters are for `agy` alone: a tab with Claude Code in it is
+never padded. There Ctrl+Shift+G goes to the focused Claude pane, where it runs `/gutters`
+(`claude/keybindings.json`), and that margin is the pane's own.
 
 ## theme.conf: one file, two readers
 
