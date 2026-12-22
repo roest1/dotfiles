@@ -19,6 +19,9 @@
 #   - A branch other than the default is never rebased onto the default. Its
 #     commits are on the remote, so rewriting them would take a force push of it
 #     and of every branch stacked on it. It is named, with how far behind it is.
+#   - Moving a clone checks out the commits it pins in its submodules, over
+#     whatever they were on. So a clone is left alone while a submodule sits on
+#     commits that no branch, tag or remote holds: only the reflog would.
 #   - A clone mid-rebase, mid-merge or on no branch is skipped.
 #   - A fetch that fails skips the clone, as an offline plugin clone is skipped:
 #     `make install` must work offline.
@@ -65,10 +68,22 @@ _update_default() {
 
 _update_clean() { [[ -z $(git -C "$1" status --porcelain --untracked-files=no) ]]; }
 
+# "<path> (<n> commit(s))" for each submodule on commits that moving this clone would
+# drop, comma-separated. A submodule is checked out on no branch, so a commit made in
+# one is held by HEAD alone. $sha1 is the pin: it may be on no remote branch (a branch
+# deleted since), but the clone records it, so it is not lost. --ignore-missing, because
+# a pin not fetched yet is what the pull is for, and must not hold it back.
+_update_submodule_commits() {
+  # shellcheck disable=SC2016  # for `submodule foreach` to expand
+  git -C "$1" submodule --quiet foreach --recursive '
+    n=$(git rev-list --count --ignore-missing HEAD --not "$sha1" --branches --tags --remotes 2>/dev/null) || n=0
+    [ "$n" = 0 ] || echo "$displaypath ($n commit(s))"' 2>/dev/null | paste -sd, | sed 's/,/, /g'
+}
+
 # Bring one clone forward. Prints one line saying what happened. Returns 1 only
 # when something was tried and failed; a clone left alone on purpose is 0.
 update_repo() {
-  local repo=$1 name=${1/#$HOME/\~} reason branch remote upstream default ahead behind state out
+  local repo=$1 name=${1/#$HOME/\~} reason branch remote upstream default ahead behind state out loose
 
   reason=$(update_busy "$repo")
   [[ -z $reason ]] || { echo "  ↷  $name: $reason — skipped"; return 0; }
@@ -84,6 +99,7 @@ update_repo() {
     echo "  ↷  $name: could not fetch — skipped: ${out//$'\n'/ | }"; return 0
   fi
   default=$(_update_default "$repo" "$remote") || default=""
+  loose=$(_update_submodule_commits "$repo")
 
   if ! upstream=$(git -C "$repo" rev-parse -q --abbrev-ref "$branch@{upstream}" 2>/dev/null); then
     # The upstream was deleted on the remote, which is what merging a pull
@@ -100,6 +116,10 @@ update_repo() {
       echo "  ⚠️  $name: $branch's upstream is gone and $reason — left on $branch"
       return 0
     fi
+    if [[ -n $loose ]]; then
+      echo "  ⚠️  $name: $branch merged, but a submodule has commits on no branch: $loose — left on $branch. Put them on one: git -C <submodule> switch -c <name>"
+      return 0
+    fi
     if ! out=$(git -C "$repo" switch --quiet "${default#*/}" 2>&1); then
       echo "  ❌ $name: $branch merged, but switching to ${default#*/} failed: ${out//$'\n'/ | }"; return 1
     fi
@@ -112,7 +132,10 @@ update_repo() {
   ahead=$(git -C "$repo" rev-list --count "$upstream..HEAD")
   behind=$(git -C "$repo" rev-list --count "HEAD..$upstream")
 
-  if (( behind > 0 && ahead == 0 )); then
+  if (( behind > 0 )) && [[ -n $loose ]]; then
+    echo "  ⚠️  $name: $branch is $behind commit(s) behind, but a submodule has commits on no branch: $loose — left as it was. Put them on one: git -C <submodule> switch -c <name>"
+    return 0
+  elif (( behind > 0 && ahead == 0 )); then
     if ! out=$(git -C "$repo" pull --ff-only --quiet 2>&1); then
       echo "  ❌ $name: could not move $branch forward: ${out//$'\n'/ | }"; return 1
     fi

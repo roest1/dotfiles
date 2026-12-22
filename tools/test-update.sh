@@ -147,6 +147,68 @@ out=$(update update_repo "$R/c")
 is "a detached clone does not move" "$(head_of "$R/c")" "$before"
 has "and says why" "$out" "on no branch"
 
+# ── A submodule on commits nothing else holds: the clone is left alone ───────
+# new_sub <name>: new, with a submodule `sub` checked out on its pin, as `make
+# install` leaves one: on no branch, and following every pull.
+git config --global protocol.file.allow always
+new_sub() {
+  new "$1"
+  git init -q --bare "$R/s.git"
+  git clone -q "$R/s.git" "$R/s" 2>/dev/null
+  echo one >"$R/s/f"; git -C "$R/s" add f; git -C "$R/s" commit -qm one; git -C "$R/s" push -q origin main
+  git -C "$R/w" submodule --quiet add "file://$R/s.git" sub
+  git -C "$R/w" commit -qm "add sub"; git -C "$R/w" push -q
+  git -C "$R/c" pull -q
+  git -C "$R/c" submodule --quiet update --init
+  git -C "$R/c" config submodule.recurse true
+  SUB="$R/c/sub"
+}
+new_sub sub-loose; push f two
+echo mine >"$SUB/f"; git -C "$SUB" commit -qam mine
+mine=$(head_of "$SUB") before=$(head_of "$R/c")
+out=$(update update_repo "$R/c")
+is "a commit made in a submodule stays checked out" "$(head_of "$SUB")" "$mine"
+is "the clone does not move" "$(head_of "$R/c")" "$before"
+has "and says which submodule, and what to do" "$out" "commits on no branch: sub (1 commit(s)) — left as it was. Put them on one"
+git -C "$SUB" switch -qc mine
+update update_repo "$R/c" >/dev/null
+is "once they are on a branch, it moves" "$(head_of "$R/c")" "$(head_of "$R/w")"
+is "and the branch has them" "$(head_of "$SUB" mine)" "$mine"
+
+new_sub sub-gone
+git -C "$R/c" switch -qc shipped; git -C "$R/c" push -qu origin shipped 2>/dev/null
+echo two >"$R/s/f"; git -C "$R/s" commit -qam two; git -C "$R/s" push -q
+git -C "$R/w/sub" pull -q origin main; git -C "$R/w" commit -qam bump; git -C "$R/w" push -q
+git -C "$R/w" push -q origin :shipped
+echo mine >"$SUB/f"; git -C "$SUB" commit -qam mine
+mine=$(head_of "$SUB")
+out=$(GH_STATE=MERGED update update_repo "$R/c")
+is "a merged branch: the submodule's commit stays checked out" "$(head_of "$SUB")" "$mine"
+is "and the clone stays on the branch" "$(git -C "$R/c" branch --show-current)" "shipped"
+
+# The pin itself may be on no remote branch, once the branch it came from is
+# deleted. The clone records it, so it holds nothing back.
+new_sub sub-pin
+git -C "$R/s.git" config uploadpack.allowAnySHA1InWant true
+git -C "$R/w/sub" switch -qc side; echo side >"$R/w/sub/f"
+git -C "$R/w/sub" commit -qam side; git -C "$R/w/sub" push -q origin side
+git -C "$R/w" commit -qam "pin side"; git -C "$R/w" push -q
+git -C "$R/w/sub" push -q origin :side
+git -C "$R/c" pull -q
+is "the pin is on no branch in the clone" "$(git -C "$SUB" for-each-ref --contains HEAD)" ""
+push f two
+update update_repo "$R/c" >/dev/null
+is "a submodule on its pin does not stop the clone" "$(head_of "$R/c")" "$(head_of "$R/w")"
+
+# A pull by hand that could not fetch the new pin: the next one brings it.
+new_sub sub-unfetched
+echo two >"$R/s/f"; git -C "$R/s" commit -qam two; git -C "$R/s" push -q
+git -C "$R/w/sub" pull -q origin main; git -C "$R/w" commit -qam bump; git -C "$R/w" push -q
+git -C "$R/c" -c submodule.recurse=false pull -q --no-recurse-submodules
+push f two
+update update_repo "$R/c" >/dev/null
+is "nor does one whose pin was never fetched" "$(head_of "$SUB")" "$(head_of "$R/s")"
+
 # ── Which repos: this clone and each plugin clone ────────────────────────────
 new plugin
 printf '.github  file://%s/o.git  %s/c\n# off  file://%s/o.git  %s/off\n' "$R" "$R" "$R" "$R" >"$TMP/plugins"
