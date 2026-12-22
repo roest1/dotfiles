@@ -140,6 +140,19 @@ run "$TMP" "killport $PORT"
 code=0; wait "$SERVER" || code=$?
 is "killport stops the listener with TERM" "$code" 143
 if kill -0 "$CLIENT" 2>/dev/null; then ok "and leaves a client of that port alone"; else fail "and leaves a client of that port alone"; fi
+# The client still holds its end of the connection, and is not serving anything.
+run "$TMP" "port $PORT"
+fails "port does not count that client"
+
+cat >"$TMP/udp.py" <<'PY'
+import socket, sys, time
+s = socket.socket(type=socket.SOCK_DGRAM); s.bind(("127.0.0.1", 0))
+open(sys.argv[1], "w").write(str(s.getsockname()[1]) + "\n")
+time.sleep(60)
+PY
+python3 "$TMP/udp.py" "$TMP/udp" & PIDS+=("$!"); wait_for "$TMP/udp"
+run "$TMP" "port $(cat "$TMP/udp")"
+has "port shows a UDP server" "$OUT" python3
 
 # ── extract ──────────────────────────────────────────────────────────────────
 echo "extract"

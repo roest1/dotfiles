@@ -230,11 +230,15 @@ ssh() {
 
 # ─── Process management ──────────────────────────────────────────────────────
 
-# port: show what's running on a given port.
-# Uses lsof first, falls back to ss. ss filters by port itself, because a grep for
-# :300 also matches :3000. The grep left only makes "nothing there" fail.
+# port: show what is serving on a port, TCP or UDP; fails when nothing is.
+#
+# ss, and not `lsof -i :443`, which matches that port at either end: with nothing
+# serving it, that listed every connection the browser had open and succeeded. ss
+# filters by port itself, because a grep for :300 also matches :3000. Its header is
+# always printed, so an answer is a second line.
 port() {
-  lsof -i :"$1" 2>/dev/null || ss -Htlnp "sport = :$1" | grep .
+  local out
+  out=$(ss -tulnp "sport = :$1") && [[ $out == *$'\n'* ]] && printf '%s\n' "$out"
 }
 
 # killport: kill whatever is LISTENING on a port.
@@ -1404,13 +1408,14 @@ HELP
       ;;
     port)
       cat <<'HELP'
-port — check what's using a port
+port — check what is serving on a port
 
   port 3000         Show process on port 3000
   port 8080         Show process on port 8080
 
-  Tries lsof first, falls back to
-  ss -tlnp. Shows PID, process name, and state.
+  Runs ss -tulnp: TCP and UDP. The process and its PID show only
+  for your own programs; for the rest, run that with sudo. Fails
+  when nothing is serving there.
 HELP
       ;;
     killport)
