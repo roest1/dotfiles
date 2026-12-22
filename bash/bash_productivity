@@ -230,11 +230,29 @@ ssh() {
 
 # ─── Process management ──────────────────────────────────────────────────────
 
-# port: show what's running on a given port.
-# Uses lsof first, falls back to ss. ss filters by port itself, because a grep for
-# :300 also matches :3000. The grep left only makes "nothing there" fail.
+# port: show what is serving on a port, TCP or UDP, and as which user; fails when
+# nothing is.
+#
+# ss, and not `lsof -i :443`, which matches that port at either end: with nothing
+# serving it, that listed every connection the browser had open and succeeded. lsof
+# filtered to listeners is no better, because without sudo it sees only your own
+# processes. ss filters by port itself, because a grep for :300 also matches :3000.
+#
+# ss has no user column. -e adds `uid:N` to each socket and leaves it out for root's.
 port() {
-  lsof -i :"$1" 2>/dev/null || ss -Htlnp "sport = :$1" | grep .
+  local out line uid user proc owner=' uid:([0-9]+) ' users='users:\(\(.*\)\)'
+  local -a col
+  out=$(ss -Htulnpe "sport = :$1") && [[ -n $out ]] || return 1
+  printf '%-5s %-6s %-24s %-16s %s\n' PROTO STATE ADDRESS USER PROCESS
+  while IFS= read -r line; do
+    read -ra col <<<"$line"
+    uid=0 proc=''
+    [[ $line =~ $owner ]] && uid=${BASH_REMATCH[1]}
+    [[ $line =~ $users ]] && proc=${BASH_REMATCH[0]}
+    user=$(getent passwd "$uid")
+    user=${user%%:*}
+    printf '%-5s %-6s %-24s %-16s %s\n' "${col[0]}" "${col[1]}" "${col[4]}" "${user:-$uid}" "$proc"
+  done <<<"$out"
 }
 
 # killport: kill whatever is LISTENING on a port.
@@ -1404,13 +1422,14 @@ HELP
       ;;
     port)
       cat <<'HELP'
-port — check what's using a port
+port — check what is serving on a port
 
   port 3000         Show process on port 3000
   port 8080         Show process on port 8080
 
-  Tries lsof first, falls back to
-  ss -tlnp. Shows PID, process name, and state.
+  TCP and UDP, with the user each one runs as. The process and its
+  PID show only for your own programs; for the rest, run
+  sudo ss -tulnp. Fails when nothing is serving there.
 HELP
       ;;
     killport)
