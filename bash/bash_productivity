@@ -230,15 +230,29 @@ ssh() {
 
 # ─── Process management ──────────────────────────────────────────────────────
 
-# port: show what is serving on a port, TCP or UDP; fails when nothing is.
+# port: show what is serving on a port, TCP or UDP, and as which user; fails when
+# nothing is.
 #
 # ss, and not `lsof -i :443`, which matches that port at either end: with nothing
-# serving it, that listed every connection the browser had open and succeeded. ss
-# filters by port itself, because a grep for :300 also matches :3000. Its header is
-# always printed, so an answer is a second line.
+# serving it, that listed every connection the browser had open and succeeded. lsof
+# filtered to listeners is no better, because without sudo it sees only your own
+# processes. ss filters by port itself, because a grep for :300 also matches :3000.
+#
+# ss has no user column. -e adds `uid:N` to each socket and leaves it out for root's.
 port() {
-  local out
-  out=$(ss -tulnp "sport = :$1") && [[ $out == *$'\n'* ]] && printf '%s\n' "$out"
+  local out line uid user proc owner=' uid:([0-9]+) ' users='users:\(\(.*\)\)'
+  local -a col
+  out=$(ss -Htulnpe "sport = :$1") && [[ -n $out ]] || return 1
+  printf '%-5s %-6s %-24s %-16s %s\n' PROTO STATE ADDRESS USER PROCESS
+  while IFS= read -r line; do
+    read -ra col <<<"$line"
+    uid=0 proc=''
+    [[ $line =~ $owner ]] && uid=${BASH_REMATCH[1]}
+    [[ $line =~ $users ]] && proc=${BASH_REMATCH[0]}
+    user=$(getent passwd "$uid")
+    user=${user%%:*}
+    printf '%-5s %-6s %-24s %-16s %s\n' "${col[0]}" "${col[1]}" "${col[4]}" "${user:-$uid}" "$proc"
+  done <<<"$out"
 }
 
 # killport: kill whatever is LISTENING on a port.
@@ -1413,9 +1427,9 @@ port — check what is serving on a port
   port 3000         Show process on port 3000
   port 8080         Show process on port 8080
 
-  Runs ss -tulnp: TCP and UDP. The process and its PID show only
-  for your own programs; for the rest, run that with sudo. Fails
-  when nothing is serving there.
+  TCP and UDP, with the user each one runs as. The process and its
+  PID show only for your own programs; for the rest, run
+  sudo ss -tulnp. Fails when nothing is serving there.
 HELP
       ;;
     killport)

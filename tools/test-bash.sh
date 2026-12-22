@@ -153,6 +153,7 @@ PY
 python3 "$TMP/udp.py" "$TMP/udp" & PIDS+=("$!"); wait_for "$TMP/udp"
 run "$TMP" "port $(cat "$TMP/udp")"
 has "port shows a UDP server" "$OUT" python3
+has "and who runs it" "$OUT" " $(id -un) "
 
 # ── extract ──────────────────────────────────────────────────────────────────
 echo "extract"
