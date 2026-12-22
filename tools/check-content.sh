@@ -28,9 +28,9 @@ set -euo pipefail
 #   tools/check-content.sh FILE...    just these (the pre-commit hook)
 #
 # Like tools/lint.sh, this reads the WORKTREE rather than the staged
-# blob. The difference only shows if you stage a file and then edit it,
-# and it errs toward refusing a commit over passing one -- the safe
-# direction when the thing being guarded cannot be un-published.
+# blob. The difference only shows if you stage a file and then edit it
+# (or a tool such as Claude Code rewrites it before commit): a secret
+# staged and then deleted on disk would pass the hook and wait for CI.
 #####################################################################
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -59,6 +59,22 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   patterns+="${patterns:+|}$line"
 done < "$PATTERN_FILE"
 
+if [[ -z "$patterns" ]]; then
+  echo "check-content: $PATTERN_FILE has no patterns — refusing to run unguarded." >&2
+  exit 1
+fi
+
+# Validate the combined regex up front: grep exits 2 on a syntax error, and
+# treating that as "no match" would disable both the hook and CI silently —
+# including on a commit that only edits .githooks/content-patterns itself.
+rc=0
+err=$(grep -E "$patterns" </dev/null 2>&1) || rc=$?
+if (( rc > 1 )); then
+  echo "check-content: invalid pattern in $PATTERN_FILE:" >&2
+  echo "  $err" >&2
+  exit 1
+fi
+
 # Files to scan. No arguments means the full sweep.
 files=()
 if (( $# )); then
@@ -77,7 +93,9 @@ fail=0
 for f in "${files[@]}"; do
   [[ -f "$ROOT/$f" ]] || continue
   [[ "$f" =~ $SELF ]] && continue
-  if hits=$(grep -nIE "$patterns" "$ROOT/$f" 2>/dev/null); then
+  rc=0
+  hits=$(grep -nIE "$patterns" "$ROOT/$f") || rc=$?
+  if (( rc == 0 )); then
     # LINE NUMBERS ONLY, never the matching text. CI logs on a public repo
     # are public, so a guard that printed the secret it caught would publish
     # it on the very run that was supposed to stop it -- and a truncated
@@ -87,6 +105,9 @@ for f in "${files[@]}"; do
     echo ""
     echo "check-content: credential-shaped content in $f, line(s): $lines"
     echo "  (not echoed — open the file)"
+    fail=1
+  elif (( rc > 1 )); then
+    echo "check-content: grep failed on $f (exit $rc) — refusing to skip." >&2
     fail=1
   fi
 done

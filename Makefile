@@ -251,6 +251,12 @@ test: ##dev Lua unit tests, no plugins, no network
 			| tee "$${TMPDIR:-/tmp}/dotfiles-$$spec-test.txt"; \
 		grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-$$spec-test.txt" || { echo "nvim/tests/$${spec}_spec.lua failed"; exit 1; }; \
 	done
+	@# The empty windows :Render puts beside a buffer, through every way the
+	@# layout can change under them.
+	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
+		-c "luafile $(DOTFILES_DIR)/nvim/tests/reading_column_spec.lua" -c "qa!" 2>&1 \
+		| tee "$${TMPDIR:-/tmp}/dotfiles-reading-column-test.txt"
+	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-reading-column-test.txt" || { echo "nvim/tests/reading_column_spec.lua failed"; exit 1; }
 	@# The two readers of ~/.config/dotfiles/theme.conf. Both set XDG_CONFIG_HOME
 	@# to a scratch directory themselves, so neither sees this machine's picks.
 	@NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \

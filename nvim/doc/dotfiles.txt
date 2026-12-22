@@ -98,12 +98,16 @@ Respects .gitignore and skips binary files.
 :Render             Turn markdown reader mode on or off for this buffer,
                     styled after GitHub: headings at GitHub's sizes, lists,
                     tables, alerts and code blocks rendered in place, at
-                    most 90 columns wide. The cursor's line stays rendered;
-                    insert mode shows its source. Images show as their alt
-                    text.
+                    most 90 columns wide. In a wider window, empty windows on
+                    each side hold long lines to that width, centered; they
+                    step aside for a vertical split. The cursor's line stays
+                    rendered; insert mode shows its source. Images show as
+                    their alt text.
 
                                                                       *:OilGit*
-:OilGit             Turn the +N -N column in oil off or on.
+:OilGit             Turn the +N -N column in oil off or on. The size
+                    column at oil's right edge stays: it is set in
+                    lua/external/plugins/oil.lua.
 
                                                                      *:AltFont*
 :AltFont            Say whether files are being drawn in the editor font, and

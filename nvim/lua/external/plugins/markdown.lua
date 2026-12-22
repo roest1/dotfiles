@@ -94,8 +94,8 @@ return {
       -- wrap their cells at it, and headings, code blocks, rules and pictures
       -- stop at it. Without it the plugin takes the whole window, so in a wide
       -- terminal a table ran far past paragraphs that are wrapped in the file
-      -- at 85-90. A paragraph written as one long line is not capped: nvim
-      -- wraps that at the window's edge, and nothing can reflow it.
+      -- at 85-90. A paragraph written as one long line is the window's to
+      -- wrap, so :Render narrows the window (below).
       max_width = READING_WIDTH,
       -- Pictures and video take the plugin's defaults, which are all on, so
       -- there is no `images` table here. Local images are drawn, GIFs and
@@ -138,7 +138,10 @@ return {
       -- 'concealcursor' is nvim showing the hidden markup on it. Insert mode
       -- still shows the source, so you edit what is really there.
       reveal = { cursor_line = false },
-      window_options = { concealcursor = 'n' },
+      -- A long line wraps between words, as a browser does, not mid-word.
+      -- 'wrap' is nvim's default; it is here so a window that turned it off
+      -- still reads as a page. The plugin restores both when :Render ends.
+      window_options = { concealcursor = 'n', wrap = true, linebreak = true },
       terminal = { graphics_protocol = graphics_protocol() },
       mods = {
         heading = {
@@ -214,8 +217,15 @@ return {
     heading_link_color()
     vim.api.nvim_create_autocmd('ColorScheme', { callback = heading_link_color })
 
+    -- A paragraph written as one long line wraps at READING_WIDTH too: in a
+    -- wider window, empty windows on each side narrow the text to it
+    -- (external/reading_column.lua says why it takes windows).
+    local reading_column = require 'external.reading_column'
+    reading_column.setup()
     vim.api.nvim_create_user_command('Render', function()
+      local buf = vim.api.nvim_get_current_buf()
       vim.cmd 'ScaledMarkdown toggle'
+      reading_column.set(buf, not reading_column.get(buf) and READING_WIDTH or nil)
     end, { desc = 'Toggle markdown reader mode for this buffer' })
   end,
 }

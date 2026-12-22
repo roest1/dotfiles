@@ -24,8 +24,10 @@ return {
       },
     }
 
-    -- Per-file git diffstat floated at the right edge (`:OilGit` to toggle)
-    require('external.oilgit').setup()
+    -- Per-file git diffstat floated at the right edge (`:OilGit` to toggle),
+    -- then these stat columns. Oil's own `columns` sit beside the name; a stat
+    -- column wanted at the edge goes here instead ('size', 'mtime').
+    require('external.oilgit').setup { columns = { 'size' } }
 
     vim.keymap.set('n', '-', '<CMD>Oil<CR>', { desc = 'Open parent directory' })
     vim.keymap.set('n', '<leader>-', require('oil').toggle_float)
