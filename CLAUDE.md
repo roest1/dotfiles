@@ -193,6 +193,10 @@ Python upgrade broke.
   `gh` and shared helpers). An interactive screen growing back into `bash_github` is drift;
   screens are Rust TUIs. History: roest1/github-tui's
   [`docs/decisions/github-tui.md`](https://github.com/roest1/github-tui/blob/main/docs/decisions/github-tui.md).
+- **What is deleted goes to the owner's private attic repo**, unless the owner says otherwise:
+  a command, a plugin, a pillar or a tool, not a line replaced by a better one. The PR here
+  deletes it; once that merges, the attic gets a directory for it, laid out as the attic's
+  README says. Nothing stays behind here, commented out or otherwise.
 - **`pw` is the only interactive fzf command left**, and fzf has no version floor, so `pw`
   uses nothing newer than RHEL's 0.58. The rest is fzf's own Ctrl+R / Ctrl+F / Alt+C. Don't
   add a floor back without a caller that needs it: a floor cannot fail safe. If a second
