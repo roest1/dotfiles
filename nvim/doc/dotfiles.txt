@@ -26,6 +26,11 @@ it); in a file, the repo that holds it. Hidden files are included; the prompt
 title says where. Grep reads what you type as plain text, so `setup(` and `[nvim]` find
 exactly that. Inside the grep prompt, <C-e> switches to regex and back.
 
+Ask~
+    <leader>a       Ask about the function under the cursor, or the file.
+                    In visual mode, about the selection; in an answer, a
+                    follow-up to it. See |:Idk|.
+
 Inside oil~
     <CR>            Open the file or directory
     -               Up one directory
@@ -85,6 +90,15 @@ Respects .gitignore and skips binary files.
                     Those quotes are removed, so 'x' finds x; to find the
                     quotes too, wrap in the other kind: "'x'".
                     Refuses while a matching file has unsaved changes.
+
+                                                                         *:Idk*
+:Idk {question}     Ask Claude, sending the question with the file and line,
+                    and the selection or the function under the cursor. The
+                    answer opens beside the code, rendered, and the cursor
+                    stays where it was; q closes it. If Claude needs
+                    permission, a window asks: y allows, n refuses.
+                    Needs a command named `idk`, which this repo does not
+                    install.
 
                                                                   *:PasteImage*
 :PasteImage         Save the image on the clipboard as a PNG in the directory
