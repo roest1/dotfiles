@@ -92,7 +92,7 @@ _gha_rule() {
 }
 
 gha() { # gha: workflow status for HEAD, as a table
-  local repo sha rows
+  local repo sha rows out
   repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)
   if [[ -z "$repo" ]]; then
     echo "❌ Not a GitHub repository" >&2
@@ -100,23 +100,33 @@ gha() { # gha: workflow status for HEAD, as a table
   fi
   sha=$(git rev-parse HEAD 2>/dev/null) || return 1
 
-  rows=$(gh api "repos/$repo/commits/$sha/check-runs" 2>/dev/null \
-    | jq -r '
+  # --paginate, because a page holds 30 by default and 100 at most, and a failed
+  # check on the next one would be missing from an all-green table. gh prints the
+  # body of an error too; 422 is a commit GitHub does not have, so one not pushed.
+  if ! out=$(gh api --paginate "repos/$repo/commits/$sha/check-runs?per_page=100" 2>/dev/null); then
+    if [[ $out != *'"status":"422"'* ]]; then
+      out=$(jq -r '.message // empty' <<<"$out" 2>/dev/null | tail -n1)
+      echo "❌ Could not read the checks: ${out:-no answer from GitHub}" >&2
+      return 1
+    fi
+    out=""
+  fi
+  rows=$(jq -r '
       .check_runs[]
       | [
           .name,
           (if .status == "completed" then
               (if .conclusion == "success" then "✅"
-               elif .conclusion == "failure" then "❌"
                elif .conclusion == "skipped" then "⏭"
-               else "❓" end)
+               elif .conclusion == "neutral" then "❓"
+               else "❌" end) # failure, timed_out, cancelled, startup_failure, ...
            else "⏳" end),
           (.started_at // "-"),
           (.completed_at // "-"),
           .html_url
         ]
       | @tsv
-    ')
+    ' <<<"$out")
   # The "-" sentinels above are load-bearing. Tab is an IFS *whitespace*
   # character, so `read` collapses a run of them: a genuinely empty
   # completed_at would merge two delimiters, shift html_url into $completed,
