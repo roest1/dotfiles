@@ -28,7 +28,7 @@ has() { if [[ "$2" == *"$3"* ]]; then ok "$1"; else fail "$1" "$2"; fi; }
 hasnt() { if [[ "$2" != *"$3"* ]]; then ok "$1"; else fail "$1" "$2"; fi; }
 fails() { if (( RC != 0 )); then ok "$1"; else fail "$1" "exit 0: $OUT"; fi; }
 
-for t in fuser ss python3 rg zstd git; do
+for t in fuser ss python3 rg zstd git jq; do
   command -v "$t" >/dev/null || { echo "test-bash: $t is missing" >&2; exit 1; }
 done
 
@@ -303,6 +303,51 @@ run "$W" "findword token";       has "without -I those directories are searched"
 run "$W" "findword Token";       hasnt "a capital makes it case-sensitive" "$OUT" lower.txt
 run "$W" "findword token --nope"; fails "an unknown flag fails"
 run "$W" "findword";             fails "no word fails"
+
+# ── gha ──────────────────────────────────────────────────────────────────────
+echo "gha"
+G="$TMP/gha"; mkdir -p "$G/bin"
+git init -q "$G/repo"; commit "$G/repo" one f
+# As GitHub answers: 30 checks unless per_page says more, 100 at most, the next page
+# only with --paginate, each page its own JSON document. $GH_FAIL is an error's body,
+# printed to stdout with exit 1, as gh does.
+cat >"$G/bin/gh" <<'SH'
+#!/usr/bin/env bash
+[[ $1 == repo ]] && { echo o/r; exit; }
+[[ -z ${GH_FAIL+set} ]] || { printf '%s' "$GH_FAIL"; exit 1; }
+per=30 all=0
+for a in "$@"; do
+  [[ $a == --paginate ]] && all=1
+  [[ $a =~ per_page=([0-9]+) ]] && per=${BASH_REMATCH[1]}
+done
+(( per <= 100 )) || per=100
+jq -c --argjson per "$per" --argjson all "$all" '
+  .check_runs as $r | ($r | length) as $n
+  | range(0; if $all == 1 then $n else 1 end; $per)
+  | {total_count: $n, check_runs: $r[.:. + $per]}' "$GH_CHECKS"
+SH
+chmod +x "$G/bin/gh"
+# checks <conclusion>...: what HEAD's checks are, named c1, c2, ...
+checks() {
+  printf '%s\n' "$@" | jq -Rn '{check_runs: [inputs | {name: "c\(input_line_number)", status: "completed",
+    conclusion: ., started_at: null, completed_at: null, html_url: "u"}]}' >"$G/checks"
+}
+gha_run() { run "$G/repo" "export PATH='$G/bin':\$PATH GH_CHECKS='$G/checks'; $1"; }
+mapfile -t green < <(printf 'success\n%.0s' {1..120})
+checks "${green[@]:0:35}" failure
+gha_run gha;                     has "a failure past the 30th check is listed" "$OUT" "❌"$'\t'"c36"
+checks "${green[@]}" failure
+gha_run gha;                     has "and past the 100th" "$OUT" "❌"$'\t'"c121"
+is "with every check once" "$(wc -l <<<"$OUT")" 121
+checks success timed_out cancelled skipped neutral
+gha_run gha
+is "a check that timed out or was cancelled is a failure" "$(cut -f1 <<<"$OUT" | paste -sd' ')" "✅ ❌ ❌ ⏭ ❓"
+gha_run "GH_FAIL='{\"message\":\"Bad credentials\",\"status\":\"401\"}' gha"
+fails "an error from GitHub fails"
+is "and says what it was" "$OUT" "❌ Could not read the checks: Bad credentials"
+gha_run "GH_FAIL='' gha";        has "as does no answer" "$RC $OUT" "1 ❌ Could not read the checks: no answer"
+gha_run "GH_FAIL='{\"message\":\"No commit found\",\"status\":\"422\"}' gha"
+has "a commit not pushed yet has no checks, and is no error" "$RC $OUT" "0 No checks reported for HEAD"
 
 # ── The time helpers behind gha ──────────────────────────────────────────────
 echo "gha's time helpers"
