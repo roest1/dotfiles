@@ -82,6 +82,18 @@ if [[ "${1-}" == --git ]]; then
   exit 0
 fi
 
+# `statusline.sh --df <out file>`: how full the filesystem under Claude Code's temp folder is,
+# or /tmp's when that is fuller, since a sandboxed command can still be handed a $TMPDIR
+# there. Run detached by the line itself (below), never by Claude Code. Writes, atomically:
+#   percent|written epoch
+if [[ "${1-}" == --df ]]; then
+  p=0
+  while read -r v; do v=${v//[!0-9]/}; [[ -n "$v" ]] && (( v > p )) && p=$v; done \
+    < <(df --output=pcent "${CLAUDE_CODE_TMPDIR:-/tmp}" /tmp 2>/dev/null)
+  printf '%d|%d\n' "$p" "$EPOCHSECONDS" >"${2:?}.$$" 2>/dev/null && mv -f "$2.$$" "$2"
+  exit 0
+fi
+
 # `statusline.sh --setup`: what the line needs outside its own folder, run by whoever installs
 # it (claude/deps.sh in roest1/dotfiles; the README beside this file), never by Claude Code.
 # This line draws the branch's pull request, so Claude Code's own PR badge under it would
@@ -198,6 +210,9 @@ icon I_PUBLIC IW_PUBLIC PUBLIC 🌎; icon I_PRIVATE IW_PRIVATE PRIVATE 🔒
 icon I_PROTECTED IW_PROTECTED PROTECTED 🛡️; icon I_PR IW_PR PR '#'
 icon I_AHEAD IW_AHEAD AHEAD 🔼; icon I_BEHIND IW_BEHIND BEHIND 🔽
 icon I_CI_PASS IW_CI_PASS CI_PASS ✅; icon I_CI_FAIL IW_CI_FAIL CI_FAIL ❌; icon I_CI_RUN IW_CI_RUN CI_RUN ⏳
+# ⚠️ is U+26A0 and U+FE0F. Bare U+26A0 is text style, one column or two by font, so the
+# line's width would be a guess; with U+FE0F it is an emoji, two, as 🛡️ is.
+icon I_TMP IW_TMP TMP ⚠️
 # The status row in the prompt's colours: staged, unstaged, untracked, conflicted, CI.
 C_STAGED="${E}[38;5;150m"; C_UNSTAGED="${E}[38;5;203m"; C_UNTRACKED="${E}[38;5;180m"
 C_CI="${E}[38;5;250m"
@@ -517,12 +532,33 @@ room() {  # <left width> <right width>: sets n, the bar's cells on a line holdin
 right_line() {  # <segment> <width>: the segment flush right on a line of its own
   local pad; printf -v pad '%*s' $(( avail - $2 )) ''; printf '%s%s%s\n' "$OFF" "$pad" "$1"
 }
+# ─── the temp folder: "tmp 84% full" on the status row ─────────────────────────────────
+# Agents leave build trees in Claude Code's temp folder. Where that is a tmpfs it is RAM,
+# and a full one fills swap until the machine stalls (bash/bashrc, CLAUDE_CODE_TMPDIR).
+# `statusline.sh --df` (top of this file), started detached when its answer is 30 seconds
+# old, so this run forks nothing for it. Shown from 80%, which leaves room to clear it
+# before a build in flight takes the rest; STATUSLINE_TMP_WARN moves that. Red from 90%.
+tmp_p=0 tmp_at=0 tmp_row=''
+tf="$rt/df"
+[[ -f "$tf" ]] && IFS='|' read -r tmp_p tmp_at <"$tf"
+[[ "$tmp_p" =~ ^[0-9]+$ ]] || tmp_p=0; [[ "$tmp_at" =~ ^[0-9]+$ ]] || tmp_at=0
+(( tmp_p >= ${STATUSLINE_TMP_WARN:-80} )) && tmp_row=1
+if (( EPOCHSECONDS - tmp_at >= 30 )); then
+  tt=0; [[ -f "$tf.try" ]] && read -r tt <"$tf.try"
+  [[ "$tt" =~ ^[0-9]+$ ]] || tt=0
+  if (( EPOCHSECONDS - tt >= 30 )); then
+    printf '%d\n' "$EPOCHSECONDS" 2>/dev/null >"$tf.try"
+    setsid -f bash "$self" --df "$tf" </dev/null >/dev/null 2>&1
+  fi
+fi
+
 # ─── the status row: 1 unmerged  2 staged  1 unstaged  3 untracked  🔼2 🔽1  [11/11 ✅ 22h] ─
 # The prompt's right side (roest1/PS1), on a line of its own, flush right: the same words,
 # colours, order and two-space gaps. When it is wider than the line, pieces go in the
-# prompt's order: untracked, unstaged, staged, ahead/behind, CI, unmerged.
+# prompt's order: untracked, unstaged, staged, ahead/behind, CI, unmerged. The temp
+# folder's warning comes first and goes last: it is the one that can stall the machine.
 ROW=''
-if (( have_git )) || [[ -n "$ci_t" ]]; then
+if (( have_git )) || [[ -n "$ci_t" || -n "$tmp_row" ]]; then
   declare -A rs=() rw=()
   cnt() {  # <slot> <count> <word> <colour>
     (( $2 > 0 )) || return 0
@@ -551,8 +587,12 @@ if (( have_git )) || [[ -n "$ci_t" ]]; then
     rs[ci]="${C_CI}[$t $OFF$i$C_CI$sk${age:+ $age}]$OFF"
     rw[ci]=$(( 1 + ${#t} + 1 + iw + ${#sk} + ${age:+1 + }${#age} + 1 ))
   fi
-  order=(unmerged staged unstaged untracked sync ci)
-  for drop in '' untracked unstaged staged sync ci unmerged; do
+  if [[ -n "$tmp_row" ]]; then
+    c=$C_WARN; (( tmp_p >= 90 )) && c=$C_HOT
+    rs[tmp]="${c}${I_TMP:+$I_TMP }tmp $tmp_p% full$OFF"; rw[tmp]=$(( ${I_TMP:+IW_TMP + 1 + }4 + ${#tmp_p} + 6 ))
+  fi
+  order=(tmp unmerged staged unstaged untracked sync ci)
+  for drop in '' untracked unstaged staged sync ci unmerged tmp; do
     [[ -n "$drop" ]] && unset "rs[$drop]" "rw[$drop]"
     ROW='' ROW_W=0
     for k in "${order[@]}"; do
