@@ -1155,10 +1155,10 @@ jobs:
           fi
 
       # In the containers, because the tools differ: EPEL's ripgrep, and bash before 5.3.
-      # psmisc is fuser and iproute is ss, which every real machine ships and these images do not.
+      # psmisc is fuser, which every real machine ships and these images do not.
       - name: The bash commands do what they say
         run: |
-          dnf install -y psmisc iproute python3
+          dnf install -y psmisc python3
           ./tools/test-bash.sh
 
       # Here too, because bash's `read` and stty differ by distro.
