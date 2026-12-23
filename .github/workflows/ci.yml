@@ -1732,10 +1732,11 @@ jobs:
   # GitHub's dependency graph cannot parse bun.lock, so it misses the packages
   # under the declared servers; `bun audit` resolves the installed tree.
   # package.json's override forces minimatch 11 over editorconfig's ~10.2.4
-  # (GHSA-g3hv-75wg-m249); drop it once editorconfig declares ^11. Another forces
-  # css-what 8 over css-select 5's ^6.1.0 (GHSA-4x64-245j-54h4 and two more). It
-  # is ESM-only and css-select require()s it, which bun allows; drop it once
-  # node-html-parser moves to css-select 7.
+  # (GHSA-g3hv-75wg-m249); drop it once editorconfig declares ^11. Another two
+  # force css-what 8 over css-select 5's ^6.1.0 (GHSA-4x64-245j-54h4 and two
+  # more) and domutils 4 over its ^3.0.1 (GHSA-42h4-gpjh-8xhf and four more).
+  # Both are ESM-only and css-select require()s them, which bun allows; drop
+  # both once node-html-parser moves to css-select 7.
   audit:
     name: bun audit (transitive advisories)
     needs: changes
