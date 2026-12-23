@@ -28,7 +28,7 @@ with a real LSP handshake.
 
 ## Architecture
 
-**Entry point:** `init.lua` loads in order: leader key (`<space>`) → `options` → `keymaps` → `external.plugins` (`setup()`) → custom modules (`findreplace`, `copy`, `pasteimg`, `altfont`, `usage`). `oilgit` is the exception: `plugins/oil.lua`'s `setup` loads it, because it has nothing to do until oil does.
+**Entry point:** `init.lua` loads in order: leader key (`<space>`) → `options` → `keymaps` → `external.plugins` (`setup()`) → custom modules (`findreplace`, `copy`, `pasteimg`, `altfont`, `wezterm`, `idk`, `usage`). `oilgit` is the exception: `plugins/oil.lua`'s `setup` loads it, because it has nothing to do until oil does.
 
 **Plugin loading:** `lua/external/plugins/init.lua` holds a hardcoded `modules` list. Each name is a file in `lua/external/plugins/` returning `{ add, setup, build }`: the repositories for `vim.pack.add`, a function that configures them, and optional build steps. `setup()` collects every `add` into one `vim.pack.add` call, then runs each `setup` in list order (theme first). A plugin is turned off by commenting its line; `roslyn` (C#) is off that way, with its file and its install step in `deps.sh` kept.
 
@@ -36,6 +36,7 @@ with a real LSP handshake.
 - `lua/external/copy.lua` — `:Copy` command, copies file contents to clipboard for LLM sharing
 - `lua/external/findreplace.lua` — `:Find` and `:FindReplace` using rg/fd. `:FindReplace` writes across a project, so `nvim/tests/findreplace_spec.lua` covers every pair of characters, every short quoting, and random text; a failure prints its seed, and `FINDREPLACE_SEED=<n> make test` replays it
 - `lua/external/pasteimg.lua` — paste an image from the clipboard into a buffer
+- `lua/external/idk.lua` — `:Idk` and `<leader>a`, one question to Claude about the code on screen, through a command named `idk` that a plugin repo installs
 - `lua/external/altfont.lua` — renders file buffers in a different terminal font from oil and the rest of the UI. See below.
 - `lua/external/wezterm.lua` — seamless `<C-h/j/k/l>` across Neovim splits and WezTerm panes (sets the `IS_NVIM` user var, and `NVIM_NAV` at split edges for `wezterm.lua` to act on; never `wezterm cli`, which cannot reach the terminal over ssh).
 - `lua/external/usage.lua` — `:KeymapUsage`, counts real presses of each mapping into `stdpath('state')`, outside the work tree. See "Pruning is measured" below.
