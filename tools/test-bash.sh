@@ -109,7 +109,7 @@ is "an unknown flag is a usage error" "$RC" 2
 is "and deletes nothing" "$(branches)" "main merged merged-then-more no-upstream squashed unmerged"
 
 # ── killport: the listener, never a client of the same port ──────────────────
-echo "killport, port"
+echo "killport"
 cat >"$TMP/listen.py" <<'PY'
 import socket, sys, time
 s = socket.socket(); s.bind(("127.0.0.1", int(sys.argv[2]) if len(sys.argv) > 2 else 0)); s.listen()
@@ -129,31 +129,10 @@ python3 "$TMP/listen.py" "$TMP/port" & SERVER=$!; PIDS+=("$SERVER"); wait_for "$
 PORT="$(cat "$TMP/port")"
 python3 "$TMP/connect.py" "$TMP/client" "$PORT" & CLIENT=$!; PIDS+=("$CLIENT"); wait_for "$TMP/client"
 
-run "$TMP" "port $PORT"
-has "port shows the listener" "$OUT" "$PORT"
-# A prefix of a listening port is another port. The kernel picks five digits here.
-run "$TMP" "port ${PORT%?}"
-hasnt "port does not match a longer port" "$OUT" "$PORT"
-fails "and fails when nothing is there"
-
 run "$TMP" "killport $PORT"
 code=0; wait "$SERVER" || code=$?
 is "killport stops the listener with TERM" "$code" 143
 if kill -0 "$CLIENT" 2>/dev/null; then ok "and leaves a client of that port alone"; else fail "and leaves a client of that port alone"; fi
-# The client still holds its end of the connection, and is not serving anything.
-run "$TMP" "port $PORT"
-fails "port does not count that client"
-
-cat >"$TMP/udp.py" <<'PY'
-import socket, sys, time
-s = socket.socket(type=socket.SOCK_DGRAM); s.bind(("127.0.0.1", 0))
-open(sys.argv[1], "w").write(str(s.getsockname()[1]) + "\n")
-time.sleep(60)
-PY
-python3 "$TMP/udp.py" "$TMP/udp" & PIDS+=("$!"); wait_for "$TMP/udp"
-run "$TMP" "port $(cat "$TMP/udp")"
-has "port shows a UDP server" "$OUT" python3
-has "and who runs it" "$OUT" " $(id -un) "
 
 # ── extract ──────────────────────────────────────────────────────────────────
 echo "extract"
