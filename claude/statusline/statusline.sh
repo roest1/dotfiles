@@ -509,9 +509,11 @@ bar() {
 # Right alignment, for the status row, is spaces: Claude Code draws the line itself, so the
 # cursor jump the prompt's right side uses would not survive. Each line starts with an SGR
 # reset, so one that begins with padding is not trimmed.
-# agy draws its status line from column 0, not indented: ending 2 short is a 2-column margin.
+# agy draws its status line from column 0, so for agy each line starts with the 2 columns
+# itself. Its own `statusLine.padding` adds rows, not columns (agy 1.6.3, seen 2026-12-23).
 [[ "$cols" =~ ^[0-9]+$ ]] && (( cols > 0 )) || cols=120
-avail=$(( cols - 4 )); [[ -n "$agy" ]] && avail=$(( cols - 2 ))
+avail=$(( cols - 4 ))
+INDENT=''; [[ -n "$agy" ]] && INDENT='  '
 head='' head_w=0
 for s in who where; do
   v=${!s}; vw="${s}_w"; [[ -n "$v" ]] || continue
@@ -530,7 +532,7 @@ room() {  # <left width> <right width>: sets n, the bar's cells on a line holdin
   (( $2 > 0 )) && n=$(( n - $2 - 3 ))
 }
 right_line() {  # <segment> <width>: the segment flush right on a line of its own
-  local pad; printf -v pad '%*s' $(( avail - $2 )) ''; printf '%s%s%s\n' "$OFF" "$pad" "$1"
+  local pad; printf -v pad '%*s' $(( avail - $2 )) ''; printf '%s%s%s\n' "$OFF$INDENT" "$pad" "$1"
 }
 # ─── the temp folder: "tmp 84% full" on the status row ─────────────────────────────────
 # Agents leave build trees in Claude Code's temp folder. Where that is a tmpfs it is RAM,
@@ -620,11 +622,11 @@ for try in 1 2 3 4 5 6 7; do
 done
 (( n > 400 )) && n=400
 if (( plan == 0 )); then
-  [[ -n "$head" ]] && printf '%s%s\n' "$OFF" "$head"
+  [[ -n "$head" ]] && printf '%s%s\n' "$OFF$INDENT" "$head"
 else
   bar "$n"
   printf '%d %d %d pm\n' "$shown" "$busy" "$sw" 2>/dev/null >"$f"
-  printf '%s%s%s%s\n' "$OFF" "${head:+$head$SEP}" "$BAR" "${R:+$SEP$R}"
+  printf '%s%s%s%s\n' "$OFF$INDENT" "${head:+$head$SEP}" "$BAR" "${R:+$SEP$R}"
 fi
 [[ -n "$ROW" ]] && right_line "$ROW" "$ROW_W"
 exit 0
