@@ -434,6 +434,14 @@ local function apply(config)
 		selection_fg = p.text,
 		selection_bg = p.highlight_med,
 
+		-- agy draws web links in these two greens (35 the title, 30 the address) and
+		-- none of its theme keys changes them (agy 1.6.3, seen 2026-12-23). This is
+		-- wezterm's own bright blue, which Claude Code's links are drawn in, so a link
+		-- looks the same in both. Any other program that uses 30 or 35 of the 256
+		-- turns blue with it; nothing in this repo does. The ANSI 16 are untouched.
+		-- Remove once agy has a key for web links.
+		indexed = { [30] = "#5555ff", [35] = "#5555ff" },
+
 		-- ─── Tab bar ─────────────────────────────────────────────────────────
 		--
 		-- A SEPARATE setting from `background` above, which is the trap: theming
