@@ -58,7 +58,6 @@ There is no Mason, and no node, npm or pip anywhere in the toolchain. Every serv
 │           ├── lsp.lua             Language server setup (no Mason)
 │           ├── markdown.lua        Markdown reader mode, GitHub-styled (:Render)
 │           ├── oil.lua             File browser
-│           ├── roslyn.lua          C# language server (off; see plugins/init.lua)
 │           ├── telescope.lua       Fuzzy finder
 │           ├── theme.lua           Colorschemes on offer (default Rose Pine Moon)
 │           └── treesitter.lua      Syntax highlighting

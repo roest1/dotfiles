@@ -151,7 +151,8 @@ vim.opt.shiftwidth = tab -- Number of spaces to use for auto-indent
 -- The cost is discoverability — it lives here, not in plugins/formatter.lua
 -- where anyone looking for it would look first. That file now points here.
 -- `lsp_format = 'fallback'` is what makes filetypes with no formatter entry
--- (C#, via roslyn) format anyway; the <leader>l keymap passes the same thing.
+-- format anyway, through their language server; the <leader>l keymap passes the
+-- same thing.
 vim.api.nvim_create_autocmd('BufWritePre', {
   callback = function(args)
     -- save cursor position

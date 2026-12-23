@@ -8,13 +8,6 @@ return {
       formatters_by_ft = {
         -- To see what your <key> = { '...' } should be for a language, open a
         -- file and run `:set filetype?`.
-        --
-        -- No `cs` entry on purpose. C# formatting comes from roslyn through
-        -- `lsp_format = 'fallback'` in the keymap below — the LSP already does
-        -- it, so a separate formatter would be a second opinion to keep in sync.
-        -- csharpier and dotnet-format were defined here and mapped to nothing,
-        -- and each spawns a fresh `dotnet` process per format; .NET cold start
-        -- is what made that feel slow, not the language server.
         lua = { 'stylua' },
 
         -- Biome in a project that has a biome.json, prettier everywhere else, each
@@ -59,8 +52,8 @@ return {
     -- found still promising it.
     --
     -- `lsp_format = 'fallback'` matches what the autocmd passes: a filetype with
-    -- no entry above still gets formatted by its language server. That is where
-    -- C# formatting comes from (roslyn) — keep the two in step.
+    -- no entry above still gets formatted by its language server. Keep the two
+    -- in step.
     vim.keymap.set({ 'n', 'v' }, '<leader>l', function()
       conform.format {
         lsp_format = 'fallback',
