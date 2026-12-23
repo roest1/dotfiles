@@ -40,7 +40,8 @@ end
 -- is where the themes directory is looked for; the repo's own by default.
 -- `global` stands in for wezterm.GLOBAL, which outlives a reload: hand two
 -- loads the same table and the second is a reload of the first. The fourth
--- thing returned is the event handlers the config registered, by name.
+-- thing returned is the event handlers the config registered, by name, and the
+-- fifth the functions it asked wezterm to call later.
 local function load(files, config_dir, global)
   local home = vim.fn.tempname()
   vim.fn.mkdir(home .. '/dotfiles', 'p')
@@ -50,7 +51,7 @@ local function load(files, config_dir, global)
   end
   vim.env.XDG_CONFIG_HOME = home
 
-  local watched, events = {}, {}
+  local watched, events, timers = {}, {}, {}
   package.loaded.wezterm = nil
   package.preload.wezterm = function()
     return {
@@ -119,6 +120,11 @@ local function load(files, config_dir, global)
         return 'Laptop.lan'
       end,
       GLOBAL = global or {},
+      time = {
+        call_after = function(_, fn)
+          timers[#timers + 1] = fn
+        end,
+      },
       color = blank(),
       truncate_right = function(s)
         return s
@@ -126,7 +132,7 @@ local function load(files, config_dir, global)
     }
   end
   local config = dofile(config_lua)
-  return config, watched, home, events
+  return config, watched, home, events, timers
 end
 
 -- A face is the chain handed to font_with_fallback; its head is the family,
@@ -773,6 +779,9 @@ check('another user var is ignored', ask('agent_state', 'Left') == nil)
 local function status_for(state)
   local shown
   nav_events['update-right-status']({
+    window_id = function()
+      return 1
+    end,
     active_key_table = function()
       return state.table
     end,
@@ -797,6 +806,98 @@ check('right status shows RESIZE in resize_pane mode', status_for { table = 'res
 check('right status shows PANE when leader is armed', status_for { leader = true } == ' PANE ')
 check('right status shows ZOOM when a pane is zoomed', status_for { zoomed = true } == ' ZOOM ')
 check('right status is empty otherwise', status_for {} == '')
+
+-- wezterm's Lua has utf8 and nvim's LuaJIT does not.
+_G.utf8 = _G.utf8 or { len = vim.fn.strchars }
+local copy_config, _, _, _, copy_timers = load()
+local corner, completed = '', 0
+local shell = {
+  get_foreground_process_name = function()
+    return '/usr/bin/bash'
+  end,
+}
+local function let_go(selected, streak, pane)
+  for _, binding in ipairs(copy_config.mouse_bindings) do
+    if binding.event.Up.streak == (streak or 1) and binding.mods == 'NONE' then
+      binding.action({
+        window_id = function()
+          return 1
+        end,
+        get_selection_text_for_pane = function()
+          return selected
+        end,
+        perform_action = function()
+          completed = completed + 1
+        end,
+        set_right_status = function(_, text)
+          corner = text
+        end,
+      }, pane or shell)
+    end
+  end
+end
+
+let_go ''
+check('a click that selects nothing still opens links, and says nothing', completed == 1 and corner == '')
+let_go 'héllo'
+check('a selection is copied and counted in characters', completed == 2 and corner == ' copied 5 chars to clipboard ')
+let_go('x', 2)
+check('a double click says so too', completed == 3 and corner == ' copied 1 char to clipboard ')
+copy_timers[1]()
+check('the first notice running out leaves the newer one', corner == ' copied 1 char to clipboard ')
+copy_timers[2]()
+check('the notice goes away', corner == '')
+
+-- agy's screen, 40 columns wide: its reply, the row over the input box, the box.
+local rule = ('─'):rep(40)
+local function agy_pane(rows)
+  local pane = { wrote = {} }
+  function pane.get_foreground_process_name()
+    return '/home/me/.local/bin/agy'
+  end
+  function pane.pane_id()
+    return 7
+  end
+  function pane.get_dimensions()
+    return { cols = 40, viewport_rows = 24, physical_top = 100 }
+  end
+  function pane.get_text_from_region(_, _, y)
+    return rows[y - 99] or ''
+  end
+  function pane.inject_output(_, text)
+    local row, column, body = text:match '^\0277\027%[(%d+);(%d+)H(.-)\027%[0m\0278$'
+    pane.wrote[#pane.wrote + 1] = { row = tonumber(row), column = tonumber(column), text = body }
+  end
+  return pane
+end
+local NOTICE = 'copied 5 chars to clipboard'
+
+local rows = { 'a reply', '', rule, '> ', rule, 'status' }
+local agy = agy_pane(rows)
+let_go('héllo', 1, agy)
+check('in agy it goes on the empty row over the input box', #agy.wrote == 1 and agy.wrote[1].row == 2)
+check('ending two columns short of the edge', agy.wrote[1].column + #NOTICE - 1 == 38 and agy.wrote[1].text:find(NOTICE, 1, true) ~= nil)
+check('and not in the tab bar as well', corner == '')
+-- agy printed two more rows, which moved the notice up one and the input box down one.
+rows[1], rows[2], rows[3], rows[4] = (' '):rep(11) .. NOTICE, 'more', '', rule
+local before = completed
+copy_timers[#copy_timers]()
+check('blanking it repaints the window, which inject_output does not', completed == before + 1)
+check('it is blanked where agy has scrolled it to', #agy.wrote == 2 and agy.wrote[2].row == 1 and agy.wrote[2].text == (' '):rep(#NOTICE))
+
+agy = agy_pane { 'a reply', '', rule, '> ', rule }
+let_go('héllo', 1, agy)
+copy_timers[#copy_timers]()
+check('a row agy has drawn over is left alone', #agy.wrote == 1)
+
+agy = agy_pane { 'Allow this command?', '  1. Yes', '  2. No' }
+let_go('héllo', 1, agy)
+check('with no input box on screen it goes in the tab bar', #agy.wrote == 0 and corner == ' ' .. NOTICE .. ' ')
+copy_timers[#copy_timers]()
+agy = agy_pane { 'a reply', rule, '> ', rule }
+let_go('héllo', 1, agy)
+check('nor does it cover text over the box', #agy.wrote == 0 and corner == ' ' .. NOTICE .. ' ')
+copy_timers[#copy_timers]()
 
 print ''
 print(ok and 'ALL PASS' or 'FAILURES')

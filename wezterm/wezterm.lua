@@ -1313,10 +1313,27 @@ config.key_tables = {
 	},
 }
 
--- Status pill in the right corner of the tab bar when a pane mode or zoom is active.
-wezterm.on("update-right-status", function(window)
+-- What the last mouse selection copied, by window id, while its notice shows.
+local copied = {}
+-- The same for a notice shown inside agy, by pane id.
+local copied_in_agy = {}
+-- Seconds the notice stays: long enough to look away from the selection and read it.
+local COPIED_SECONDS = 3
+
+-- Status pill in the right corner of the tab bar when a pane mode or zoom is active,
+-- after the notice that a selection was copied.
+local function draw_right_status(window)
 	if window == nil or not window.set_right_status then
 		return
+	end
+	local cells = {}
+	local notice = copied[window:window_id()]
+	if notice then
+		cells = {
+			{ Foreground = { Color = palette.accent } },
+			{ Text = " " .. notice.text .. " " },
+			"ResetAttributes",
+		}
 	end
 	local label, bg
 	local key_table = window.active_key_table and window:active_key_table()
@@ -1328,16 +1345,145 @@ wezterm.on("update-right-status", function(window)
 		label, bg = " ZOOM ", "#f6c177"
 	end
 	if label then
-		window:set_right_status(wezterm.format({
-			{ Background = { Color = bg } },
-			{ Foreground = { Color = palette.tab_active } },
-			{ Attribute = { Intensity = "Bold" } },
-			{ Text = label },
-		}))
-	else
-		window:set_right_status("")
+		cells[#cells + 1] = { Background = { Color = bg } }
+		cells[#cells + 1] = { Foreground = { Color = palette.tab_active } }
+		cells[#cells + 1] = { Attribute = { Intensity = "Bold" } }
+		cells[#cells + 1] = { Text = label }
 	end
-end)
+	window:set_right_status(#cells > 0 and wezterm.format(cells) or "")
+end
+wezterm.on("update-right-status", draw_right_status)
+
+-- The rows on the pane's screen, top first, and how many columns it has. Row by row,
+-- because get_lines_as_text leaves out empty rows, and with them the row numbers.
+local function screen_rows(pane)
+	local size = pane:get_dimensions()
+	local rows = {}
+	for row = 1, size.viewport_rows do
+		local y = size.physical_top + row - 1
+		rows[row] = pane:get_text_from_region(0, y, size.cols, y):gsub("%s+$", "")
+	end
+	return rows, size.cols
+end
+
+-- Where Claude Code says it copied something: the empty row over the input box, ending two
+-- columns short of the edge. agy keeps that row empty too. Returns the row (1 is the top of
+-- the screen), or nil when agy shows anything else there: a menu, a question, text.
+local function row_over_agy_input(pane, width)
+	local lines, cols = screen_rows(pane)
+	local rule = ("─"):rep(cols)
+	for row = #lines - 1, 2, -1 do
+		if lines[row] == rule and lines[row + 1]:sub(1, 1) == ">" then
+			local free = lines[row - 1] == "" and width + 2 <= cols
+			return free and row - 1 or nil, cols - 1 - width
+		end
+	end
+end
+
+-- Write over a pane's screen from `column` of `row`, and put the cursor back. The program in
+-- the pane is not told: it never sees this text, and draws over it like any other cell.
+local function write_over(window, pane, row, column, text)
+	pane:inject_output(("\x1b7\x1b[%d;%dH%s\x1b[0m\x1b8"):format(row, column, text))
+	-- inject_output changes the cells without repainting the window, so with agy idle a
+	-- blanked notice stayed in view until the next key. Scrolling by nothing repaints.
+	window:perform_action(act.ScrollByLine(0), pane)
+end
+
+-- Blank a notice written over agy's screen, wherever agy has scrolled it to since. A row that
+-- now holds anything else is agy's again and is left alone.
+local function blank_notice(window, pane, text, column)
+	for row, line in ipairs((screen_rows(pane))) do
+		if line:match("^%s*(.*)$") == text then
+			write_over(window, pane, row, column, (" "):rep(#text))
+		end
+	end
+end
+
+-- The color Claude Code's own notice has.
+local NOTICE_SGR = "\x1b[38;2;177;185;249m"
+
+-- Show `text` over agy's input box for COPIED_SECONDS. False when there is no room for it.
+local function say_in_agy(window, pane, text)
+	if not is_agy_pane(pane:get_foreground_process_name() or "") then
+		return false
+	end
+	local id = pane:pane_id()
+	local last = copied_in_agy[id]
+	if last then
+		last.clear()
+	end
+	local row, column = row_over_agy_input(pane, #text)
+	if not row then
+		return false
+	end
+	write_over(window, pane, row, column, NOTICE_SGR .. text)
+	local notice = {}
+	-- Runs once: from the timer, or from a newer copy before it.
+	function notice.clear()
+		if copied_in_agy[id] == notice then
+			copied_in_agy[id] = nil
+			-- The window or the pane may be closed by now.
+			pcall(blank_notice, window, pane, text, column)
+		end
+	end
+	copied_in_agy[id] = notice
+	wezterm.time.call_after(COPIED_SECONDS, notice.clear)
+	return true
+end
+
+-- Say when a mouse selection was copied, as Claude Code does for its own. WezTerm copies
+-- on release without a word, and agy and the shell leave the mouse to WezTerm. A program
+-- that takes the mouse (Claude Code, nvim) never reaches these bindings, so nothing is
+-- announced twice; holding Shift gives WezTerm the mouse there too.
+--
+-- In agy it shows where Claude Code shows its own. Its status line cannot do it: agy reruns
+-- that only when something in agy changes, and a selection is not agy's. Anywhere else, or
+-- with no room in agy, it goes in the tab bar, which covers nothing.
+--
+-- The count is of the text handed to the clipboard. WezTerm does not report whether the
+-- desktop took it, so there is no "copy failed".
+local function copy_and_say(complete)
+	return wezterm.action_callback(function(window, pane)
+		local text = window:get_selection_text_for_pane(pane)
+		window:perform_action(complete, pane)
+		-- A plain click ends here too, with nothing selected.
+		if text == "" then
+			return
+		end
+		local count = utf8.len(text) or #text
+		local said = ("copied %d %s to clipboard"):format(count, count == 1 and "char" or "chars")
+		if say_in_agy(window, pane, said) then
+			return
+		end
+		local id = window:window_id()
+		local notice = { text = said }
+		copied[id] = notice
+		draw_right_status(window)
+		wezterm.time.call_after(COPIED_SECONDS, function()
+			-- A newer copy has its own timer.
+			if copied[id] == notice then
+				copied[id] = nil
+				draw_right_status(window)
+			end
+		end)
+	end)
+end
+
+-- WezTerm's own actions for letting go of a selection: one click also opens a link.
+config.mouse_bindings = {}
+for streak, complete in ipairs({
+	act.CompleteSelectionOrOpenLinkAtMouseCursor("ClipboardAndPrimarySelection"),
+	act.CompleteSelection("ClipboardAndPrimarySelection"),
+	act.CompleteSelection("ClipboardAndPrimarySelection"),
+}) do
+	for _, mods in ipairs({ "NONE", "SHIFT" }) do
+		table.insert(config.mouse_bindings, {
+			event = { Up = { streak = streak, button = "Left" } },
+			mods = mods,
+			action = copy_and_say(complete),
+		})
+	end
+end
 
 -- The sidecar names each session's TAB ("WORKER · <repo>", "BRAIN · <date>")
 -- via `set-tab-title`. Claude Code emits OSC title sequences that overwrite the

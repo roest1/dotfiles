@@ -20,6 +20,10 @@ Leader is **`Ctrl+p`** (*p* for pane — mirrors Vim's `Ctrl+w`). Status pills a
 
 A split, a new tab (the `+` button too) and a new window (`Ctrl+Shift+n`) open **where you are**: same machine, same folder. In an ssh pane that is a new login to the same host, over the first one's connection, so a password is asked for once.
 
+### Selecting with the mouse
+
+Letting go of a selection copies it, and **`copied 72 chars to clipboard`** shows for three seconds: over the input box in agy, where Claude Code puts its own, and in the right corner of the tab bar anywhere else. In a program that takes the mouse itself (Claude Code, nvim), hold `Shift` while dragging to select with WezTerm.
+
 ### Escape hatches & window controls
 
 | Keys | Action |
