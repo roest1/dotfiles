@@ -71,6 +71,9 @@ local function load(files, config_dir, global)
         SendKey = function(arg)
           return { kind = 'SendKey', arg = arg }
         end,
+        SendString = function(text)
+          return { kind = 'SendString', text = text }
+        end,
         ActivatePaneDirection = function(dir)
           return { kind = 'ActivatePaneDirection', dir = dir }
         end,
@@ -378,12 +381,49 @@ local not_agy = reader_tick('/usr/bin/strategy', 'strategy', {}, 2)
 check('a process merely containing "agy" does not trigger gutters', not_agy ~= nil and not_agy.window_padding == nil)
 
 local claude_gutters = reader_tick('/usr/bin/claude', '✳ claude', {}, 2)
-check('claude code still gets reader-mode gutters', claude_gutters ~= nil and claude_gutters.window_padding ~= nil and claude_gutters.window_padding.left == '15%')
+check('claude code is not padded: /gutters draws its margin', claude_gutters ~= nil and claude_gutters.window_padding == nil)
+
+-- Ctrl+Shift+G in a pane: what was sent to it, and the window's level after.
+local function press_gutters(proc, title)
+  local global = { pad_1 = 1 }
+  local config = load(nil, nil, global)
+  local sent
+  local window = {
+    window_id = function()
+      return 1
+    end,
+    active_tab = function() end,
+    set_config_overrides = function() end,
+    perform_action = function(_, act)
+      sent = act
+    end,
+  }
+  local pane = {
+    get_title = function()
+      return title
+    end,
+    get_foreground_process_name = function()
+      return proc
+    end,
+  }
+  for _, key in ipairs(config.keys) do
+    if key.key == 'G' and key.mods == 'CTRL|SHIFT' then
+      key.action(window, pane)
+    end
+  end
+  return sent, global.pad_1
+end
+local sent, level = press_gutters('/usr/bin/node', '✳ demo')
+check('Ctrl+Shift+G is passed on to claude code', sent ~= nil and sent.kind == 'SendString' and sent.text == '\27[103;6u')
+check('and leaves the window padding alone', level == 1)
+sent, level = press_gutters('/usr/local/bin/agy', 'agy')
+check('Ctrl+Shift+G in agy steps the window padding', sent == nil and level == 2)
 
 -- The font and the gutters are the window's, and changing either resizes every
 -- pane in it. So the tab picks them, and focus moving inside a split must not.
 print 'moving focus inside a split'
 local CLAUDE, SHELL, NVIM = { '/usr/bin/node', '✳ demo' }, { '/usr/bin/bash', 'bash' }, { '/usr/bin/nvim', 'nvim' }
+local AGY = { '/usr/local/bin/agy', 'agy' }
 -- Focus each of `kinds` in turn, in one tab that holds them all: the overrides
 -- set on the first tick, and how many times they were set in total.
 local function walk_split(kinds)
@@ -424,8 +464,10 @@ local function walk_split(kinds)
   return first_set, times
 end
 for _, row in ipairs {
-  { 'a shell beside two Claudes', { SHELL, CLAUDE, CLAUDE }, 'Fira Code', true },
-  { 'nvim beside Claude', { NVIM, CLAUDE }, 'Fira Code', true },
+  { 'a shell beside two Claudes', { SHELL, CLAUDE, CLAUDE }, 'Fira Code', false },
+  { 'nvim beside Claude', { NVIM, CLAUDE }, 'Fira Code', false },
+  { 'a shell beside agy', { SHELL, AGY }, 'Fira Code', true },
+  { 'agy beside Claude', { AGY, CLAUDE }, 'Fira Code', false },
   { 'a shell beside nvim', { SHELL, NVIM }, 'Iosevka', false },
   { 'two shells', { SHELL, SHELL }, 'Hack', false },
 } do

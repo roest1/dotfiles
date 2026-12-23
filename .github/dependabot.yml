@@ -169,6 +169,13 @@ updates:
       default-days: 7
       exclude:
         - "*"
+    groups:
+      # One PR for all of them. main takes a PR only when it is approved and up to
+      # date, so each bump merged on its own puts the others behind, and updating
+      # those dismisses their approval. The cost: one that fails CI holds up the rest.
+      submodules:
+        patterns:
+          - "*"
 
   - package-ecosystem: "github-actions"
     directory: "/"

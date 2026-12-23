@@ -1350,11 +1350,15 @@ end)
 --
 -- The complaint this answers: on a wide display a full-width terminal puts
 -- agent prose (Claude Code, Antigravity `agy`) on one very long line, and the
--- eye loses the return sweep back to the start of the next one. Neither TUI
--- offers a max-width or margin setting — the renderer reads its width straight
--- off the pty's winsize. So the only lever is to make the pty NARROWER, and
--- window_padding is the one setting that does that without surrendering half
--- the window to an empty split.
+-- eye loses the return sweep back to the start of the next one.
+--
+-- CTRL+SHIFT+G answers it in two ways, by the focused pane. In Claude Code it
+-- runs `/gutters`, from the `rich-markdown` mod, which draws the margin inside
+-- that one pane, so it works in a split. `agy` has no margin setting and reads
+-- its width straight off the pty's winsize, so for it the only lever is to make
+-- the pty NARROWER, and window_padding is the one setting that does that without
+-- surrendering half the window to an empty split. The rest of this block is
+-- about that padding.
 --
 -- PERCENTAGES, not a target column count. wezterm sizes the grid as
 -- (pixel width − padding) ÷ cell width, so a percentage narrows proportionally
@@ -1363,11 +1367,12 @@ end)
 -- on every apply. If one percentage stops being right across two displays, THAT
 -- derivation is the fallback, not more levels.
 --
--- The gutters RIDE THE AGENT/READER LANE. They are applied only while the active
--- tab holds Claude Code (`is_claude_pane`) or Antigravity (`is_agy_pane`), so a
--- shell or an nvim tab keeps the full width it wants — a wide `git log`, a
--- side-by-side diff and oil's column are all worse narrowed, and only chat
--- prose is hurt by the long line.
+-- The padding is applied only while the active tab holds Antigravity
+-- (`is_agy_pane`), so a shell or an nvim tab keeps the full width it wants — a
+-- wide `git log`, a side-by-side diff and oil's column are all worse narrowed,
+-- and only chat prose is hurt by the long line. A tab that also holds Claude
+-- Code gets none, or the padding and `/gutters` would add up in Claude's pane;
+-- an `agy` beside Claude goes without.
 --
 -- The tab decides, not the focused pane, for the reason in the block above:
 -- padding resizes the PTY just as a font swap does. set_config_overrides is a
@@ -1375,7 +1380,7 @@ end)
 -- split the gutters sit at the window's edges whichever pane has focus. Reader
 -- mode is for a full-window agent tab; in a split it works, and holds still.
 --
--- Switching between an agent tab and a shell tab is still a resize each way.
+-- Switching between an `agy` tab and a shell tab is still a resize each way.
 -- That is the price of the follow, and it is why the gutters go no wider than
 -- they have to.
 local PAD_LEVELS = { 0, 15, 25 }
@@ -1384,21 +1389,22 @@ local function pad_index(window)
 	return tonumber(wezterm.GLOBAL["pad_" .. tostring(window:window_id())]) or 1
 end
 
--- What the active tab holds: `agent`, `nvim`, both or neither. `pane`, the one
--- the event came with, stands in when the window has no tab to ask.
+-- What the active tab holds: any agent, nvim, and Claude Code in particular.
+-- `pane`, the one the event came with, stands in when the window has no tab to ask.
 local function tab_contents(window, pane)
 	local tab = window:active_tab()
-	local agent, nvim = false, false
+	local agent, nvim, claude = false, false, false
 	for _, p in ipairs(tab and tab:panes() or { pane }) do
 		local title = p:get_title() or ""
 		local proc = p:get_foreground_process_name() or ""
 		if is_agent_pane(title, proc) then
 			agent = true
+			claude = claude or is_claude_pane(title, proc)
 		elseif proc:find(NVIM_PROC, 1, true) ~= nil then
 			nvim = true
 		end
 	end
-	return agent, nvim
+	return agent, nvim, claude
 end
 
 local function apply_overrides(window, pane)
@@ -1407,9 +1413,9 @@ local function apply_overrides(window, pane)
 	end
 
 	-- Resolved ONCE and reused for both overrides, rather than asked again down
-	-- in the padding block: the font lane and the gutter lane being the same
-	-- lane is the whole feature.
-	local reader, nvim = tab_contents(window, pane)
+	-- in the padding block, so the font and the padding answer to the same panes.
+	local reader, nvim, claude = tab_contents(window, pane)
+	local padded = reader and not claude
 
 	local want
 	if reader then
@@ -1440,19 +1446,16 @@ local function apply_overrides(window, pane)
 	-- straight into here, and without the index in the signature this would match
 	-- its own cache entry and return before setting a single override.
 	--
-	-- `reader` is in the value SEPARATELY from `want`, which looks redundant and
-	-- is not. `want` is only a proxy for the lane — it is FONTS.claude on an
-	-- agent tab — and the proxy collapses the moment two lanes are assigned the
-	-- same font, which `theme` lets you do and which costs nothing until now.
-	-- With both lanes on one family, switching tabs shell → agent would leave
-	-- `want` unchanged, match the cache, and return: the font would be right
-	-- (it already was) and the gutters would silently never appear. The bug
-	-- would look like "reader mode stopped working" and point at nothing.
+	-- `padded` is in the value SEPARATELY from `want`, because `want` does not
+	-- say it: Claude Code and `agy` wear the same font and only one is padded,
+	-- and `theme` lets two lanes share a font. Without it, switching between two
+	-- such tabs would match the cache and return: the font would be right (it
+	-- already was) and the gutters would silently never appear, or never leave.
 	--
 	-- Flat string keys, not a nested table: GLOBAL proxies mutation of the
 	-- top-level value only.
 	local key = "overrides_" .. tostring(window:window_id())
-	local val = want .. "@" .. FONTS_SIG .. "@" .. tostring(pad) .. "@" .. tostring(reader)
+	local val = want .. "@" .. FONTS_SIG .. "@" .. tostring(pad) .. "@" .. tostring(padded)
 	if wezterm.GLOBAL[key] == val then
 		return
 	end
@@ -1465,12 +1468,12 @@ local function apply_overrides(window, pane)
 	-- override this config sets is decided here, in this function; if a third
 	-- one appears it goes in this table too, not in a second call somewhere else.
 	--
-	-- Level 0 and a tab with no agent both set no window_padding key AT ALL rather
+	-- Level 0 and a tab that is not padded both set no window_padding key AT ALL rather
 	-- than restating wezterm's default, so "off" means the default whatever the
 	-- default becomes.
 	local overrides = { font = base_face(want) }
 	local pct = PAD_LEVELS[pad]
-	if reader and pct > 0 then
+	if padded and pct > 0 then
 		overrides.window_padding = {
 			left = pct .. "%",
 			right = pct .. "%",
@@ -1496,22 +1499,33 @@ wezterm.on("window-focus-changed", apply_overrides)
 -- CTRL+SHIFT+G ("gutters") is free in wezterm's default key table; the obvious
 -- R and M are not (ReloadConfiguration and Hide).
 --
+-- In Claude Code the key is passed on, and claude/keybindings.json binds it to
+-- `/gutters`. Sent as the bytes of the kitty keyboard protocol (103 is g, 6 is
+-- Ctrl+Shift) and not with SendKey: outside that protocol SendKey sends plain
+-- Ctrl+G, which opens Claude Code's external editor. A Claude Code without the
+-- mod ignores it.
+--
 -- CYCLE rather than an on/off toggle, so the level that suits a given display
 -- is found by pressing the key rather than by editing this file and reloading.
 table.insert(config.keys, {
 	key = "G",
 	mods = "CTRL|SHIFT",
 	action = wezterm.action_callback(function(window, pane)
+		if is_claude_pane(pane:get_title() or "", pane:get_foreground_process_name() or "") then
+			window:perform_action(wezterm.action.SendString("\x1b[103;6u"), pane)
+			return
+		end
+
 		local next_index = pad_index(window) % #PAD_LEVELS + 1
 		wezterm.GLOBAL["pad_" .. tostring(window:window_id())] = next_index
 		apply_overrides(window, pane)
 
-		-- The level is set whether or not THIS tab has an agent: refusing without
-		-- one would leave you unable to arm it from the shell tab you
+		-- The level is set whether or not THIS tab has `agy`: refusing without
+		-- it would leave you unable to arm it from the shell tab you
 		-- happen to be in. No toast says which level you landed on. It used to,
 		-- but GNOME keeps a notification up until it is dismissed (the timeout is
 		-- a hint it ignores), and the window resizing is answer enough. From a
-		-- shell tab nothing moves until a tab with an agent is active.
+		-- shell tab nothing moves until a tab with `agy` is active.
 	end),
 })
 
