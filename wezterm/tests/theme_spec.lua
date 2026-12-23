@@ -159,6 +159,12 @@ end
 print 'no file'
 local plain, watched, home = load()
 check('the terminal is the default palette', plain.colors.background == '#191724')
+check(
+  'agy headings and text are plain, its web links blue, and no ANSI color moves',
+  vim.deep_equal(plain.colors.indexed, { [30] = '#5555ff', [35] = '#5555ff', [39] = '#e0def4', [252] = '#e0def4' })
+    and not plain.colors.ansi
+    and not plain.colors.brights
+)
 check('the shell lane is the default font', family(plain.font) == '0xProto Nerd Font')
 check('the editor lane is the default font', editor_family(plain) == 'JetBrainsMono Nerd Font')
 check('no opacity is set at all', plain.window_background_opacity == nil)
