@@ -1735,7 +1735,8 @@ jobs:
   # (GHSA-g3hv-75wg-m249); drop it once editorconfig declares ^11. Another forces
   # css-what 8 over css-select 5's ^6.1.0 (GHSA-4x64-245j-54h4 and two more). It
   # is ESM-only and css-select require()s it, which bun allows; drop it once
-  # node-html-parser moves to css-select 7.
+  # node-html-parser moves to css-select 7. domutils 4.1 over css-select 5's ^3.0.1
+  # is the same case (GHSA-42h4-gpjh-8xhf and five more, none fixed in 3.x).
   audit:
     name: bun audit (transitive advisories)
     needs: changes
