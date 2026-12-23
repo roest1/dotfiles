@@ -921,11 +921,12 @@ config.unix_domains = {
 -- it needs every wezterm window closed and relaunched, not SUPER+r.
 config.window_decorations = "RESIZE"
 
--- The grid runs to the window's edges. The half cell on top keeps the first row
--- off the tab bar. The reader gutters at the bottom of this file replace the
--- sides and take top and bottom from here, so switching to a padded tab never
--- moves the last row.
-local PADDING = { left = 0, right = 0, top = "0.5cell", bottom = 0 }
+-- The grid runs to the window's edges, except where text would be cut or crowded. The
+-- cell on the left keeps the last row's first letter (nvim's `:`) out from under the
+-- window's rounded corner. The half cell on top keeps the first row off the tab bar.
+-- The reader gutters at the bottom of this file replace the sides and take top and
+-- bottom from here, so switching to a padded tab never moves the last row.
+local PADDING = { left = "1cell", right = 0, top = "0.5cell", bottom = 0 }
 config.window_padding = PADDING
 
 -- wezterm draws whole cells only, and what is left over shows as a gap under the
