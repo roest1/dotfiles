@@ -934,6 +934,20 @@ config.unix_domains = {
 -- it needs every wezterm window closed and relaunched, not SUPER+r.
 config.window_decorations = "RESIZE"
 
+-- The grid runs to the window's edges, except where text would be cut or crowded. The
+-- cell on the left keeps the last row's first letter (nvim's `:`) out from under the
+-- window's rounded corner. The half cell on top keeps the first row off the tab bar.
+-- The reader gutters at the bottom of this file replace the sides and take top and
+-- bottom from here, so switching to a padded tab never moves the last row.
+local PADDING = { left = "1cell", right = 0, top = "0.5cell", bottom = 0 }
+config.window_padding = PADDING
+
+-- wezterm draws whole cells only, and what is left over shows as a gap under the
+-- last row and beside the last column. This snaps a window to whole cells, so a
+-- floating one has no gap. A maximized window takes the size the desktop gives it
+-- and keeps the remainder.
+config.use_resize_increments = true
+
 -- Registered separately from apply(): it installs event handlers rather than setting config keys.
 claude_tab_titles()
 
@@ -1482,16 +1496,15 @@ local function apply_overrides(window, pane)
 	-- one appears it goes in this table too, not in a second call somewhere else.
 	--
 	-- Level 0 and a tab that is not padded both set no window_padding key AT ALL rather
-	-- than restating wezterm's default, so "off" means the default whatever the
-	-- default becomes.
+	-- than restating config.window_padding, so "off" means whatever that is.
 	local overrides = { font = base_face(want) }
 	local pct = PAD_LEVELS[pad]
 	if padded and pct > 0 then
 		overrides.window_padding = {
 			left = pct .. "%",
 			right = pct .. "%",
-			top = "0.5cell",
-			bottom = "0.5cell",
+			top = PADDING.top,
+			bottom = PADDING.bottom,
 		}
 	end
 	window:set_config_overrides(overrides)

@@ -378,6 +378,7 @@ end
 
 local agy_gutters = reader_tick('/usr/local/bin/agy', 'agy', {}, 2)
 check('agy gets reader-mode gutters when armed', agy_gutters ~= nil and agy_gutters.window_padding ~= nil and agy_gutters.window_padding.left == '15%')
+check('and keeps the window\'s own top and bottom padding', agy_gutters ~= nil and agy_gutters.window_padding.top == '0.5cell' and agy_gutters.window_padding.bottom == 0)
 check('agy uses the prose font lane', agy_gutters ~= nil and family(agy_gutters.font) == 'Fira Code')
 
 local agy_old = reader_tick('/usr/local/bin/agy.1797095461026755699.old', 'agy', {}, 3)
