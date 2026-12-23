@@ -1355,16 +1355,19 @@ end
 
 -- Write over a pane's screen from `column` of `row`, and put the cursor back. The program in
 -- the pane is not told: it never sees this text, and draws over it like any other cell.
-local function write_over(pane, row, column, text)
+local function write_over(window, pane, row, column, text)
 	pane:inject_output(("\x1b7\x1b[%d;%dH%s\x1b[0m\x1b8"):format(row, column, text))
+	-- inject_output changes the cells without repainting the window, so with agy idle a
+	-- blanked notice stayed in view until the next key. Scrolling by nothing repaints.
+	window:perform_action(act.ScrollByLine(0), pane)
 end
 
 -- Blank a notice written over agy's screen, wherever agy has scrolled it to since. A row that
 -- now holds anything else is agy's again and is left alone.
-local function blank_notice(pane, text, column)
+local function blank_notice(window, pane, text, column)
 	for row, line in ipairs((screen_rows(pane))) do
 		if line:match("^%s*(.*)$") == text then
-			write_over(pane, row, column, (" "):rep(#text))
+			write_over(window, pane, row, column, (" "):rep(#text))
 		end
 	end
 end
@@ -1373,7 +1376,7 @@ end
 local NOTICE_SGR = "\x1b[38;2;177;185;249m"
 
 -- Show `text` over agy's input box for COPIED_SECONDS. False when there is no room for it.
-local function say_in_agy(pane, text)
+local function say_in_agy(window, pane, text)
 	if not is_agy_pane(pane:get_foreground_process_name() or "") then
 		return false
 	end
@@ -1386,14 +1389,14 @@ local function say_in_agy(pane, text)
 	if not row then
 		return false
 	end
-	write_over(pane, row, column, NOTICE_SGR .. text)
+	write_over(window, pane, row, column, NOTICE_SGR .. text)
 	local notice = {}
 	-- Runs once: from the timer, or from a newer copy before it.
 	function notice.clear()
 		if copied_in_agy[id] == notice then
 			copied_in_agy[id] = nil
-			-- The pane may be closed by now.
-			pcall(blank_notice, pane, text, column)
+			-- The window or the pane may be closed by now.
+			pcall(blank_notice, window, pane, text, column)
 		end
 	end
 	copied_in_agy[id] = notice
@@ -1422,7 +1425,7 @@ local function copy_and_say(complete)
 		end
 		local count = utf8.len(text) or #text
 		local said = ("copied %d %s to clipboard"):format(count, count == 1 and "char" or "chars")
-		if say_in_agy(pane, said) then
+		if say_in_agy(window, pane, said) then
 			return
 		end
 		local id = window:window_id()

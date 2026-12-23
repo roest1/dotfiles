@@ -873,7 +873,9 @@ check('ending two columns short of the edge', agy.wrote[1].column + #NOTICE - 1 
 check('and not in the tab bar as well', corner == '')
 -- agy printed two more rows, which moved the notice up one and the input box down one.
 rows[1], rows[2], rows[3], rows[4] = (' '):rep(11) .. NOTICE, 'more', '', rule
+local before = completed
 copy_timers[#copy_timers]()
+check('blanking it repaints the window, which inject_output does not', completed == before + 1)
 check('it is blanked where agy has scrolled it to', #agy.wrote == 2 and agy.wrote[2].row == 1 and agy.wrote[2].text == (' '):rep(#NOTICE))
 
 agy = agy_pane { 'a reply', '', rule, '> ', rule }
