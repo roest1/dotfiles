@@ -165,6 +165,12 @@ end
 print 'no file'
 local plain, watched, home = load()
 check('the terminal is the default palette', plain.colors.background == '#191724')
+check(
+  'agy headings and text are plain, its web links blue, and no ANSI color moves',
+  vim.deep_equal(plain.colors.indexed, { [30] = '#5555ff', [35] = '#5555ff', [39] = '#e0def4', [252] = '#e0def4' })
+    and not plain.colors.ansi
+    and not plain.colors.brights
+)
 check('the shell lane is the default font', family(plain.font) == '0xProto Nerd Font')
 check('the editor lane is the default font', editor_family(plain) == 'JetBrainsMono Nerd Font')
 check('no opacity is set at all', plain.window_background_opacity == nil)
@@ -378,6 +384,7 @@ end
 
 local agy_gutters = reader_tick('/usr/local/bin/agy', 'agy', {}, 2)
 check('agy gets reader-mode gutters when armed', agy_gutters ~= nil and agy_gutters.window_padding ~= nil and agy_gutters.window_padding.left == '15%')
+check('and keeps the window\'s own top and bottom padding', agy_gutters ~= nil and agy_gutters.window_padding.top == '0.5cell' and agy_gutters.window_padding.bottom == 0)
 check('agy uses the prose font lane', agy_gutters ~= nil and family(agy_gutters.font) == 'Fira Code')
 
 local agy_old = reader_tick('/usr/local/bin/agy.1797095461026755699.old', 'agy', {}, 3)

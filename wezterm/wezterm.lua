@@ -434,6 +434,19 @@ local function apply(config)
 		selection_fg = p.text,
 		selection_bg = p.highlight_med,
 
+		-- With a custom theme, agy draws some of a reply in fixed colors of the 256
+		-- that none of its theme keys changes (agy 1.6.3, seen 2026-12-23): headings
+		-- 39, body text 252, a web link's title 35 and its address 30. These make them
+		-- what Claude Code draws: plain text, and links in wezterm's own bright blue.
+		-- Any other program that uses one of the four changes with it; nothing in this
+		-- repo does. The ANSI 16 are untouched. Remove each once agy has a key for it.
+		indexed = {
+			[39] = p.text,
+			[252] = p.text,
+			[30] = "#5555ff",
+			[35] = "#5555ff",
+		},
+
 		-- ─── Tab bar ─────────────────────────────────────────────────────────
 		--
 		-- A SEPARATE setting from `background` above, which is the trap: theming
@@ -920,6 +933,20 @@ config.unix_domains = {
 -- window's decoration mode is fixed when the window is created, so changing
 -- it needs every wezterm window closed and relaunched, not SUPER+r.
 config.window_decorations = "RESIZE"
+
+-- The grid runs to the window's edges, except where text would be cut or crowded. The
+-- cell on the left keeps the last row's first letter (nvim's `:`) out from under the
+-- window's rounded corner. The half cell on top keeps the first row off the tab bar.
+-- The reader gutters at the bottom of this file replace the sides and take top and
+-- bottom from here, so switching to a padded tab never moves the last row.
+local PADDING = { left = "1cell", right = 0, top = "0.5cell", bottom = 0 }
+config.window_padding = PADDING
+
+-- wezterm draws whole cells only, and what is left over shows as a gap under the
+-- last row and beside the last column. This snaps a window to whole cells, so a
+-- floating one has no gap. A maximized window takes the size the desktop gives it
+-- and keeps the remainder.
+config.use_resize_increments = true
 
 -- Registered separately from apply(): it installs event handlers rather than setting config keys.
 claude_tab_titles()
@@ -1615,16 +1642,15 @@ local function apply_overrides(window, pane)
 	-- one appears it goes in this table too, not in a second call somewhere else.
 	--
 	-- Level 0 and a tab that is not padded both set no window_padding key AT ALL rather
-	-- than restating wezterm's default, so "off" means the default whatever the
-	-- default becomes.
+	-- than restating config.window_padding, so "off" means whatever that is.
 	local overrides = { font = base_face(want) }
 	local pct = PAD_LEVELS[pad]
 	if padded and pct > 0 then
 		overrides.window_padding = {
 			left = pct .. "%",
 			right = pct .. "%",
-			top = "0.5cell",
-			bottom = "0.5cell",
+			top = PADDING.top,
+			bottom = PADDING.bottom,
 		}
 	end
 	window:set_config_overrides(overrides)
