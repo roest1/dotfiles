@@ -434,13 +434,18 @@ local function apply(config)
 		selection_fg = p.text,
 		selection_bg = p.highlight_med,
 
-		-- agy draws web links in these two greens (35 the title, 30 the address) and
-		-- none of its theme keys changes them (agy 1.6.3, seen 2026-12-23). This is
-		-- wezterm's own bright blue, which Claude Code's links are drawn in, so a link
-		-- looks the same in both. Any other program that uses 30 or 35 of the 256
-		-- turns blue with it; nothing in this repo does. The ANSI 16 are untouched.
-		-- Remove once agy has a key for web links.
-		indexed = { [30] = "#5555ff", [35] = "#5555ff" },
+		-- With a custom theme, agy draws some of a reply in fixed colors of the 256
+		-- that none of its theme keys changes (agy 1.6.3, seen 2026-12-23): headings
+		-- 39, body text 252, a web link's title 35 and its address 30. These make them
+		-- what Claude Code draws: plain text, and links in wezterm's own bright blue.
+		-- Any other program that uses one of the four changes with it; nothing in this
+		-- repo does. The ANSI 16 are untouched. Remove each once agy has a key for it.
+		indexed = {
+			[39] = p.text,
+			[252] = p.text,
+			[30] = "#5555ff",
+			[35] = "#5555ff",
+		},
 
 		-- ─── Tab bar ─────────────────────────────────────────────────────────
 		--
