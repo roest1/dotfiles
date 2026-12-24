@@ -610,6 +610,11 @@ end
 -- first two words, skipping filler ("PDF to markdown" -> "PDF markdown"), and a
 -- shell's own user@host:path title to the directory's name. A title set by hand
 -- is left whole: someone chose those words.
+--
+-- claude/session-title.sh puts "<host>: " before a Claude session's title, which
+-- would be one of the two words. This machine's own name is dropped; another's
+-- stays, because it says the pane is on that machine over ssh.
+local HOST_PREFIX = wezterm.hostname():match("^[^.]*") .. ": "
 local FILLER = {
 	a = true,
 	an = true,
@@ -623,6 +628,9 @@ local FILLER = {
 	with = true,
 }
 local function short_title(text)
+	if text:sub(1, #HOST_PREFIX) == HOST_PREFIX then
+		text = text:sub(#HOST_PREFIX + 1)
+	end
 	local path = text:match("^[%w._-]+@[%w._-]+:%s*(.-)%s*$")
 	if path then
 		path = path:gsub("/+$", "")

@@ -74,6 +74,10 @@
           {
             "command": "s=$(readlink \"$HOME/.claude/settings.json\" 2>/dev/null) && \"${s%/*}/tab-state.sh\" prompt 2>/dev/null || true",
             "type": "command"
+          },
+          {
+            "command": "s=$(readlink \"$HOME/.claude/settings.json\" 2>/dev/null) && \"${s%/*}/session-title.sh\" 2>/dev/null || true",
+            "type": "command"
           }
         ]
       }
