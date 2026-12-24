@@ -1030,6 +1030,28 @@ jobs:
             || { echo "FAIL: no SetUserVar reached the pty"; exit 1; }
           echo "ok: the claim reaches the pane through the parent's pty"
 
+      # The title is the only place claude.ai shows a session's machine. A name
+      # someone chose must survive, and a background report must not become one.
+      - name: claude/session-title.sh names the machine and keeps a chosen title
+        run: |
+          export CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=box
+          tr=$(mktemp); fail=0
+          want() { # <title> <what> <hook input>
+            local got; got=$(claude/session-title.sh <<<"$3" | jq -r .hookSpecificOutput.sessionTitle)
+            [ "$got" = "$1" ] || { echo "FAIL: $2: got '$got', want '$1'"; fail=1; }; }
+          want "box: fix the tests" "first prompt" '{"prompt":" fix the\n tests "}'
+          want "" "a chosen title" '{"prompt":"fix","session_title":"mine"}'
+          want "" "a background report" '{"prompt":"<task-notification>done</task-notification>"}'
+          want "box: look at this" "a paste" '{"prompt":"look at <pasted_content id=\"1\">this</pasted_content>"}'
+          want "box: aaaaaaaaa aaaaaaaaa aaaaaaaaa aaaaaaaaa…" "a long prompt, cut at a word" \
+            '{"prompt":"aaaaaaaaa aaaaaaaaa aaaaaaaaa aaaaaaaaa aaaaaaaaaaaaaaa"}'
+          echo '{"type":"ai-title","aiTitle":"Fix tests"}' >"$tr"
+          want "box: Fix tests" "a session Claude already titled" "{\"prompt\":\"go on\",\"transcript_path\":\"$tr\"}"
+          jq -e '[.hooks.UserPromptSubmit[].hooks[].command] | any(test("session-title\\.sh"))' claude/settings.json >/dev/null \
+            || { echo "FAIL: the UserPromptSubmit hook no longer calls claude/session-title.sh"; fail=1; }
+          [ $fail -eq 0 ] && echo "ok: the machine is in the title, and a chosen title is kept"
+          exit $fail
+
       # The sandbox enforces the Read denies at the OS level (#109). An excluded
       # command or a writable cache would each be a quiet way out of it; the
       # reasons are under [claude] in deps.conf.
