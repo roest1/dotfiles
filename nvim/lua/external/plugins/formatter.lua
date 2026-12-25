@@ -30,11 +30,12 @@ return {
         json = web.code,
         jsonc = web.code,
         css = web.code,
+        -- Only where the project has prettier: external/web_formatters.lua.
+        markdown = web.markdown,
         -- Always prettier: Biome's support for these is experimental or partial.
         --
         -- `bash` and `toml` are deliberately absent: prettier has no parser for
         -- either.
-        markdown = { 'prettier' },
         html = { 'prettier' },
         yaml = { 'prettier' },
         -- ruff_format is ruff's black-compatible formatter. This entry said
