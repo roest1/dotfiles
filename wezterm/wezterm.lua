@@ -1321,7 +1321,7 @@ config.key_tables = {
 	},
 }
 
--- What the last mouse selection copied, by window id, while its notice shows.
+-- What the last mouse selection copied or Ctrl+V sent, by window id, while its notice shows.
 local copied = {}
 -- The same for a notice shown inside agy, by pane id.
 local copied_in_agy = {}
@@ -1439,6 +1439,21 @@ local function say_in_agy(window, pane, text)
 	return true
 end
 
+-- Shows `said` in the right corner of the tab bar for a few seconds.
+local function say_in_tab_bar(window, said)
+	local id = window:window_id()
+	local notice = { text = said }
+	copied[id] = notice
+	draw_right_status(window)
+	wezterm.time.call_after(COPIED_SECONDS, function()
+		-- A newer notice has its own timer.
+		if copied[id] == notice then
+			copied[id] = nil
+			draw_right_status(window)
+		end
+	end)
+end
+
 -- Say when a mouse selection was copied, as Claude Code does for its own. WezTerm copies
 -- on release without a word, and agy and the shell leave the mouse to WezTerm. A program
 -- that takes the mouse (Claude Code, nvim) never reaches these bindings, so nothing is
@@ -1463,17 +1478,7 @@ local function copy_and_say(complete)
 		if say_in_agy(window, pane, said) then
 			return
 		end
-		local id = window:window_id()
-		local notice = { text = said }
-		copied[id] = notice
-		draw_right_status(window)
-		wezterm.time.call_after(COPIED_SECONDS, function()
-			-- A newer copy has its own timer.
-			if copied[id] == notice then
-				copied[id] = nil
-				draw_right_status(window)
-			end
-		end)
+		say_in_tab_bar(window, said)
 	end)
 end
 
@@ -1492,6 +1497,180 @@ for streak, complete in ipairs({
 		})
 	end
 end
+
+-- ─── Ctrl+V with a picture on the clipboard, in a pane on another machine ─────
+--
+-- Claude Code reads the clipboard of the machine it runs on, and ssh carries none. So
+-- the picture is copied to that machine and the path of the copy is pasted, which Claude
+-- Code attaches. Nothing is installed there. The alternative, a stand-in `xclip` on each
+-- host with a tunnel back, lets any of them read this clipboard at any time.
+--
+-- Every other Ctrl+V goes to the program as before: a local pane, a clipboard with no
+-- picture, and nvim, where it selects a block.
+
+-- Where the copies go, under the home folder of both machines. The same place on both is
+-- what makes `ssh b`, then `ssh a` back to here, work: this machine has the file already.
+local IMAGE_DIR = ".cache/pasted-images"
+
+-- Run in both places, by sh. The pictures are private and deleted once 7 days old.
+local IMAGE_DIR_READY = ([[umask 077; d=$HOME/%s; mkdir -p "$d" || exit 1
+find "$d" -name "*.png" -mtime +6 -delete; ]]):format(IMAGE_DIR)
+
+-- Saves the picture and prints the file's name. Fails when there is none. The timeout
+-- is for a program that owns the clipboard and has stopped answering.
+local SAVE_IMAGE = IMAGE_DIR_READY
+	.. [[
+if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-paste >/dev/null; then
+	types() { timeout 5 wl-paste --list-types; }
+	image() { timeout 5 wl-paste --type image/png; }
+else
+	types() { timeout 5 xclip -selection clipboard -t TARGETS -o; }
+	image() { timeout 5 xclip -selection clipboard -t image/png -o; }
+fi
+types 2>/dev/null | grep -qx image/png || exit 1
+name=$(date +%Y%m%d-%H%M%S-%N).png
+image >"$d/$name" && [ -s "$d/$name" ] && printf %s "$name"]]
+
+-- Takes the picture on stdin and prints the full path, or ELSEWHERE when ssh went on from
+-- there to another machine: $2 is the one the shell in the pane last reported.
+local ELSEWHERE = "elsewhere"
+local TAKE_IMAGE = [[h=$(uname -n | cut -d. -f1 | tr A-Z a-z)
+[ -z "$2" ] || [ "$2" = "$h" ] || { printf %s ]] .. ELSEWHERE .. [[; exit 1; }
+]] .. IMAGE_DIR_READY .. [[cat >"$d/$1" && printf %s "$d/$1"]]
+
+-- The hosts you said yes to, one a line. Machine-local, because it names them.
+local IMAGE_HOSTS = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/dotfiles/image-hosts"
+
+local function image_host_allowed(host)
+	local file = io.open(IMAGE_HOSTS)
+	if file == nil then
+		return false
+	end
+	for line in file:lines() do
+		if line == host then
+			file:close()
+			return true
+		end
+	end
+	file:close()
+	return false
+end
+
+-- Asks before the first picture goes to a host: it is written to a disk that other
+-- people may be able to read. The warning comes first because a narrow pane cuts the end off.
+local function with_image_host(window, pane, host, send)
+	if image_host_allowed(host) then
+		return send()
+	end
+	window:perform_action(
+		act.InputSelector({
+			title = "Paste a picture over ssh",
+			description = ("Its admins can read what is saved there. Send pictures to %s?"):format(host),
+			choices = { { id = "yes", label = "Yes, and do not ask again for " .. host }, { id = "no", label = "No" } },
+			action = wezterm.action_callback(function(_, _, id)
+				if id ~= "yes" then
+					return
+				end
+				local file = io.open(IMAGE_HOSTS, "a")
+				if file ~= nil then
+					file:write(host, "\n")
+					file:close()
+				end
+				send()
+			end),
+		}),
+		pane
+	)
+end
+
+-- `opts` and `dest` are those of the ssh in the pane, so the copy goes over its shared
+-- connection and a host with a password does not ask for it again.
+local function send_image(name, opts, dest, expected)
+	local args = { "sh", "-c", 'image=$1; shift; exec ssh "$@" <"$image"', "sh" }
+	args[#args + 1] = os.getenv("HOME") .. "/" .. IMAGE_DIR .. "/" .. name
+	for _, opt in ipairs(opts) do
+		args[#args + 1] = opt
+	end
+	for _, opt in ipairs({
+		-- There is no terminal here to answer a question on.
+		"-oBatchMode=yes",
+		"-oConnectTimeout=5",
+		"-oClearAllForwardings=yes",
+		"-oRemoteCommand=none",
+		"-T",
+		dest,
+		-- sh by name, because the login shell there may be another.
+		("sh -c '%s' sh '%s' '%s'"):format(TAKE_IMAGE:gsub("'", "'\\''"), name, expected or ""),
+	}) do
+		args[#args + 1] = opt
+	end
+	return wezterm.run_child_process(args)
+end
+
+-- The host and options of the machine `pane` is on. nil when it is this one.
+local function image_target(pane)
+	-- A pane of a mux server on another machine has no ssh in it to look at. Whoever
+	-- declares such a domain names its host here: { [domain name] = host }.
+	local hosts = wezterm.GLOBAL.image_hosts
+	local host = hosts and hosts[pane:get_domain_name()]
+	if host then
+		return {}, host, true
+	end
+	local ssh = pane_ssh(pane)
+	return ssh_login(ssh and ssh.argv or {})
+end
+
+-- What is printed in a pane can name any machine, so only a plain name is ever handed to
+-- ssh: one that starts with a dash would be read as an option.
+local function reported_host(pane)
+	local url = remote_dir(pane) and pane:get_current_working_dir()
+	local host = url and short_host(url.host) or ""
+	return host:match("^%w[%w-]*$")
+end
+
+local function paste(window, pane)
+	local opts, dest, own = image_target(pane)
+	local saved, name
+	if opts ~= nil and not is_nvim_pane(pane) then
+		saved, name = wezterm.run_child_process({ "sh", "-c", SAVE_IMAGE })
+	end
+	if not saved then
+		return window:perform_action(act.SendKey({ key = "v", mods = "CTRL" }), pane)
+	end
+
+	local function failed(host, err)
+		wezterm.log_error("paste image:", host, err)
+		say_in_tab_bar(window, "picture not sent to " .. host)
+	end
+	local function done(path)
+		say_in_tab_bar(window, "picture sent")
+		pane:send_paste(path)
+	end
+	local function send()
+		say_in_tab_bar(window, "sending picture to " .. dest)
+		local expected = not own and reported_host(pane) or nil
+		local ok, path, err = send_image(name, opts, dest, expected)
+		if ok then
+			return done(path)
+		end
+		if expected == nil or path ~= ELSEWHERE then
+			return failed(dest, err)
+		end
+		-- A second ssh, typed inside the first. That machine may be reachable from here too.
+		with_image_host(window, pane, expected, function()
+			local there, its_path, why = send_image(name, {}, expected, expected)
+			if there then
+				return done(its_path)
+			end
+			failed(expected, why)
+		end)
+	end
+	if own then
+		return send()
+	end
+	with_image_host(window, pane, dest, send)
+end
+table.insert(config.keys, { key = "v", mods = "CTRL", action = wezterm.action_callback(paste) })
 
 -- The sidecar names each session's TAB ("WORKER · <repo>", "BRAIN · <date>")
 -- via `set-tab-title`. Claude Code emits OSC title sequences that overwrite the
