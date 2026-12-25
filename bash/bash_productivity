@@ -1100,6 +1100,7 @@ h() {
     Ctrl+T             New tab where you are: same machine (ssh too), same folder
     Ctrl+P v / h       Split where you are, side by side / top and bottom
     Ctrl+Shift+T       New tab on this machine, even from an ssh pane
+    Ctrl+V             Paste a screenshot, over ssh too (Claude Code)
     theme              Pick the font and colors for each lane      [tui]
                        shell · nvim.ui · nvim.editor · claude
                        (theme show — also checks the lanes are live)

@@ -24,6 +24,10 @@ A split, a new tab (the `+` button too) and a new window (`Ctrl+Shift+n`) open *
 
 Letting go of a selection copies it, and **`copied 72 chars to clipboard`** shows for three seconds: over the input box in agy, where Claude Code puts its own, and in the right corner of the tab bar anywhere else. In a program that takes the mouse itself (Claude Code, nvim), hold `Shift` while dragging to select with WezTerm.
 
+### Pasting a screenshot over ssh
+
+`Ctrl+v` with a picture on the clipboard, in an ssh pane, saves it on that machine in `~/.cache/pasted-images` and pastes the path, which Claude Code attaches. The first time for each host it asks, and `~/.config/dotfiles/image-hosts` keeps the ones you said yes to. Copies are deleted by the first paste after they are 7 days old. In a local pane, and in nvim, `Ctrl+v` is the program's own.
+
 ### Escape hatches & window controls
 
 | Keys | Action |

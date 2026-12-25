@@ -899,5 +899,91 @@ let_go('héllo', 1, agy)
 check('nor does it cover text over the box', #agy.wrote == 0 and corner == ' ' .. NOTICE .. ' ')
 copy_timers[#copy_timers]()
 
+print 'Ctrl+V with a picture'
+-- Presses Ctrl+V in `pane` and returns what each command was handed, what was pasted, and
+-- the last thing the window was asked to do. `replies` answers the ssh commands in order.
+local function press_paste(pane, o)
+  local config, _, home = load({ ['dotfiles/image-hosts'] = o.hosts or {} }, nil, { image_hosts = o.domains })
+  local out = { ssh = {}, home = home }
+  local wez = require 'wezterm'
+  wez.log_error = function() end
+  wez.run_child_process = function(args)
+    if args[4] == nil then
+      out.looked = true
+      return o.picture ~= false, 'shot.png', ''
+    end
+    out.ssh[#out.ssh + 1] = vim.list_slice(args, 6)
+    return unpack((o.replies or {})[#out.ssh] or { true, '/home/me/.cache/pasted-images/shot.png', '' })
+  end
+  wez.action.InputSelector = function(arg)
+    return { kind = 'InputSelector', arg = arg }
+  end
+  pane.get_domain_name = function()
+    return o.domain or 'local'
+  end
+  pane.send_paste = function(_, text)
+    out.pasted = text
+  end
+  local window = {
+    window_id = function()
+      return 1
+    end,
+    set_right_status = function(_, text)
+      out.said = text ~= '' and text or out.said
+    end,
+    perform_action = function(self, act_val, on)
+      out.did = act_val
+      if act_val.kind == 'InputSelector' and o.answer then
+        act_val.arg.action(self, on, o.answer)
+      end
+    end,
+  }
+  find_key(config, 'v', 'CTRL').action(window, pane)
+  return out
+end
+local function passed_on(out)
+  return out.did ~= nil and out.did.kind == 'SendKey' and out.did.arg.key == 'v' and #out.ssh == 0 and out.pasted == nil
+end
+-- The host is the last word before the command.
+local function sent_to(out, n)
+  return out.ssh[n] and out.ssh[n][#out.ssh[n] - 1]
+end
+local on_server = { 'ssh', '-p22', 'me@server' }
+local known = { 'me@server' }
+
+local out = press_paste(here_pane(nil, at('laptop', '/home/me')), {})
+check('a local pane gets the key, and the clipboard is not looked at', passed_on(out) and not out.looked)
+check('so does an ssh pane when there is no picture', passed_on(press_paste(here_pane(on_server, remote), { hosts = known, picture = false })))
+local over_there = here_pane(on_server, remote)
+over_there.get_user_vars = function()
+  return { IS_NVIM = 'true' }
+end
+check('and nvim over ssh', passed_on(press_paste(over_there, { hosts = known })))
+
+out = press_paste(here_pane(on_server, remote), { hosts = known })
+check('a picture goes to the host in the pane, with its options', sent_to(out, 1) == 'me@server' and out.ssh[1][1] == '-p22' and #out.ssh == 1)
+check('and the path there is pasted', out.pasted == '/home/me/.cache/pasted-images/shot.png' and out.did == nil)
+
+out = press_paste(here_pane(on_server, remote), {})
+check('a new host is asked about, and nothing is sent yet', out.did.kind == 'InputSelector' and #out.ssh == 0)
+check('no sends nothing', #press_paste(here_pane(on_server, remote), { answer = 'no' }).ssh == 0)
+out = press_paste(here_pane(on_server, remote), { answer = 'yes' })
+check('yes sends it and is remembered', #out.ssh == 1 and vim.deep_equal(vim.fn.readfile(out.home .. '/dotfiles/image-hosts'), known))
+
+local hop = { { false, 'elsewhere', '' } }
+out = press_paste(here_pane(on_server, at('inner', '/srv')), { hosts = { 'me@server', 'inner' }, replies = hop })
+check('ssh inside ssh goes to the second machine', sent_to(out, 2) == 'inner' and out.pasted ~= nil)
+out = press_paste(here_pane(on_server, at('inner', '/srv')), { hosts = known, replies = hop })
+check('which is asked about too', out.did.kind == 'InputSelector' and #out.ssh == 1)
+out = press_paste(here_pane(on_server, at('-oProxyCommand=id', '/srv')), { hosts = known, replies = hop })
+check('a reported name that is an ssh option is never used', #out.ssh == 1 and out.pasted == nil)
+
+out = press_paste(here_pane(on_server, remote), { hosts = known, replies = { { false, '', 'refused' } } })
+check('a failure pastes nothing and says so', out.pasted == nil and out.said:find 'not sent to me@server' ~= nil)
+
+-- A pane of a remote mux server: no ssh to see, and no question.
+out = press_paste(here_pane(nil, nil), { domain = 'far', domains = { far = 'server' } })
+check('a mux domain with a host goes there unasked', sent_to(out, 1) == 'server' and out.pasted ~= nil and out.did == nil)
+
 print ''
 print(ok and 'ALL PASS' or 'FAILURES')

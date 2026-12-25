@@ -141,6 +141,19 @@ exception, always this machine. Four parts, and each works without the others:
 Not covered: ssh inside ssh (the first machine only), and a container shell. Ssh domains are
 WezTerm's own answer, and need you to connect through WezTerm instead of typing `ssh`.
 
+## Ctrl+V takes a picture across ssh
+
+`paste` in `wezterm.lua`: the picture goes to the machine the pane is on, and the path of the
+copy is pasted. Which machine that is comes from the `ssh` in the pane, or from
+`wezterm.GLOBAL.image_hosts` (`{ [domain name] = host }`) for a pane of a remote mux server,
+which has no `ssh` in it to see. Whoever declares such a domain fills that in, and is not
+asked before the first picture.
+
+**Ssh inside ssh** is found by the host the shell last reported (OSC 7). The first machine
+refuses a picture that is not for it, and it is then sent straight to the reported one, if
+that can be reached from here by its hostname. A host that reports nothing looks the same as
+no second hop: the path is then one on the first machine.
+
 ## A symptom is a stale-process question first
 
 `wezterm --config <name>=<value> start` opens a window with that value forced, independent
