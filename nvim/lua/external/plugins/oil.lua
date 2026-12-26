@@ -29,6 +29,32 @@ return {
     -- column wanted at the edge goes here instead ('size', 'mtime').
     require('external.oilgit').setup { columns = { 'size' } }
 
+    -- Oil deletes the file but keeps its buffer, so nvim reports it missing (E211)
+    -- the next time it checks files. A buffer with unsaved changes stays: it is the
+    -- only copy left.
+    vim.api.nvim_create_autocmd('User', {
+      group = vim.api.nvim_create_augroup('oil_deleted_buffers', { clear = true }),
+      pattern = 'OilActionsPost',
+      callback = function(event)
+        if event.data.err then
+          return
+        end
+        for _, action in ipairs(event.data.actions) do
+          local path = action.type == 'delete' and action.url:match '^oil://(.*)$'
+          -- One save can delete a file and create another of the same name.
+          if path and not vim.uv.fs_lstat(path) then
+            local folder = path:gsub('/+$', '') .. '/'
+            for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+              local name = vim.api.nvim_buf_get_name(buf)
+              if (name == path or vim.startswith(name, folder)) and not vim.bo[buf].modified then
+                vim.api.nvim_buf_delete(buf, {})
+              end
+            end
+          end
+        end
+      end,
+    })
+
     vim.keymap.set('n', '-', '<CMD>Oil<CR>', { desc = 'Open parent directory' })
     vim.keymap.set('n', '<leader>-', require('oil').toggle_float)
   end,
