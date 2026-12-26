@@ -1080,6 +1080,7 @@ h() {
   Utilities
     port <num>         What's running on this port?
     killport <num>     Kill the process listening on this port
+    tz <time> <place>  A time in another zone (tz now: your usual zones)
     pw [text]          Pick a password, copy it for one paste          [fzf]
     ssh <host>         ssh: one password for every pane on a host, and a clean
                        prompt after a dropped connection
@@ -1172,6 +1173,9 @@ pw — copy a password from the desktop keyring
   Store one: secret-tool store --label='my password' name mypw
   Depends on: fzf, secret-tool, wl-copy, and a desktop session
 HELP
+      ;;
+    tz)
+      command tz --help
       ;;
     back)
       cat <<'HELP'

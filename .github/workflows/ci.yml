@@ -1315,7 +1315,7 @@ jobs:
 
           # ...and the reverse. Static against the sources: many commands sit behind
           # `command -v` guards, so a runner may lack them. A command counts if the
-          # configs define it or deps.conf declares it.
+          # configs define it or deps.conf declares it, as a tool or a link onto PATH.
           defines=$( { grep -hoE '^[a-zA-Z_][a-zA-Z0-9_-]*\(\)' \
                          bash/bash_productivity bash/bash_git bash/bash_github \
                          | tr -d '()'
@@ -1323,6 +1323,7 @@ jobs:
                          bash/bash_productivity bash/bash_git bash/bash_github \
                          | sed 's/.*alias //;s/=.*//'
                        manifest_lines tool | cut -f3
+                       manifest_lines link | grep -oP '/\.local/bin/\K[^/]+$'
                      } | sort -u )
 
           # Quick reference only (the no-args heredoc); two spaces end a command name.

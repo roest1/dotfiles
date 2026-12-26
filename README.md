@@ -192,8 +192,9 @@ What dotfiles itself installs and looks like on this machine is in `~/.config/do
 | `sections`, `sections.<plugin>` | what runs here; a commented name is skipped |
 | `plugins` | the plugins this machine uses |
 | `theme.conf` | fonts, colors and icons, written by `theme` |
+| `tz` | your usual time zones, your own first; optional, and only you write it (`tz --help`) |
 
-`make install`, `make link` and `make config` keep them complete: they rewrite the lines that
+`make install`, `make link` and `make config` keep the first three complete: they rewrite the lines that
 start with `##`, add a section or theme key that is new in the repo, and leave every other
 line alone. In `sections`, the `*` line says whether a section added later arrives on (`*`)
 or off (`# *`). It is a row in `make config` too. At a terminal you are asked about a new
