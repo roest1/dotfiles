@@ -29,7 +29,8 @@ Both are declared here for the same reason the servers are: npm packages with no
 distro equivalent, which bun can run without node.
 
 A project with a `biome.json` is formatted by Biome, any other by prettier, and
-Markdown, YAML and HTML always by prettier. The copy in the project's own
+YAML and HTML always by prettier. Markdown is formatted only in a project that has
+prettier installed. The copy in the project's own
 `node_modules` runs; the ones here are for a file outside any project, or a
 project that is not installed. `lua/external/web_formatters.lua` decides.
 

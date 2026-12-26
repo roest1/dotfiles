@@ -138,6 +138,8 @@ WHAT HAPPENS ON ITS OWN                                         *dotfiles-auto*
                     language server) and puts the cursor back. A project with
                     a biome.json gets Biome, which also sorts imports. The
                     project's own version of Biome or prettier runs.
+                    Markdown is left as typed unless the project has
+                    prettier installed.
     Yanking         The text flashes and a message says how much was copied.
                     Yanks go to the system clipboard.
     Images, PDFs    Opening one launches the desktop viewer instead of

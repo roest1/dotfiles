@@ -12,17 +12,25 @@ local M = {}
 
 local BIOME_CONFIGS = { 'biome.json', 'biome.jsonc', '.biome.json', '.biome.jsonc' }
 
---- The project's own copy of an npm tool, or the one in nvim/lsp-servers.
+--- The project's own copy of an npm tool, nil when it has none installed.
 --- Walks up, so a package in a monorepo finds what its root installed.
 ---@param name string
 ---@param dir string  the directory of the file being formatted
----@return string
-function M.bin(name, dir)
+---@return string?
+local function own(name, dir)
   local rel = vim.fs.joinpath('node_modules', '.bin', name)
   local root = vim.fs.root(dir, function(_, path)
     return vim.uv.fs_stat(vim.fs.joinpath(path, rel)) ~= nil
   end)
-  return vim.fs.joinpath(root or vim.fs.dirname(require('external.lsp_servers').modules_dir()), rel)
+  return root and vim.fs.joinpath(root, rel)
+end
+
+--- The project's own copy of an npm tool, or the one in nvim/lsp-servers.
+---@param name string
+---@param dir string  the directory of the file being formatted
+---@return string
+function M.bin(name, dir)
+  return own(name, dir) or vim.fs.joinpath(require('external.lsp_servers').js_bin_dir(), name)
 end
 
 --- For the filetypes Biome formats. A conform `formatters_by_ft` function.
@@ -30,6 +38,17 @@ end
 ---@return string[]
 function M.code(bufnr)
   return vim.fs.root(bufnr, BIOME_CONFIGS) and { 'biome-check' } or { 'prettier' }
+end
+
+--- For Markdown: prettier where the project installed it, so a save agrees with its
+--- CI, and nothing anywhere else. Prettier pads every table cell to the widest in its
+--- column, so one long cell makes the source unreadable and the diff the whole table.
+--- It has no option for that alone: `proseWrap: never` leaves a wide table be, and
+--- also joins every hard-wrapped paragraph into one line.
+---@param bufnr integer
+---@return string[]
+function M.markdown(bufnr)
+  return own('prettier', vim.fs.dirname(vim.api.nvim_buf_get_name(bufnr))) and { 'prettier' } or {}
 end
 
 --- Overrides for conform's own definitions, which supply the rest (Biome's `cwd`,

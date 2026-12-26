@@ -70,7 +70,15 @@ name, args = pick(touch 'neither/a.ts')
 check('a file in no project gets prettier', name == 'prettier')
 check('from nvim/lsp-servers', args[1] == vim.fs.joinpath(ours, 'prettier'))
 
--- ── Markdown in a Biome project has no prettier of its own ─────────────────
+-- ── Markdown ───────────────────────────────────────────────────────────────
+local function markdown(rel)
+  return W.markdown(vim.fn.bufadd(touch(rel)))
+end
+check('Markdown in a prettier project gets prettier', vim.deep_equal(markdown 'prettier/docs/a.md', { 'prettier' }))
+check('Markdown in a Biome project is left alone', vim.deep_equal(markdown 'biome/README.md', {}))
+check('Markdown in no project is left alone', vim.deep_equal(markdown 'neither/a.md', {}))
+
+-- ── YAML and HTML in a Biome project have no prettier of their own ─────────
 check('prettier in a Biome project falls back', W.bin('prettier', vim.fs.joinpath(root, 'biome')) == vim.fs.joinpath(ours, 'prettier'))
 
 -- ── neither may need node ──────────────────────────────────────────────────
