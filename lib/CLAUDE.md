@@ -163,12 +163,16 @@ pipe, so `stty size <&1` reports *"Inappropriate ioctl for device"*.
 
 ## The picker (`picker.sh`)
 
-- **Nothing is written before Enter**, and then each file once, whole: the answers go into
+- **Nothing is written before the Enter that saves**, and then each file once, whole: the answers go into
   `machine_sync_sections` and `machine_sync_plugins` as lists of names, not as a second pass
   over the file. It reads the files back and stops the install when they disagree.
 - **Ctrl-C is a key, not a signal** (`stty intr undef`). As a signal it reaches make and
   `bootstrap.sh` in the same moment, and the terminal was left without echo. `stty -isig`
   does not do it: bash's `read` turns `isig` back on.
+- **Enter saves only once the cursor has been on every new row.** Until then it goes to the
+  next one, and the key line says so. When it always saved, a second new section could be
+  installed without being noticed. Being on a row counts, however the cursor got there:
+  asking for an Enter on each would send people back over rows they had already read.
 - **A key press forks nothing.** Everything a row shows is worked out when the screen opens.
 - **`bootstrap.sh` asks before `make` does**, because a plugin added on the screen can need the
   GitHub login that comes next. `make install` then finds nothing left to ask, except which
