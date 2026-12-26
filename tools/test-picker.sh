@@ -245,6 +245,30 @@ is "the cursor starts on the new one, so space turns it off" "$(own "$D/sections
 hasnt "a section that is off stays silent" "$SCREEN" "2 new"
 is "and make link asks too, then links" "$(cd "$H" && echo .alpha* .gamma*)" ".alpha .gamma*"
 
+# ── Several new ones: Enter goes to each before it saves ─────────────────────
+two_new() { new_home; mkdir -p "$D"; printf '*\nalpha\n' >"$D/sections"; }
+two_new
+press "esc" "${INSTALL[@]}"
+has "with two new, Enter says it goes to the next" "$SCREEN" "enter next new (1 left)"
+two_new; before="$(state)"
+press "enter esc" "${INSTALL[@]}"
+has "it goes there, with the screen still open" "$SCREEN" "❯ [ X ] gamma"
+has "and says the next Enter saves" "$SCREEN" "enter save and install"
+is "with nothing written yet" "$(state)" "$before"
+two_new
+press "enter space enter" "${INSTALL[@]}"
+is "the last Enter saves them all" "$(own "$D/sections")" "*|alpha|beta|# gamma"
+is "on one screen" "$OPENED" 1
+two_new
+press "down enter" "${INSTALL[@]}"
+is "one reached with an arrow is not asked about again" "$(own "$D/sections")" "*|alpha|beta|gamma"
+two_new
+press "end enter esc" "${INSTALL[@]}"
+has "one jumped over is gone back to" "$SCREEN" "❯ [ X ] gamma"
+two_new
+press -c 60 "esc" "${INSTALL[@]}"
+has "a narrow screen says it too" "$SCREEN" "enter next new esc stop"
+
 # ── make config: any time, the * line included ───────────────────────────────
 new_home; mkdir -p "$D"
 printf '*\n  alpha  # a\n#beta  # b\nbeta2\ngamma\n' >"$D/sections"
@@ -275,6 +299,15 @@ press "down down down down space enter" "${CONFIG[@]}"
 hasnt "a plugin that is off hides its sections" "$SCREEN" "Plugin thing"
 is "and is commented, nothing else touched" "$(own "$D/plugins")" "# name  git-url  [clone dir]  see lib|# see https://x.example for more|# mine  $PLUG  $H/mine  # a note|# off  https://invalid.example/y.git"
 is "its own list is kept" "$(own "$D/sections.mine")" "*|one|two"
+
+# A plugin switched off takes its new sections off the screen, and off the list.
+new_home; mkdir -p "$D"
+printf '*\nalpha\nbeta\n' >"$D/sections"; printf 'mine  %s  %s/mine\n' "$PLUG" "$H" >"$D/plugins"
+git clone -q "$PLUG" "$H/mine"; printf '*\n' >"$D/sections.mine"
+press "esc" "${CONFIG[@]}"
+has "new sections of dotfiles and of a plugin count together" "$SCREEN" "next new (2 left)"
+press "down down space enter" "${CONFIG[@]}"
+is "a plugin switched off leaves none to go to" "$(own "$D/plugins")" "# mine  $PLUG  $H/mine"
 
 new_home
 press "end space text:nope enter esc enter" "${CONFIG[@]}"
@@ -352,10 +385,10 @@ has "without UTF-8 it is ASCII" "$SCREEN" "> [ X ] alpha"
 # ── A file that cannot be written stops the install ──────────────────────────
 if (( EUID != 0 )); then
   new_home; mkdir -p "$D"; printf '*\nalpha\n' >"$D/sections"; chmod 400 "$D/sections"
-  press "enter" "${INSTALL[@]}"
+  press "enter enter" "${INSTALL[@]}"
   has "an answer that cannot be saved is said" "$OUT" "could not be saved"
   is "and nothing is installed" "$(ls -A "$H")" ".config"
-  press "enter" "${CONFIG[@]}"
+  press "enter enter" "${CONFIG[@]}"
   if (( RC != 0 && RC != 124 )); then ok "and make config fails too"; else fail "and make config fails too" "rc=$RC"; fi
 fi
 

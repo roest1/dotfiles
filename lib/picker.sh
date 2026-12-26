@@ -11,7 +11,8 @@
 # and the answers are saved by lib/machine.sh as the same commented and
 # uncommented lines a person would write. No second reader, no new file.
 #
-# - Nothing is written before Enter. Esc and Ctrl-C stop the whole `make`.
+# - Nothing is written before the Enter that saves. While something new has not had
+#   the cursor on it, Enter goes there instead. Esc and Ctrl-C stop the whole `make`.
 # - No terminal, no question: the files are completed as if this did not exist.
 # - In bash, although this repo's screens are Rust TUIs: those are built by
 #   [tui], in the install this runs before.
@@ -171,6 +172,23 @@ _picker_visible() {
   done
 }
 
+# Sets P_LEFT, how many new rows on show the cursor has not been on, and P_NEXT,
+# the place in P_VIS of the next one, going round from the bottom to the top.
+#
+# None on a first install: everything is new there, so nothing is marked as new,
+# and a stop at each row would be a stop at the whole list.
+_picker_unseen() {
+  local n at count=${#P_VIS[@]}
+  P_LEFT=0 P_NEXT=-1
+  [[ "$P_FIRST" == 0 ]] || return 0
+  for (( n = 1; n < count; n++ )); do
+    at=$(( (P_CUR + n) % count ))
+    [[ "${R_NEW[P_VIS[at]]}" == 1 && -z "${P_SEEN[P_VIS[at]]:-}" ]] || continue
+    P_LEFT=$(( P_LEFT + 1 ))
+    (( P_NEXT >= 0 )) || P_NEXT=$at
+  done
+}
+
 # ─── Drawing ─────────────────────────────────────────────────────────────────
 
 _picker_size() {
@@ -299,14 +317,15 @@ _picker_draw() {
 }
 
 _picker_keys() { # kind -> REPLY
-  local k pair sep="   " enter="$P_VERB" space="on/off" move="$P_UP$P_DOWN"
+  local k pair sep="   " enter="$P_VERB" short="${P_VERB##* }" space="on/off" move="$P_UP$P_DOWN"
   local -a pairs
   if [[ "$P_MODE" == add ]]; then
     pairs=("enter:next" "esc:back to the list")
   else
     if [[ "$1" == add ]]; then space="type one in"; fi
+    if (( P_LEFT > 0 )); then enter="next new ($P_LEFT left)" short="next new"; fi
     pairs=("$move:move" "space:$space" "enter:$enter" "esc:stop, nothing changed")
-    (( P_COLS >= 78 )) || pairs=("$move:move" "space:$space" "enter:${enter##* }" "esc:stop") sep="  "
+    (( P_COLS >= 78 )) || pairs=("$move:move" "space:$space" "enter:$short" "esc:stop") sep="  "
     (( P_COLS >= 52 )) || pairs=("${pairs[@]:1}")
   fi
   k=" "
@@ -485,9 +504,9 @@ _picker_stopped() { echo "  Stopped. Nothing was changed${P_AFTER:+, and nothing
 # choices could not be saved.
 _picker_ask() {
   local P_VERB="$1" P_AFTER="$2"
-  local P_STTY="" P_KEY="" P_MODE="" P_TITLE="" P_TOP=0 P_CUR=0 P_ROWS P_COLS P_NAME_W=16 P_DESC_W P_FIRST=0
+  local P_STTY="" P_KEY="" P_MODE="" P_TITLE="" P_TOP=0 P_CUR=0 P_ROWS P_COLS P_NAME_W=16 P_DESC_W P_FIRST=0 P_LEFT=0 P_NEXT=-1
   local P_DOTS=… P_DASH=─ P_PTR=❯ P_UP=↑ P_DOWN=↓
-  local -a P_VIS=() P_PANEL=() P_ADDED=()
+  local -a P_VIS=() P_PANEL=() P_ADDED=() P_SEEN=()
   local -a R_KIND R_SCOPE R_NAME R_DESC R_ON R_WAS R_NEW R_INFO
   local i new=0 at=-1 answer=1
 
@@ -520,6 +539,8 @@ _picker_ask() {
   while :; do
     P_DESC_W=$(( P_COLS - P_NAME_W - 11 ))
     (( P_DESC_W >= 0 )) || P_DESC_W=0
+    P_SEEN[P_VIS[P_CUR]]=1
+    _picker_unseen
     _picker_draw
     _picker_key
     case "$P_KEY" in
@@ -539,7 +560,9 @@ _picker_ask() {
           _picker_visible
         fi
         ;;
-      enter) answer=0; break ;;
+      enter)
+        if (( P_LEFT > 0 )); then P_CUR=$P_NEXT; else answer=0; break; fi
+        ;;
       esc | ctrl-c | eof) break ;;
     esac
   done
