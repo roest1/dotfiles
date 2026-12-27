@@ -229,7 +229,7 @@ uv/              [uv]
 nvim/            [nvim] — its own Makefile and README
 wezterm/         [wezterm] — config; fonts/ is roest1/fonts
 tui/             [tui] — theme/, github/, services/ and tasks/ are roest1/<name>-tui
-claude/          [claude]; statusline/ installs on its own (its README)
+claude/          [claude]; the status line is roest1/claude-statusline
 git-autofetch/   [git-autofetch] — the script, its systemd units, the shell notice
 tailscale/       [tailscale] — the checks
 docs/decisions/  why things are the way they are

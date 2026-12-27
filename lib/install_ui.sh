@@ -177,7 +177,7 @@ install_ui_cleanup() {
 
 # ─── Ephemeral Transient Stream drawer & statusline-style ▉ sheen bar ────────
 #
-# Modeled on claude/statusline/statusline.sh:
+# Modeled on statusline.sh in roest1/claude-statusline:
 #   - `CELL=▉` (1-column block glyph WezTerm draws itself; zero width ambiguity)
 #   - Truecolor gradient interpolated smoothly across stops (blue -> iris ->
 #     foam -> green; top end shifts to gold on warnings or love-red on failure)
