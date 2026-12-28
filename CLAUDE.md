@@ -20,7 +20,7 @@ installs. Docs for a pillar live next to its code; this file holds only what cro
 | `[uv]` | Astral's self-updating uv and its config | "Providers" below |
 | `[nvim]` | the editor, its plugins and language servers | [`nvim/CLAUDE.md`](nvim/CLAUDE.md) |
 | `[wezterm]` | the terminal, Science Gothic Mono, the `mux` domain, what nvim needs to draw pictures in it | [`wezterm/CLAUDE.md`](wezterm/CLAUDE.md) |
-| `[tui]` | Rust TUIs: `theme`, `services` and `tasks`, each roest1/`<name>`-tui at `tui/<name>` | [`tui/CLAUDE.md`](tui/CLAUDE.md) |
+| `[tui]` | `theme`, a Rust TUI: roest1/theme-tui at `tui/theme` | [`tui/CLAUDE.md`](tui/CLAUDE.md) |
 | `[claude]` | Claude Code settings and hooks | the `[claude]` comment block in `deps.conf` |
 | `[git-autofetch]` | a timer that fetches and prunes (never pulls) this clone, its plugins and `~/github`, and says when a machine is behind; `make install` is the pull | the `[git-autofetch]` comment block in `deps.conf` |
 | `[tailscale]` | a check that Tailscale is its own package, running and connected; it prints commands and runs none | the `[tailscale]` comment block in `deps.conf` |
@@ -69,13 +69,13 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
   employer URL rules, ssh config, the agent git identity) belong in a private plugin; CI
   rejects a global prompt coming back. A plugin's shell code goes in
   `~/.config/dotfiles/bashrc.d/*.bash`, which `bashrc` sources last.
-- **A public component this repo depends on is a git submodule, not a plugin**, but for
-  `github`, whose reason is in
-  [`docs/decisions/components.md`](docs/decisions/components.md) (to extract one, the
+- **A public component this repo depends on is a git submodule; one that works
+  without it is a plugin**, like `github`, `services` and `tasks`
+  ([`docs/decisions/components.md`](docs/decisions/components.md); to extract one, the
   `extract-component` skill). The prompt
   is `roest1/PS1` at `ps1/`, linked to `~/.bash_prompt`; Science Gothic Mono is
-  `roest1/fonts` at `wezterm/fonts/`; the TUIs `theme`, `services` and `tasks` are each
-  `roest1/<name>-tui` at `tui/<name>`. A submodule pins a commit, so a push
+  `roest1/fonts` at `wezterm/fonts/`; `theme` is
+  `roest1/theme-tui` at `tui/theme`. A submodule pins a commit, so a push
   there reaches machines only through a bump PR here (Dependabot `gitsubmodule`), after CI;
   a plugin is never pinned. `make install` checks out a submodule that is not checked out
   and never touches one that is; `install.sh` sets `submodule.recurse` so `git pull` follows

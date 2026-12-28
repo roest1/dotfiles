@@ -560,7 +560,7 @@ jobs:
         run: ./tools/test-picker.sh
 
       # A skip that is wrong leaves an old program in place and says ✅.
-      - name: The tui section builds once per commit and cleans up after itself
+      - name: The tui section and a plugin's crate build once per commit
         run: ./tools/test-tui.sh
 
       # A wrong "not here" silently stops a tool installing.
@@ -1323,7 +1323,7 @@ jobs:
                          bash/bash_productivity bash/bash_git bash/bash_github \
                          | sed 's/.*alias //;s/=.*//'
                        manifest_lines tool | cut -f3
-                       echo github  # its plugin declares it, not deps.conf
+                       printf '%s\n' github services tasks  # their plugins declare them
                        manifest_lines link | grep -oP '/\.local/bin/\K[^/]+$'
                      } | sort -u )
 
@@ -2082,18 +2082,10 @@ jobs:
           persist-credentials: false
       # The submodules run their own fmt, clippy and test suites. Here we prove
       # what dotfiles depends on: theme builds and passes its tests (its prompt
-      # test reads ps1/ two levels up), and the others build and launch at the
-      # pinned commit (the install contract `tui/deps.sh` relies on).
+      # test reads ps1/ two levels up).
       - name: theme builds and passes its tests at the pinned commit
         working-directory: tui/theme
         run: cargo test --locked && cargo build --release --locked
-      - name: services builds at the pinned commit
-        working-directory: tui/services
-        run: cargo build --release --locked && ./target/release/services --help >/dev/null
-      - name: tasks builds at the pinned commit
-        working-directory: tui/tasks
-        run: cargo build --release --locked && ./target/release/tasks --help >/dev/null
-
       # theme-tui stands alone, so it spells the defaults itself (lanes.rs) and
       # cannot read them from here. Drifted, `theme` labels the wrong default,
       # and its "same as nvim.ui" writes its own idea of the ui default into
@@ -2172,7 +2164,7 @@ jobs:
             if grep -nE "^[[:space:]]*(function[[:space:]]+)?${cmd}[[:space:]]*\(\)" bash/*; then
               echo "a bash function named '$cmd' would shadow the binary"; fail=1
             fi
-          done < <(manifest_lines tool tui; printf 'x\tx\tgithub\n')  # github: its plugin's
+          done < <(manifest_lines tool tui; printf 'x\tx\t%s\n' github services tasks)  # the last three are plugins'
           [ $fail -eq 0 ] && echo "ok: nothing in bash/ is named after a [tui] binary"
           exit $fail
 
