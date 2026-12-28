@@ -143,7 +143,7 @@ updates:
           - "patch"
 
   # Our submodules: roest1/PS1 at ps1/, roest1/fonts at wezterm/fonts/,
-  # roest1/theme-tui at tui/theme/, roest1/github-tui at tui/github/,
+  # roest1/theme-tui at tui/theme/,
   # roest1/services-tui at tui/services/ and roest1/tasks-tui at tui/tasks/.
   # This is what moves their pins: a push there reaches machines only after a
   # PR here bumps the commit and CI has run against it. Daily with no

@@ -52,7 +52,7 @@ fi
 # previously been repeated at 18 call sites as identical strings kept
 # identical by hand.
 #
-# All 18 were in bash_github_tui. When `github` became a Rust TUI (tui/github,
+# All 18 were in bash_github_tui. When `github` became a Rust TUI (roest1/github-tui,
 # 2026-10-24) the wrappers were left with ZERO callers -- and a contract with
 # no implementers is not a convention, it is a second description of nothing.
 # `bash_git` never invoked fzf at all; the only fzf left in this file is the
@@ -1369,8 +1369,8 @@ GitHub — one TUI, plus one one-shot
   the repo.
 
   Depends on: gh. Not fzf, and not jq: github is a Rust binary now
-  (tui/github, installed by `make install tui`, the same way `theme`
-  is), and the 2500-line fzf implementation it replaced is gone.
+  (roest1/github-tui, a plugin: `make install` builds it), and the
+  2500-line fzf implementation it replaced is gone.
   gha is still shell and still needs jq.
 HELP
       ;;

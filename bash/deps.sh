@@ -35,7 +35,7 @@ ensure_dnf_parallel || true
 # `--listen` and the start/focus events for live previews and `--style` /
 # `--footer` for the chrome -- none of which the distro fzf of the day had.
 #
-# `github` is a Rust binary now (tui/github) and uses no fzf. The menu and
+# `github` is a Rust binary now (roest1/github-tui) and uses no fzf. The menu and
 # list wrappers in bash_productivity went with it, having lost every caller.
 # What is left is fzf's OWN shell integration -- Ctrl+R, Ctrl+F, Alt+C, via
 # `eval "$(fzf --bash)"` -- which already falls back to the packaged

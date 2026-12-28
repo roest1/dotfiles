@@ -47,7 +47,7 @@ cargo_can_link || exit 1
 # `git pull` works. The git command reads the key file, as ssh does.
 export CARGO_NET_GIT_FETCH_WITH_CLI=true
 
-crates=(theme github services tasks)
+crates=(theme services tasks)
 failed=0
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
@@ -96,6 +96,14 @@ fi
 if cargo install --list 2>/dev/null | grep -qE '^dots v[^ ]+ \(.*/tui/dots\):$'; then
   cargo uninstall dots >/dev/null 2>&1 && echo "  ✅ removed \`dots\`, which is gone from this repo"
   rm -rf "$HERE/target"
+fi
+# `github` became a plugin on 2026-12-28. A copy built from here still runs and is
+# never updated again, so say how to get the one that is. Not removed: with no
+# network the plugin cannot build, and an old `github` beats none.
+if cargo install --list 2>/dev/null | grep -qE '^github v[^ ]+ \(.*/tui/github\):$'; then
+  echo "  ⚠️  \`github\` is an old build until its plugin is installed. If it is not in"
+  echo "     ~/.config/dotfiles/plugins, add this line and run \`make install\`:"
+  echo "       github-tui  https://github.com/roest1/github-tui.git"
 fi
 for crate in "${crates[@]}"; do
   # Each of these is a submodule: empty until checked out.
