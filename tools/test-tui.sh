@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ─── Tests for tui/deps.sh ───────────────────────────────────────────────────
+# ─── Tests for tui/deps.sh and cargo_install_clone ───────────────────────────────────────────────────
 #
 # When it builds, when it skips, and when it deletes target/. A wrong skip is the
 # expensive mistake: it leaves an old program in place and prints ✅. A stand-in
@@ -99,6 +99,49 @@ is "a build that fails is reported" "$rc $(grep -c '❌' "$TMP/out")" "1 1"
 is "and keeps target/, so the next try is short" "$(targets)" 1
 rm "$HOME/broken"; run
 is "and is tried again" "$rc $built $(cat "$BIN/$first") $(targets)" "0 $first three 0"
+
+# ─── A machine still on a build from before a TUI became a plugin ───
+sed -i 's|^\[\[ "$1" == install .*|[[ "$*" != "install --list" ]] \|\| { cat "$HOME/list" 2>/dev/null; exit 0; }\n&|' "$TMP/bin/cargo"
+echo 'tasks v0.1.0 (/x/tui/tasks):' >"$HOME/list"
+unset DOTFILES_PLUGINS_FILE XDG_CONFIG_HOME
+run
+is "an old build of a plugin is named" "$(grep -c 'tasks-tui  https' "$TMP/out")" 1
+mkdir -p "$HOME/.config/dotfiles"
+echo 'tasks-tui  git@github.com:roest1/tasks-tui.git' >"$HOME/.config/dotfiles/plugins"
+run
+is "and not once the plugin is listed" "$(grep -c 'tasks-tui  https' "$TMP/out" || true)" 0
+
+# ─── cargo_install_clone: a plugin's own crate ───
+G=(git -c user.name=t -c user.email=t@t)
+"${G[@]}" init -q -b main "$TMP/up"
+echo one >"$TMP/up/Cargo.toml"; "${G[@]}" -C "$TMP/up" add -A; "${G[@]}" -C "$TMP/up" commit -qm one
+git clone -q "$TMP/up" "$TMP/clone"
+# Installs what the asked-for commit says, as cargo would.
+cat >"$TMP/bin/cargo" <<'SH'
+#!/usr/bin/env bash
+[[ "$1" == install ]] || exit 0
+[[ ! -e "$HOME/broken" ]] || { echo "error: it does not compile"; exit 101; }
+git -C "${4#file://}" show "$6:Cargo.toml" >"$HOME/.cargo/bin/$7"
+SH
+plug() {
+  rc=0
+  PATH="$TMP/bin:$PATH" bash -c 'set -uo pipefail; source "$0/lib/pkg.sh"; cargo_install_clone "$1" plug' \
+    "$ROOT" "$TMP/clone" >"$TMP/out" 2>&1 || rc=$?
+}
+plug
+is "a plugin's crate is installed" "$rc $(cat "$BIN/plug") $(grep -c '➡️' "$TMP/out")" "0 one 1"
+plug
+is "the same commit says it changed nothing" "$rc $(grep -c '✅ plug' "$TMP/out")" "0 1"
+git -C "$TMP/clone" switch -q -c wip; echo wip >"$TMP/clone/Cargo.toml"
+"${G[@]}" -C "$TMP/clone" commit -qam wip; echo edited >"$TMP/clone/Cargo.toml"
+echo two >"$TMP/up/Cargo.toml"; "${G[@]}" -C "$TMP/up" commit -qam two; git -C "$TMP/clone" fetch -q
+plug
+is "origin's default branch is built, not the checkout" "$rc $(cat "$BIN/plug")" "0 two"
+is "and the checkout is left as it was" "$(cat "$TMP/clone/Cargo.toml")" edited
+touch "$HOME/broken"; plug; rm "$HOME/broken"
+is "a build that fails is reported, with why" "$rc $(grep -c '❌\|does not compile' "$TMP/out") $(cat "$BIN/plug")" "1 2 two"
+git -C "$TMP/clone" remote set-head origin --delete; plug
+is "no default branch is reported" "$rc $(grep -c 'set-head origin --auto' "$TMP/out")" "1 1"
 
 echo
 echo "$PASS passed, $FAIL failed"

@@ -1,18 +1,15 @@
 # CLAUDE.md — `tui/`
 
-The Rust terminal UIs. One crate per screen, **one binary per command**, each in its own
-repo and pinned here as a submodule: `theme`
-([roest1/theme-tui](https://github.com/roest1/theme-tui) at `tui/theme`), `services`
-([roest1/services-tui](https://github.com/roest1/services-tui) at `tui/services`) and `tasks`
-([roest1/tasks-tui](https://github.com/roest1/tasks-tui) at `tui/tasks`). Their notes
-are in their own `CLAUDE.md` or `AGENTS.md`. They share [roest1/tui-core](https://github.com/roest1/tui-core)
-(the framework) as a Cargo git dependency, and nothing else, because a font picker,
-a list of systemd units and a task manager have nothing else in common.
+`theme` ([roest1/theme-tui](https://github.com/roest1/theme-tui)), pinned here as a submodule at
+`tui/theme`. It is built on [roest1/tui-core](https://github.com/roest1/tui-core) (the framework),
+a Cargo git dependency, and its notes are in its own `CLAUDE.md`.
 
-`github` ([roest1/github-tui](https://github.com/roest1/github-tui)) is a plugin instead, and
-why is in [`docs/decisions/components.md`](../docs/decisions/components.md).
+The other TUIs on tui-core, `github`, `services` and `tasks`, are plugins: they use nothing from
+this repo, and `theme` writes the file nvim and wezterm read
+([`docs/decisions/components.md`](../docs/decisions/components.md)). A plugin's `deps.sh` calls
+`cargo_install_clone` (`lib/pkg.sh`).
 
-This directory holds no crate of its own: only `deps.sh`, which installs each from its path.
+This directory holds no crate of its own: only `deps.sh`, which installs `theme` from its path.
 
 `dots`, a console over the Makefile's targets and the sections, was the third until
 2026-12-15. It was deleted because it was never used: `make help` lists the targets, and a
@@ -64,10 +61,11 @@ pins that.
 
 ## Adding a screen
 
-1. A new repo on tui-core, pinned here as a submodule under `tui/` (the
-   `extract-component` skill has the steps).
-2. Add it to `crates=(...)` in `tui/deps.sh` and a `tool manual <name>` line to
-   `deps.conf`'s `[tui]`.
+1. A new repo on tui-core. If it works without this one, make it a plugin: a `deps.conf`, and
+   an `app/deps.sh` that calls `cargo_install_clone`. roest1/tasks-tui is one to copy.
+2. If this repo's own config needs it, pin it as a submodule under `tui/` (the
+   `extract-component` skill has the steps), add it to `crates=(...)` in `tui/deps.sh`, and
+   give it a `tool manual <name>` line in `deps.conf`'s `[tui]`.
 3. Do not add keys to `tui_core::nav` for one screen — `Action::Key(char)` is
    the escape hatch, and it exists so the shared table stays shared.
 4. Prefer a ROW over a key for anything a newcomer has to discover. `Flow::Push`

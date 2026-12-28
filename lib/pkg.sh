@@ -297,6 +297,61 @@ cargo_install() {
     || echo "  ⚠️  cargo install $crate failed"
 }
 
+# Install a plugin's own crate, for its <section>/deps.sh.
+# Usage: cargo_install_clone <clone dir> <crate>      the binary has the crate's name
+#
+# What is built is origin's default branch as last fetched, which `make install`
+# has just done, and never what is checked out: a plugin's clone can also be where
+# it is worked on, and a half-written branch must not become the command every
+# shell runs. Returns 1, having said why, when nothing was installed.
+#
+# A subshell, so the EXIT trap and CARGO_NET_GIT_FETCH_WITH_CLI stay in here.
+cargo_install_clone() (
+  clone="$1" crate="$2"
+  ensure_cargo && cargo_can_link || exit 1
+
+  # tui-core comes by an https URL that git/gitconfig rewrites to SSH, and cargo's
+  # own git client can use only a key that ssh-agent holds.
+  export CARGO_NET_GIT_FETCH_WITH_CLI=true
+
+  bin="${CARGO_INSTALL_ROOT:-${CARGO_HOME:-$HOME/.cargo}}/bin/$crate"
+  tmp="$(mktemp -d)" || exit 1
+  trap 'rm -rf "$tmp"' EXIT
+  # Quiet unless it fails, and then the command's own words: a rerun can lose the cause.
+  step() {
+    local what="$1"; shift
+    "$@" >"$tmp/log" 2>&1 && return
+    echo "  ❌ $crate: $what failed:"
+    tail -n 20 "$tmp/log" | sed 's/^/       /'
+    return 1
+  }
+
+  commit="$(git -C "$clone" rev-parse -q --verify 'refs/remotes/origin/HEAD^{commit}')" || {
+    echo "  ❌ $crate: origin names no default branch: git -C $clone remote set-head origin --auto"
+    exit 1
+  }
+
+  # The dependencies first and apart, because only this can ask for a passphrase
+  # or a host key, and the drawer `make install` draws has to pause for that.
+  mkdir "$tmp/src"
+  step "reading $commit" git -C "$clone" archive -o "$tmp/src.tar" "$commit" || exit 1
+  step "unpacking $commit" tar -xf "$tmp/src.tar" -C "$tmp/src" || exit 1
+  install_ui_pause
+  fetched=0
+  step "cargo fetch" cargo fetch --locked --manifest-path "$tmp/src/Cargo.toml" || fetched=1
+  install_ui_resume
+  (( fetched == 0 )) || exit 1
+
+  # Every time: cargo knows the commit it installed, and does nothing for the same one.
+  before="$(sha256sum "$bin" 2>/dev/null)"
+  step "cargo install" cargo install --locked --git "file://$clone" --rev "$commit" "$crate" || exit 1
+  if [[ "$(sha256sum "$bin" 2>/dev/null)" == "$before" ]]; then
+    echo "  ✅ $crate"
+  else
+    echo "  ➡️  $crate built from ${commit:0:7}: close the one that is open and start it again"
+  fi
+)
+
 # Make sure `uv` exists, installing it from Astral's installer if it does not.
 # Usage: ensure_uv
 #
