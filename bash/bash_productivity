@@ -1070,11 +1070,11 @@ h() {
   GitHub Stars                                             [gh, jq]
     stars [list]       Your stars, grouped by List (or one List)
 
-  Services (systemd)                                           [tui]
+  Services (systemd)                                        [plugin]
     services [unit]    systemctl and journalctl on one screen: what is
                        failing, what is yours, and any unit's log
 
-  Tasks                                                        [tui]
+  Tasks                                                     [plugin]
     tasks              What is slow right now, and every program by its app
 
   Utilities
@@ -1536,7 +1536,7 @@ services — systemctl and journalctl on one screen
 
   Needs systemd 252 or later. Where systemd is not running, as in a
   container, it opens and shows systemctl's own error. Installed by
-  `make install tui`.
+  `make install`, as a plugin.
 HELP
       ;;
     tasks)
@@ -1552,7 +1552,7 @@ tasks — what is slow right now, and every program by its app
 
   No root. A dash means not measured, which is not the same as 0. With no
   pressure numbers from the kernel there is no verdict: RHEL needs psi=1 on
-  the kernel's command line. Installed by `make install tui`.
+  the kernel's command line. Installed by `make install`, as a plugin.
 HELP
       ;;
     theme)
