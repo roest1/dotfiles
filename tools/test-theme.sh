@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ─── Tests for tui/deps.sh and cargo_install_clone ───────────────────────────────────────────────────
+# ─── Tests for theme/deps.sh and cargo_install_clone ───────────────────────────────────────────────────
 #
 # When it builds, when it skips, and when it deletes target/. A wrong skip is the
 # expensive mistake: it leaves an old program in place and prints ✅. A stand-in
@@ -20,24 +20,18 @@ is() { if [[ "$2" == "$3" ]]; then ok "$1"; else fail "$1" "got:  $2"$'\n'"want:
 
 unset CARGO_HOME CARGO_INSTALL_ROOT XDG_STATE_HOME
 export HOME="$TMP/home" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
-T="$TMP/repo/tui"
+T="$TMP/repo/theme"
 BIN="$HOME/.cargo/bin"
 mkdir -p "$HOME" "$T" "$TMP/bin"
 cp -r "$ROOT/lib" "$TMP/repo/lib"
-cp "$ROOT/tui/deps.sh" "$T/deps.sh"
+cp "$ROOT/theme/deps.sh" "$T/deps.sh"
 
-# The crates the real script names, so a new one is covered with no edit here.
-# shellcheck disable=SC2207
-crates=($(sed -nE 's/^crates=\((.*)\)$/\1/p' "$T/deps.sh"))
-first="${crates[0]}"
-for c in "${crates[@]}"; do
-  mkdir "$T/$c"
-  echo one >"$T/$c/Cargo.toml"
-  echo target/ >"$T/$c/.gitignore"
-  git -C "$T/$c" init -q
-done
-commit() { git -C "$T/$1" add -A; git -C "$T/$1" -c user.name=t -c user.email=t@t commit -qm "$2"; }
-for c in "${crates[@]}"; do commit "$c" one; done
+mkdir "$T/tui"
+echo one >"$T/tui/Cargo.toml"
+echo target/ >"$T/tui/.gitignore"
+git -C "$T/tui" init -q
+commit() { git -C "$T/tui" add -A; git -C "$T/tui" -c user.name=t -c user.email=t@t commit -qm "$1"; }
+commit one
 
 # Writes the crate's Cargo.toml as its "binary", leaves a target/, and notes the build.
 cat >"$TMP/bin/cargo" <<'SH'
@@ -46,8 +40,8 @@ cat >"$TMP/bin/cargo" <<'SH'
 src="${!#}"
 mkdir -p "$src/target" "$HOME/.cargo/bin"
 [[ ! -e "$HOME/broken" ]] || { echo "error: it does not compile"; exit 101; }
-cp "$src/Cargo.toml" "$HOME/.cargo/bin/${src##*/}"
-echo "${src##*/}" >>"$HOME/builds"
+cp "$src/Cargo.toml" "$HOME/.cargo/bin/theme"
+echo theme >>"$HOME/builds"
 SH
 printf '#!/bin/sh\n' >"$TMP/bin/cc"
 chmod +x "$TMP/bin/cargo" "$TMP/bin/cc"
@@ -61,44 +55,44 @@ run() {
 targets() { find "$T" -name target | wc -l; }
 
 run
-is "a first install builds every crate" "$built" "${crates[*]}"
+is "a first install builds it" "$built" theme
 is "and leaves no target/" "$(targets)" 0
 
 run
-is "the same commits build nothing" "$built" ""
-is "and still say so, crate by crate" "$(grep -c '✅' "$TMP/out")" "${#crates[@]}"
+is "the same commit builds nothing" "$built" ""
+is "and still says so" "$(grep -c '✅' "$TMP/out")" 1
 
-echo two >"$T/$first/Cargo.toml"; commit "$first" two
+echo two >"$T/tui/Cargo.toml"; commit two
 run
-is "a new commit builds that crate only" "$built" "$first"
-is "and installs it" "$(cat "$BIN/$first")" two
+is "a new commit is built" "$built" theme
+is "and installs it" "$(cat "$BIN/theme")" two
 
-git -C "$T/$first" checkout -q HEAD~1
+git -C "$T/tui" checkout -q HEAD~1
 run
-is "going back a commit builds it again" "$built $(cat "$BIN/$first")" "$first one"
+is "going back a commit builds it again" "$built $(cat "$BIN/theme")" "theme one"
 
-rm "$BIN/$first"
+rm "$BIN/theme"
 run
-is "a removed binary is built again" "$built" "$first"
+is "a removed binary is built again" "$built" theme
 
-echo other >"$BIN/$first"
+echo other >"$BIN/theme"
 run
-is "a binary replaced by another install is built again" "$built $(cat "$BIN/$first")" "$first one"
+is "a binary replaced by another install is built again" "$built $(cat "$BIN/theme")" "theme one"
 
-echo edited >"$T/$first/Cargo.toml"
+echo edited >"$T/tui/Cargo.toml"
 run; run
-is "a tree with edits is built every time" "$built $(cat "$BIN/$first")" "$first edited"
+is "a tree with edits is built every time" "$built $(cat "$BIN/theme")" "theme edited"
 is "and keeps its target/" "$(targets)" 1
-git -C "$T/$first" checkout -q .
+git -C "$T/tui" checkout -q .
 run
-is "with the edits gone, the commit is built and target/ goes" "$built $(cat "$BIN/$first") $(targets)" "$first one 0"
+is "with the edits gone, the commit is built and target/ goes" "$built $(cat "$BIN/theme") $(targets)" "theme one 0"
 
-echo three >"$T/$first/Cargo.toml"; commit "$first" three
+echo three >"$T/tui/Cargo.toml"; commit three
 touch "$HOME/broken"; run
 is "a build that fails is reported" "$rc $(grep -c '❌' "$TMP/out")" "1 1"
 is "and keeps target/, so the next try is short" "$(targets)" 1
 rm "$HOME/broken"; run
-is "and is tried again" "$rc $built $(cat "$BIN/$first") $(targets)" "0 $first three 0"
+is "and is tried again" "$rc $built $(cat "$BIN/theme") $(targets)" "0 theme three 0"
 
 # ─── A machine still on a build from before a TUI became a plugin ───
 sed -i 's|^\[\[ "$1" == install .*|[[ "$*" != "install --list" ]] \|\| { cat "$HOME/list" 2>/dev/null; exit 0; }\n&|' "$TMP/bin/cargo"

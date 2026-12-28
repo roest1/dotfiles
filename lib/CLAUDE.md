@@ -198,9 +198,9 @@ collapses into one permanent summary row when each section finishes.
 - **Unified prompt pausing (`install_ui_pause` / `install_ui_resume` in
   `lib/tty.sh`):** Marker-file handshake with a 0.6s timeout so `sudo`
   (all three sites in `lib/pkg.sh`) and SSH prompts (`submodules.sh`,
-  `plugins.sh`, `tui/deps.sh`) clear the drawer even when their own stdout is
+  `plugins.sh`, `theme/deps.sh`) clear the drawer even when their own stdout is
   redirected, and a dead UI can never hang the install. Pause around the step
-  that can prompt and nothing longer: `tui/deps.sh` pauses for `cargo fetch`
+  that can prompt and nothing longer: `theme/deps.sh` pauses for `cargo fetch`
   only and builds `--offline`, because pausing around a whole build blanks the
   drawer for minutes.
 - **Steps run in a background worker,** so a `PATH` change made by one step

@@ -36,7 +36,7 @@ source "$HERE_PKG/tty.sh"
 # rust-analyzer applies exactly where cargo does, and here the cost of getting
 # it wrong was measured. dnf's rust-analyzer requires dnf's rust, so `pkg` on a
 # machine with no Rust installed a 376 MB toolchain to serve a language server,
-# minutes before [tui] installed rustup: two toolchains, and rustup's proxy
+# minutes before [theme] installed rustup: two toolchains, and rustup's proxy
 # running the other one's analyzer. A machine where cargo is missing because
 # rustup has not arrived YET loses nothing: ensure_cargo brings the component
 # with the toolchain.
@@ -220,7 +220,7 @@ pkg_install() {
 # Install a cargo crate. Usage: cargo_install <command_name> [crate_name]
 # Make sure `cargo` exists, installing rustup if it does not. Usage: ensure_cargo
 #
-# Lifted out of cargo_install because a second caller appeared: tui/deps.sh
+# Lifted out of cargo_install because a second caller appeared: theme/deps.sh
 # builds this repo's own crates with `cargo install --path`, which the manifest's
 # cargo provider cannot express, and it should not get to hold its own opinion
 # about what a missing cargo means. One implementation, two callers.
@@ -245,7 +245,7 @@ ensure_cargo() {
   #
   # rust-analyzer and rust-src come with the toolchain because that is where
   # rust-analyzer's docs say to take it from, and because no later moment is
-  # early enough. On a new machine rustup arrives here from [tui]'s deps.sh,
+  # early enough. On a new machine rustup arrives here from [theme]'s deps.sh,
   # AFTER [nvim]'s deps.sh has looked for a rustup to add them to. nvim/deps.sh
   # still adds them to a rustup that was on the machine first.
   curl https://sh.rustup.rs -sSf \

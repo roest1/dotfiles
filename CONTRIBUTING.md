@@ -139,7 +139,7 @@ or was skipped on a docs-only PR.
 | `nvim (docs, servers under bun)` | The help matches the config; no node/npm/pip; every server completes an LSP handshake |
 | `neovim floor (…)` | Exactly one nvim, at or above 0.12, on RHEL 9 |
 | `bun audit (transitive advisories)` | No known advisories in the language-server tree |
-| `wezterm`, `tui (rust)`, `claude`, `git-autofetch` | Each pillar's own checks |
+| `wezterm`, `theme (rust)`, `claude`, `git-autofetch` | Each pillar's own checks |
 
 The audit also runs daily on a schedule, and everything runs on Mondays. An
 advisory published on a quiet day should not wait for a push. It is the only job

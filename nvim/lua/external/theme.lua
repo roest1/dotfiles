@@ -19,7 +19,7 @@
 -- An editor key left out follows a ui key, so one line moves both. With no ui
 -- key either, each lane has its own default.
 --
--- The defaults are also spelled in roest1/theme-tui's lanes.rs (tui/theme),
+-- The defaults are also spelled in roest1/theme-tui's lanes.rs (theme/tui),
 -- which stands alone and so cannot read them from here. CI compares the two.
 --
 -- The file is every lane's: `theme` writes it, wezterm/wezterm.lua reads the
