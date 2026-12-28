@@ -24,7 +24,7 @@
 # Why a `title` command rather than hooks.json or statusLine:
 #   - agy's hooks.json has no Notification / permission-prompt event, so hooks
 #     alone cannot detect `waiting`.
-#   - `title` stays live even when /statusline is off or moved to its own repo.
+#   - `title` stays live even when /statusline is off.
 #   - agy re-runs `title` on every state transition (including Esc / cancel), so
 #     no transcript watcher is needed to retire stale claims.
 #
@@ -39,7 +39,8 @@
 # tests). Why a JSON edit rather than symlinking settings.json into this repo:
 # agy saves settings by atomic rename (0600), which replaces a symlink with a
 # regular file on the first /model, /effort, /config, or "Always allow" write,
-# and settings.json holds machine-local choices. Mirrors statusline.sh --setup.
+# and settings.json holds machine-local choices. Mirrors --setup in
+# roest1/claude-statusline.
 if [[ "${1-}" == --setup ]]; then
   f="${AGY_SETTINGS_FILE:-$HOME/.gemini/antigravity-cli/settings.json}"
   # shellcheck disable=SC2088  # literal ~: agy expands a leading ~ in settings.json
