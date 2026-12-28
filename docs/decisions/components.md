@@ -1,7 +1,7 @@
 # Components and plugins
 
-**Status:** in force since 2026-11-23. Six components so far: `ps1/`, `wezterm/fonts/`,
-`tui/theme/`, `tui/github/`, `tui/services/`, `tui/tasks/`.
+**Status:** in force since 2026-11-23. Five components: `ps1/`, `wezterm/fonts/`,
+`tui/theme/`, `tui/services/`, `tui/tasks/`.
 **Applies to:** `.gitmodules`, `lib/submodules.sh`, `lib/plugins.sh`, Dependabot.
 
 Code that is not in this tree reaches a machine one of two ways. They are not
@@ -20,6 +20,18 @@ interchangeable, and choosing the wrong one costs either the pin or the privacy.
 machine and never a tracked diff: comment the section out of `~/.config/dotfiles/sections`,
 or `git config submodule.<name>.update none`. An opt-in list would have to be rewritten
 on every new machine, which is the drift this repo exists to remove.
+
+## The exception: `github` is a public plugin
+
+roest1/github-tui was a component at `tui/github/` until 2026-12-28. It changes often, and
+every merge there needed a second pull request here to move the pin before `make install`
+could deliver it. As a plugin, a merge reaches a machine at its next `make install`.
+
+What that costs: nothing here builds it any more, so its own CI is the only check before a
+machine gets it; it cannot be held at a commit; and each machine has to list it.
+
+Rejected: staying a submodule and waiting for Dependabot's daily bump, or bumping by hand.
+The other three TUIs stay components.
 
 ## When to extract a component
 
@@ -64,7 +76,7 @@ In this repo, in one commit:
 
 ## A library shared by components is a Cargo dependency, not a submodule
 
-`roest1/tui-core` is used by theme-tui, github-tui, services-tui and tasks-tui. Each declares
+`roest1/tui-core` is used by theme-tui, services-tui, tasks-tui and the TUI plugins. Each declares
 `tui-core = { git = "https://github.com/roest1/tui-core", branch = "main" }`, identically,
 and each `Cargo.lock` pins the commit. Nested submodules would check it out twice, and
 Dependabot cannot bump a nested pin. Dependabot's cargo ecosystem bumps a git dependency's lock to its branch head.

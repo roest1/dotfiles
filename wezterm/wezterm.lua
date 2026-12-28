@@ -694,7 +694,7 @@ local STATES = {
 	complete = { glyph = "⚡️", cols = 2, color = "#a6e3a1" }, -- typed with VS16 attached directly
 
 	-- A `github` session, which announces itself over the same user-var channel
-	-- (`TabMark` in tui/github/src/lib.rs, previously bash_github_tui's
+	-- (`TabMark` in roest1/github-tui's src/lib.rs, previously bash_github_tui's
 	-- `_gh_tab_var` -- the writer moved from bash to Rust and the wire format
 	-- did not). The var is still named `gh_tui` after the command's old name;
 	-- renaming it means changing writer and reader together, which is not worth

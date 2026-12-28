@@ -2086,9 +2086,6 @@ jobs:
       - name: theme builds and passes its tests at the pinned commit
         working-directory: tui/theme
         run: cargo test --locked && cargo build --release --locked
-      - name: github builds at the pinned commit
-        working-directory: tui/github
-        run: cargo build --release --locked && ./target/release/github --help >/dev/null
       - name: services builds at the pinned commit
         working-directory: tui/services
         run: cargo build --release --locked && ./target/release/services --help >/dev/null
@@ -2174,7 +2171,7 @@ jobs:
             if grep -nE "^[[:space:]]*(function[[:space:]]+)?${cmd}[[:space:]]*\(\)" bash/*; then
               echo "a bash function named '$cmd' would shadow the binary"; fail=1
             fi
-          done < <(manifest_lines tool tui)
+          done < <(manifest_lines tool tui; printf 'x\tx\tgithub\n')  # github: its plugin's
           [ $fail -eq 0 ] && echo "ok: nothing in bash/ is named after a [tui] binary"
           exit $fail
 

@@ -3,7 +3,6 @@ name: dependabot submodule automerge
 # Auto-merge Dependabot bump PRs for our own submodules:
 #   - ps1            (roest1/PS1)
 #   - wezterm/fonts  (roest1/fonts)
-#   - tui/github     (roest1/github-tui)
 #   - tui/theme      (roest1/theme-tui)
 #   - tui/services   (roest1/services-tui)
 #   - tui/tasks      (roest1/tasks-tui)
@@ -53,7 +52,7 @@ jobs:
           fi
           while IFS= read -r f; do
             case "$f" in
-              ps1 | wezterm/fonts | tui/github | tui/theme | tui/services | tui/tasks) ;;
+              ps1 | wezterm/fonts | tui/theme | tui/services | tui/tasks) ;;
               *)
                 echo "PR #$PR touches '$f' (not in auto-merge allowlist); skipping"
                 exit 0

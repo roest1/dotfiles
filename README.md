@@ -55,7 +55,7 @@ Each section of `deps.conf` is one pillar. Install them all, or name the ones yo
 | `[uv]` | Astral's uv, kept self-updating, for Python tools |
 | `[nvim]` | Neovim config with language servers and formatters ([nvim/README.md](nvim/README.md)) |
 | `[wezterm]` | The terminal config, the Science Gothic Mono font, and ImageMagick and ffmpeg so Neovim can draw pictures in it |
-| `[tui]` | Terminal apps: `github` (the current repo on GitHub, live; [roest1/github-tui](https://github.com/roest1/github-tui)), `theme` (pick fonts and colors per lane; [roest1/theme-tui](https://github.com/roest1/theme-tui)), `services` (`systemctl` and `journalctl` on one screen; [roest1/services-tui](https://github.com/roest1/services-tui)), `tasks` (what is slow right now, and every program by its app; [roest1/tasks-tui](https://github.com/roest1/tasks-tui)) |
+| `[tui]` | Terminal apps: `theme` (pick fonts and colors per lane; [roest1/theme-tui](https://github.com/roest1/theme-tui)), `services` (`systemctl` and `journalctl` on one screen; [roest1/services-tui](https://github.com/roest1/services-tui)), `tasks` (what is slow right now, and every program by its app; [roest1/tasks-tui](https://github.com/roest1/tasks-tui)) |
 | `[claude]` | Claude Code (official installer) and its settings: deny rules for secrets, terminal status and session title hooks |
 | `[git-autofetch]` | Fetches and prunes this repo, its plugins and `~/github` every 20 minutes, never pulls or deletes a local branch, and tells each new shell when you are behind |
 | `[tailscale]` | Checks that [Tailscale](https://tailscale.com) is its own current package, running and connected, and prints the command for whatever is not. Never installs it or signs in |
@@ -70,7 +70,6 @@ change there reaches your machines only through a PR here.
 | --------- | ------- | ---------- |
 | [roest1/PS1](https://github.com/roest1/PS1) | `ps1/` | The bash prompt: one file, a two-line install |
 | [roest1/fonts](https://github.com/roest1/fonts) | `wezterm/fonts/` | Science Gothic Mono, and the catalogue the other fonts install from |
-| [roest1/github-tui](https://github.com/roest1/github-tui) | `tui/github/` | `github`: the current repo on GitHub, live |
 | [roest1/theme-tui](https://github.com/roest1/theme-tui) | `tui/theme/` | `theme`: pick themes, fonts and icons |
 | [roest1/services-tui](https://github.com/roest1/services-tui) | `tui/services/` | `services`: `systemctl` and `journalctl` on one screen |
 | [roest1/tasks-tui](https://github.com/roest1/tasks-tui) | `tui/tasks/` | `tasks`: what is slow right now, and every program by its app |
@@ -164,6 +163,13 @@ in this repo):
 roest    git@github.com:roest1/roest.git    ~/roest
 ```
 
+[roest1/github-tui](https://github.com/roest1/github-tui) is one anybody can add: `github`, the
+current repo on GitHub, live.
+
+```conf
+github-tui  https://github.com/roest1/github-tui.git
+```
+
 `make install` clones what is missing, pulls the rest forward and installs them; `make link`, `check` and `status` include plugins; naming a section (`make install bash`) leaves them alone. No file means no
 plugins, and one you cannot clone is skipped — the core never needs any. At a terminal, a
 plugin that was just cloned asks which of its sections to run. The answer is in
@@ -228,7 +234,7 @@ git/             gitconfig, plus GitHub setup notes
 uv/              [uv]
 nvim/            [nvim] — its own Makefile and README
 wezterm/         [wezterm] — config; fonts/ is roest1/fonts
-tui/             [tui] — theme/, github/, services/ and tasks/ are roest1/<name>-tui
+tui/             [tui] — theme/, services/ and tasks/ are roest1/<name>-tui
 claude/          [claude]; the status line is roest1/claude-statusline
 git-autofetch/   [git-autofetch] — the script, its systemd units, the shell notice
 tailscale/       [tailscale] — the checks
