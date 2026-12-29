@@ -5,7 +5,7 @@ set -euo pipefail
 #
 # Runs the commands and checks what they did, the ones that delete, kill or write
 # first. Scratch $HOME, throwaway git repos, ports the kernel picks, no network.
-# Needs fuser, ss and python3 besides what [bash] installs; a missing one is a
+# Needs fuser and python3 besides what [bash] installs; a missing one is a
 # failure, because a skipped test reads as a passing one.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -28,7 +28,7 @@ has() { if [[ "$2" == *"$3"* ]]; then ok "$1"; else fail "$1" "$2"; fi; }
 hasnt() { if [[ "$2" != *"$3"* ]]; then ok "$1"; else fail "$1" "$2"; fi; }
 fails() { if (( RC != 0 )); then ok "$1"; else fail "$1" "exit 0: $OUT"; fi; }
 
-for t in fuser ss python3 rg zstd git jq; do
+for t in fuser python3 rg zstd git jq; do
   command -v "$t" >/dev/null || { echo "test-bash: $t is missing" >&2; exit 1; }
 done
 
