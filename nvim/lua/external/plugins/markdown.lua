@@ -110,7 +110,11 @@ return {
       -- 60 is the most a video on the web usually has; at the plugin's
       -- default, 12, motion visibly stutters. Sound is off, and would need
       -- `mpv` as well.
-      videos = { frame_rate = 60, sound = { enabled = false } },
+      --
+      -- JPEG, since beside placeholders the default is PNG, with frames about
+      -- six times as large, and that did not reach 60. It costs a pause while
+      -- a video is partly off the screen.
+      videos = { frame_rate = 60, format = 'jpeg', sound = { enabled = false } },
       --
       -- On a link, <CR> follows it, also a default: an #anchor jumps to its
       -- heading (<C-o> comes back), a path opens in nvim, a URL in the
