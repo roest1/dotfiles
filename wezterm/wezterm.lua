@@ -434,6 +434,19 @@ local function apply(config)
 		selection_fg = p.text,
 		selection_bg = p.highlight_med,
 
+		-- With a custom theme, agy draws some of a reply in fixed colors of the 256
+		-- that none of its theme keys changes (agy 1.6.3, seen 2026-12-23): headings
+		-- 39, body text 252, a web link's title 35 and its address 30. These make them
+		-- what Claude Code draws: plain text, and links in wezterm's own bright blue.
+		-- Any other program that uses one of the four changes with it; nothing in this
+		-- repo does. The ANSI 16 are untouched. Remove each once agy has a key for it.
+		indexed = {
+			[39] = p.text,
+			[252] = p.text,
+			[30] = "#5555ff",
+			[35] = "#5555ff",
+		},
+
 		-- ─── Tab bar ─────────────────────────────────────────────────────────
 		--
 		-- A SEPARATE setting from `background` above, which is the trap: theming
@@ -597,6 +610,11 @@ end
 -- first two words, skipping filler ("PDF to markdown" -> "PDF markdown"), and a
 -- shell's own user@host:path title to the directory's name. A title set by hand
 -- is left whole: someone chose those words.
+--
+-- claude/session-title.sh puts "<host>: " before a Claude session's title, which
+-- would be one of the two words. This machine's own name is dropped; another's
+-- stays, because it says the pane is on that machine over ssh.
+local HOST_PREFIX = wezterm.hostname():match("^[^.]*") .. ": "
 local FILLER = {
 	a = true,
 	an = true,
@@ -610,6 +628,9 @@ local FILLER = {
 	with = true,
 }
 local function short_title(text)
+	if text:sub(1, #HOST_PREFIX) == HOST_PREFIX then
+		text = text:sub(#HOST_PREFIX + 1)
+	end
 	local path = text:match("^[%w._-]+@[%w._-]+:%s*(.-)%s*$")
 	if path then
 		path = path:gsub("/+$", "")
@@ -673,7 +694,7 @@ local STATES = {
 	complete = { glyph = "⚡️", cols = 2, color = "#a6e3a1" }, -- typed with VS16 attached directly
 
 	-- A `github` session, which announces itself over the same user-var channel
-	-- (`TabMark` in tui/github/src/lib.rs, previously bash_github_tui's
+	-- (`TabMark` in roest1/github-tui's src/lib.rs, previously bash_github_tui's
 	-- `_gh_tab_var` -- the writer moved from bash to Rust and the wire format
 	-- did not). The var is still named `gh_tui` after the command's old name;
 	-- renaming it means changing writer and reader together, which is not worth
@@ -920,6 +941,20 @@ config.unix_domains = {
 -- window's decoration mode is fixed when the window is created, so changing
 -- it needs every wezterm window closed and relaunched, not SUPER+r.
 config.window_decorations = "RESIZE"
+
+-- The grid runs to the window's edges, except where text would be cut or crowded. The
+-- cell on the left keeps the last row's first letter (nvim's `:`) out from under the
+-- window's rounded corner. The half cell on top keeps the first row off the tab bar.
+-- The reader gutters at the bottom of this file replace the sides and take top and
+-- bottom from here, so switching to a padded tab never moves the last row.
+local PADDING = { left = "1cell", right = 0, top = "0.5cell", bottom = 0 }
+config.window_padding = PADDING
+
+-- wezterm draws whole cells only, and what is left over shows as a gap under the
+-- last row and beside the last column. This snaps a window to whole cells, so a
+-- floating one has no gap. A maximized window takes the size the desktop gives it
+-- and keeps the remainder.
+config.use_resize_increments = true
 
 -- Registered separately from apply(): it installs event handlers rather than setting config keys.
 claude_tab_titles()
@@ -1286,10 +1321,27 @@ config.key_tables = {
 	},
 }
 
--- Status pill in the right corner of the tab bar when a pane mode or zoom is active.
-wezterm.on("update-right-status", function(window)
+-- What the last mouse selection copied or Ctrl+V sent, by window id, while its notice shows.
+local copied = {}
+-- The same for a notice shown inside agy, by pane id.
+local copied_in_agy = {}
+-- Seconds the notice stays: long enough to look away from the selection and read it.
+local COPIED_SECONDS = 3
+
+-- Status pill in the right corner of the tab bar when a pane mode or zoom is active,
+-- after the notice that a selection was copied.
+local function draw_right_status(window)
 	if window == nil or not window.set_right_status then
 		return
+	end
+	local cells = {}
+	local notice = copied[window:window_id()]
+	if notice then
+		cells = {
+			{ Foreground = { Color = palette.accent } },
+			{ Text = " " .. notice.text .. " " },
+			"ResetAttributes",
+		}
 	end
 	local label, bg
 	local key_table = window.active_key_table and window:active_key_table()
@@ -1301,16 +1353,324 @@ wezterm.on("update-right-status", function(window)
 		label, bg = " ZOOM ", "#f6c177"
 	end
 	if label then
-		window:set_right_status(wezterm.format({
-			{ Background = { Color = bg } },
-			{ Foreground = { Color = palette.tab_active } },
-			{ Attribute = { Intensity = "Bold" } },
-			{ Text = label },
-		}))
-	else
-		window:set_right_status("")
+		cells[#cells + 1] = { Background = { Color = bg } }
+		cells[#cells + 1] = { Foreground = { Color = palette.tab_active } }
+		cells[#cells + 1] = { Attribute = { Intensity = "Bold" } }
+		cells[#cells + 1] = { Text = label }
 	end
-end)
+	window:set_right_status(#cells > 0 and wezterm.format(cells) or "")
+end
+wezterm.on("update-right-status", draw_right_status)
+
+-- The rows on the pane's screen, top first, and how many columns it has. Row by row,
+-- because get_lines_as_text leaves out empty rows, and with them the row numbers.
+local function screen_rows(pane)
+	local size = pane:get_dimensions()
+	local rows = {}
+	for row = 1, size.viewport_rows do
+		local y = size.physical_top + row - 1
+		rows[row] = pane:get_text_from_region(0, y, size.cols, y):gsub("%s+$", "")
+	end
+	return rows, size.cols
+end
+
+-- Where Claude Code says it copied something: the empty row over the input box, ending two
+-- columns short of the edge. agy keeps that row empty too. Returns the row (1 is the top of
+-- the screen), or nil when agy shows anything else there: a menu, a question, text.
+local function row_over_agy_input(pane, width)
+	local lines, cols = screen_rows(pane)
+	local rule = ("─"):rep(cols)
+	for row = #lines - 1, 2, -1 do
+		if lines[row] == rule and lines[row + 1]:sub(1, 1) == ">" then
+			local free = lines[row - 1] == "" and width + 2 <= cols
+			return free and row - 1 or nil, cols - 1 - width
+		end
+	end
+end
+
+-- Write over a pane's screen from `column` of `row`, and put the cursor back. The program in
+-- the pane is not told: it never sees this text, and draws over it like any other cell.
+local function write_over(window, pane, row, column, text)
+	pane:inject_output(("\x1b7\x1b[%d;%dH%s\x1b[0m\x1b8"):format(row, column, text))
+	-- inject_output changes the cells without repainting the window, so with agy idle a
+	-- blanked notice stayed in view until the next key. Scrolling by nothing repaints.
+	window:perform_action(act.ScrollByLine(0), pane)
+end
+
+-- Blank a notice written over agy's screen, wherever agy has scrolled it to since. A row that
+-- now holds anything else is agy's again and is left alone.
+local function blank_notice(window, pane, text, column)
+	for row, line in ipairs((screen_rows(pane))) do
+		if line:match("^%s*(.*)$") == text then
+			write_over(window, pane, row, column, (" "):rep(#text))
+		end
+	end
+end
+
+-- The color Claude Code's own notice has.
+local NOTICE_SGR = "\x1b[38;2;177;185;249m"
+
+-- Show `text` over agy's input box for COPIED_SECONDS. False when there is no room for it.
+local function say_in_agy(window, pane, text)
+	if not is_agy_pane(pane:get_foreground_process_name() or "") then
+		return false
+	end
+	local id = pane:pane_id()
+	local last = copied_in_agy[id]
+	if last then
+		last.clear()
+	end
+	local row, column = row_over_agy_input(pane, #text)
+	if not row then
+		return false
+	end
+	write_over(window, pane, row, column, NOTICE_SGR .. text)
+	local notice = {}
+	-- Runs once: from the timer, or from a newer copy before it.
+	function notice.clear()
+		if copied_in_agy[id] == notice then
+			copied_in_agy[id] = nil
+			-- The window or the pane may be closed by now.
+			pcall(blank_notice, window, pane, text, column)
+		end
+	end
+	copied_in_agy[id] = notice
+	wezterm.time.call_after(COPIED_SECONDS, notice.clear)
+	return true
+end
+
+-- Shows `said` in the right corner of the tab bar for a few seconds.
+local function say_in_tab_bar(window, said)
+	local id = window:window_id()
+	local notice = { text = said }
+	copied[id] = notice
+	draw_right_status(window)
+	wezterm.time.call_after(COPIED_SECONDS, function()
+		-- A newer notice has its own timer.
+		if copied[id] == notice then
+			copied[id] = nil
+			draw_right_status(window)
+		end
+	end)
+end
+
+-- Say when a mouse selection was copied, as Claude Code does for its own. WezTerm copies
+-- on release without a word, and agy and the shell leave the mouse to WezTerm. A program
+-- that takes the mouse (Claude Code, nvim) never reaches these bindings, so nothing is
+-- announced twice; holding Shift gives WezTerm the mouse there too.
+--
+-- In agy it shows where Claude Code shows its own. Its status line cannot do it: agy reruns
+-- that only when something in agy changes, and a selection is not agy's. Anywhere else, or
+-- with no room in agy, it goes in the tab bar, which covers nothing.
+--
+-- The count is of the text handed to the clipboard. WezTerm does not report whether the
+-- desktop took it, so there is no "copy failed".
+local function copy_and_say(complete)
+	return wezterm.action_callback(function(window, pane)
+		local text = window:get_selection_text_for_pane(pane)
+		window:perform_action(complete, pane)
+		-- A plain click ends here too, with nothing selected.
+		if text == "" then
+			return
+		end
+		local count = utf8.len(text) or #text
+		local said = ("copied %d %s to clipboard"):format(count, count == 1 and "char" or "chars")
+		if say_in_agy(window, pane, said) then
+			return
+		end
+		say_in_tab_bar(window, said)
+	end)
+end
+
+-- WezTerm's own actions for letting go of a selection: one click also opens a link.
+config.mouse_bindings = {}
+for streak, complete in ipairs({
+	act.CompleteSelectionOrOpenLinkAtMouseCursor("ClipboardAndPrimarySelection"),
+	act.CompleteSelection("ClipboardAndPrimarySelection"),
+	act.CompleteSelection("ClipboardAndPrimarySelection"),
+}) do
+	for _, mods in ipairs({ "NONE", "SHIFT" }) do
+		table.insert(config.mouse_bindings, {
+			event = { Up = { streak = streak, button = "Left" } },
+			mods = mods,
+			action = copy_and_say(complete),
+		})
+	end
+end
+
+-- ─── Ctrl+V with a picture on the clipboard, in a pane on another machine ─────
+--
+-- Claude Code reads the clipboard of the machine it runs on, and ssh carries none. So
+-- the picture is copied to that machine and the path of the copy is pasted, which Claude
+-- Code attaches. Nothing is installed there. The alternative, a stand-in `xclip` on each
+-- host with a tunnel back, lets any of them read this clipboard at any time.
+--
+-- Every other Ctrl+V goes to the program as before: a local pane, a clipboard with no
+-- picture, and nvim, where it selects a block.
+
+-- Where the copies go, under the home folder of both machines. The same place on both is
+-- what makes `ssh b`, then `ssh a` back to here, work: this machine has the file already.
+local IMAGE_DIR = ".cache/pasted-images"
+
+-- Run in both places, by sh. The pictures are private and deleted once 7 days old.
+local IMAGE_DIR_READY = ([[umask 077; d=$HOME/%s; mkdir -p "$d" || exit 1
+find "$d" -name "*.png" -mtime +6 -delete; ]]):format(IMAGE_DIR)
+
+-- Saves the picture and prints the file's name. Fails when there is none. The timeout
+-- is for a program that owns the clipboard and has stopped answering.
+local SAVE_IMAGE = IMAGE_DIR_READY
+	.. [[
+if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-paste >/dev/null; then
+	types() { timeout 5 wl-paste --list-types; }
+	image() { timeout 5 wl-paste --type image/png; }
+else
+	types() { timeout 5 xclip -selection clipboard -t TARGETS -o; }
+	image() { timeout 5 xclip -selection clipboard -t image/png -o; }
+fi
+types 2>/dev/null | grep -qx image/png || exit 1
+name=$(date +%Y%m%d-%H%M%S-%N).png
+image >"$d/$name" && [ -s "$d/$name" ] && printf %s "$name"]]
+
+-- Takes the picture on stdin and prints the full path, or ELSEWHERE when ssh went on from
+-- there to another machine: $2 is the one the shell in the pane last reported.
+local ELSEWHERE = "elsewhere"
+local TAKE_IMAGE = [[h=$(uname -n | cut -d. -f1 | tr A-Z a-z)
+[ -z "$2" ] || [ "$2" = "$h" ] || { printf %s ]] .. ELSEWHERE .. [[; exit 1; }
+]] .. IMAGE_DIR_READY .. [[cat >"$d/$1" && printf %s "$d/$1"]]
+
+-- The hosts you said yes to, one a line. Machine-local, because it names them.
+local IMAGE_HOSTS = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/dotfiles/image-hosts"
+
+local function image_host_allowed(host)
+	local file = io.open(IMAGE_HOSTS)
+	if file == nil then
+		return false
+	end
+	for line in file:lines() do
+		if line == host then
+			file:close()
+			return true
+		end
+	end
+	file:close()
+	return false
+end
+
+-- Asks before the first picture goes to a host: it is written to a disk that other
+-- people may be able to read. The warning comes first because a narrow pane cuts the end off.
+local function with_image_host(window, pane, host, send)
+	if image_host_allowed(host) then
+		return send()
+	end
+	window:perform_action(
+		act.InputSelector({
+			title = "Paste a picture over ssh",
+			description = ("Its admins can read what is saved there. Send pictures to %s?"):format(host),
+			choices = { { id = "yes", label = "Yes, and do not ask again for " .. host }, { id = "no", label = "No" } },
+			action = wezterm.action_callback(function(_, _, id)
+				if id ~= "yes" then
+					return
+				end
+				local file = io.open(IMAGE_HOSTS, "a")
+				if file ~= nil then
+					file:write(host, "\n")
+					file:close()
+				end
+				send()
+			end),
+		}),
+		pane
+	)
+end
+
+-- `opts` and `dest` are those of the ssh in the pane, so the copy goes over its shared
+-- connection and a host with a password does not ask for it again.
+local function send_image(name, opts, dest, expected)
+	local args = { "sh", "-c", 'image=$1; shift; exec ssh "$@" <"$image"', "sh" }
+	args[#args + 1] = os.getenv("HOME") .. "/" .. IMAGE_DIR .. "/" .. name
+	for _, opt in ipairs(opts) do
+		args[#args + 1] = opt
+	end
+	for _, opt in ipairs({
+		-- There is no terminal here to answer a question on.
+		"-oBatchMode=yes",
+		"-oConnectTimeout=5",
+		"-oClearAllForwardings=yes",
+		"-oRemoteCommand=none",
+		"-T",
+		dest,
+		-- sh by name, because the login shell there may be another.
+		("sh -c '%s' sh '%s' '%s'"):format(TAKE_IMAGE:gsub("'", "'\\''"), name, expected or ""),
+	}) do
+		args[#args + 1] = opt
+	end
+	return wezterm.run_child_process(args)
+end
+
+-- The host and options of the machine `pane` is on. nil when it is this one.
+local function image_target(pane)
+	-- A pane of a mux server on another machine has no ssh in it to look at. Whoever
+	-- declares such a domain names its host here: { [domain name] = host }.
+	local hosts = wezterm.GLOBAL.image_hosts
+	local host = hosts and hosts[pane:get_domain_name()]
+	if host then
+		return {}, host, true
+	end
+	local ssh = pane_ssh(pane)
+	return ssh_login(ssh and ssh.argv or {})
+end
+
+-- What is printed in a pane can name any machine, so only a plain name is ever handed to
+-- ssh: one that starts with a dash would be read as an option.
+local function reported_host(pane)
+	local url = remote_dir(pane) and pane:get_current_working_dir()
+	local host = url and short_host(url.host) or ""
+	return host:match("^%w[%w-]*$")
+end
+
+local function paste(window, pane)
+	local opts, dest, own = image_target(pane)
+	local saved, name
+	if opts ~= nil and not is_nvim_pane(pane) then
+		saved, name = wezterm.run_child_process({ "sh", "-c", SAVE_IMAGE })
+	end
+	if not saved then
+		return window:perform_action(act.SendKey({ key = "v", mods = "CTRL" }), pane)
+	end
+
+	local function failed(host, err)
+		wezterm.log_error("paste image:", host, err)
+		say_in_tab_bar(window, "picture not sent to " .. host)
+	end
+	local function done(path)
+		say_in_tab_bar(window, "picture sent")
+		pane:send_paste(path)
+	end
+	local function send()
+		say_in_tab_bar(window, "sending picture to " .. dest)
+		local expected = not own and reported_host(pane) or nil
+		local ok, path, err = send_image(name, opts, dest, expected)
+		if ok then
+			return done(path)
+		end
+		if expected == nil or path ~= ELSEWHERE then
+			return failed(dest, err)
+		end
+		-- A second ssh, typed inside the first. That machine may be reachable from here too.
+		with_image_host(window, pane, expected, function()
+			local there, its_path, why = send_image(name, {}, expected, expected)
+			if there then
+				return done(its_path)
+			end
+			failed(expected, why)
+		end)
+	end
+	if own then
+		return send()
+	end
+	with_image_host(window, pane, dest, send)
+end
+table.insert(config.keys, { key = "v", mods = "CTRL", action = wezterm.action_callback(paste) })
 
 -- The sidecar names each session's TAB ("WORKER · <repo>", "BRAIN · <date>")
 -- via `set-tab-title`. Claude Code emits OSC title sequences that overwrite the
@@ -1350,11 +1710,15 @@ end)
 --
 -- The complaint this answers: on a wide display a full-width terminal puts
 -- agent prose (Claude Code, Antigravity `agy`) on one very long line, and the
--- eye loses the return sweep back to the start of the next one. Neither TUI
--- offers a max-width or margin setting — the renderer reads its width straight
--- off the pty's winsize. So the only lever is to make the pty NARROWER, and
--- window_padding is the one setting that does that without surrendering half
--- the window to an empty split.
+-- eye loses the return sweep back to the start of the next one.
+--
+-- CTRL+SHIFT+G answers it in two ways, by the focused pane. In Claude Code it
+-- runs `/gutters`, from the `rich-markdown` mod, which draws the margin inside
+-- that one pane, so it works in a split. `agy` has no margin setting and reads
+-- its width straight off the pty's winsize, so for it the only lever is to make
+-- the pty NARROWER, and window_padding is the one setting that does that without
+-- surrendering half the window to an empty split. The rest of this block is
+-- about that padding.
 --
 -- PERCENTAGES, not a target column count. wezterm sizes the grid as
 -- (pixel width − padding) ÷ cell width, so a percentage narrows proportionally
@@ -1363,11 +1727,12 @@ end)
 -- on every apply. If one percentage stops being right across two displays, THAT
 -- derivation is the fallback, not more levels.
 --
--- The gutters RIDE THE AGENT/READER LANE. They are applied only while the active
--- tab holds Claude Code (`is_claude_pane`) or Antigravity (`is_agy_pane`), so a
--- shell or an nvim tab keeps the full width it wants — a wide `git log`, a
--- side-by-side diff and oil's column are all worse narrowed, and only chat
--- prose is hurt by the long line.
+-- The padding is applied only while the active tab holds Antigravity
+-- (`is_agy_pane`), so a shell or an nvim tab keeps the full width it wants — a
+-- wide `git log`, a side-by-side diff and oil's column are all worse narrowed,
+-- and only chat prose is hurt by the long line. A tab that also holds Claude
+-- Code gets none, or the padding and `/gutters` would add up in Claude's pane;
+-- an `agy` beside Claude goes without.
 --
 -- The tab decides, not the focused pane, for the reason in the block above:
 -- padding resizes the PTY just as a font swap does. set_config_overrides is a
@@ -1375,7 +1740,7 @@ end)
 -- split the gutters sit at the window's edges whichever pane has focus. Reader
 -- mode is for a full-window agent tab; in a split it works, and holds still.
 --
--- Switching between an agent tab and a shell tab is still a resize each way.
+-- Switching between an `agy` tab and a shell tab is still a resize each way.
 -- That is the price of the follow, and it is why the gutters go no wider than
 -- they have to.
 local PAD_LEVELS = { 0, 15, 25 }
@@ -1384,21 +1749,22 @@ local function pad_index(window)
 	return tonumber(wezterm.GLOBAL["pad_" .. tostring(window:window_id())]) or 1
 end
 
--- What the active tab holds: `agent`, `nvim`, both or neither. `pane`, the one
--- the event came with, stands in when the window has no tab to ask.
+-- What the active tab holds: any agent, nvim, and Claude Code in particular.
+-- `pane`, the one the event came with, stands in when the window has no tab to ask.
 local function tab_contents(window, pane)
 	local tab = window:active_tab()
-	local agent, nvim = false, false
+	local agent, nvim, claude = false, false, false
 	for _, p in ipairs(tab and tab:panes() or { pane }) do
 		local title = p:get_title() or ""
 		local proc = p:get_foreground_process_name() or ""
 		if is_agent_pane(title, proc) then
 			agent = true
+			claude = claude or is_claude_pane(title, proc)
 		elseif proc:find(NVIM_PROC, 1, true) ~= nil then
 			nvim = true
 		end
 	end
-	return agent, nvim
+	return agent, nvim, claude
 end
 
 local function apply_overrides(window, pane)
@@ -1407,9 +1773,9 @@ local function apply_overrides(window, pane)
 	end
 
 	-- Resolved ONCE and reused for both overrides, rather than asked again down
-	-- in the padding block: the font lane and the gutter lane being the same
-	-- lane is the whole feature.
-	local reader, nvim = tab_contents(window, pane)
+	-- in the padding block, so the font and the padding answer to the same panes.
+	local reader, nvim, claude = tab_contents(window, pane)
+	local padded = reader and not claude
 
 	local want
 	if reader then
@@ -1440,19 +1806,16 @@ local function apply_overrides(window, pane)
 	-- straight into here, and without the index in the signature this would match
 	-- its own cache entry and return before setting a single override.
 	--
-	-- `reader` is in the value SEPARATELY from `want`, which looks redundant and
-	-- is not. `want` is only a proxy for the lane — it is FONTS.claude on an
-	-- agent tab — and the proxy collapses the moment two lanes are assigned the
-	-- same font, which `theme` lets you do and which costs nothing until now.
-	-- With both lanes on one family, switching tabs shell → agent would leave
-	-- `want` unchanged, match the cache, and return: the font would be right
-	-- (it already was) and the gutters would silently never appear. The bug
-	-- would look like "reader mode stopped working" and point at nothing.
+	-- `padded` is in the value SEPARATELY from `want`, because `want` does not
+	-- say it: Claude Code and `agy` wear the same font and only one is padded,
+	-- and `theme` lets two lanes share a font. Without it, switching between two
+	-- such tabs would match the cache and return: the font would be right (it
+	-- already was) and the gutters would silently never appear, or never leave.
 	--
 	-- Flat string keys, not a nested table: GLOBAL proxies mutation of the
 	-- top-level value only.
 	local key = "overrides_" .. tostring(window:window_id())
-	local val = want .. "@" .. FONTS_SIG .. "@" .. tostring(pad) .. "@" .. tostring(reader)
+	local val = want .. "@" .. FONTS_SIG .. "@" .. tostring(pad) .. "@" .. tostring(padded)
 	if wezterm.GLOBAL[key] == val then
 		return
 	end
@@ -1465,17 +1828,16 @@ local function apply_overrides(window, pane)
 	-- override this config sets is decided here, in this function; if a third
 	-- one appears it goes in this table too, not in a second call somewhere else.
 	--
-	-- Level 0 and a tab with no agent both set no window_padding key AT ALL rather
-	-- than restating wezterm's default, so "off" means the default whatever the
-	-- default becomes.
+	-- Level 0 and a tab that is not padded both set no window_padding key AT ALL rather
+	-- than restating config.window_padding, so "off" means whatever that is.
 	local overrides = { font = base_face(want) }
 	local pct = PAD_LEVELS[pad]
-	if reader and pct > 0 then
+	if padded and pct > 0 then
 		overrides.window_padding = {
 			left = pct .. "%",
 			right = pct .. "%",
-			top = "0.5cell",
-			bottom = "0.5cell",
+			top = PADDING.top,
+			bottom = PADDING.bottom,
 		}
 	end
 	window:set_config_overrides(overrides)
@@ -1496,22 +1858,33 @@ wezterm.on("window-focus-changed", apply_overrides)
 -- CTRL+SHIFT+G ("gutters") is free in wezterm's default key table; the obvious
 -- R and M are not (ReloadConfiguration and Hide).
 --
+-- In Claude Code the key is passed on, and claude/keybindings.json binds it to
+-- `/gutters`. Sent as the bytes of the kitty keyboard protocol (103 is g, 6 is
+-- Ctrl+Shift) and not with SendKey: outside that protocol SendKey sends plain
+-- Ctrl+G, which opens Claude Code's external editor. A Claude Code without the
+-- mod ignores it.
+--
 -- CYCLE rather than an on/off toggle, so the level that suits a given display
 -- is found by pressing the key rather than by editing this file and reloading.
 table.insert(config.keys, {
 	key = "G",
 	mods = "CTRL|SHIFT",
 	action = wezterm.action_callback(function(window, pane)
+		if is_claude_pane(pane:get_title() or "", pane:get_foreground_process_name() or "") then
+			window:perform_action(wezterm.action.SendString("\x1b[103;6u"), pane)
+			return
+		end
+
 		local next_index = pad_index(window) % #PAD_LEVELS + 1
 		wezterm.GLOBAL["pad_" .. tostring(window:window_id())] = next_index
 		apply_overrides(window, pane)
 
-		-- The level is set whether or not THIS tab has an agent: refusing without
-		-- one would leave you unable to arm it from the shell tab you
+		-- The level is set whether or not THIS tab has `agy`: refusing without
+		-- it would leave you unable to arm it from the shell tab you
 		-- happen to be in. No toast says which level you landed on. It used to,
 		-- but GNOME keeps a notification up until it is dismissed (the timeout is
 		-- a hint it ignores), and the window resizing is answer enough. From a
-		-- shell tab nothing moves until a tab with an agent is active.
+		-- shell tab nothing moves until a tab with `agy` is active.
 	end),
 })
 

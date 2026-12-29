@@ -57,7 +57,7 @@ hold what was removed since.
   also rewrites `rust-version`.
 - tui-core is `tui-core = { git = "https://github.com/roest1/tui-core", branch = "main" }`,
   byte for byte. Any other spec is a second copy, and types stop matching.
-- Start from a sibling's lock (`tui/theme/Cargo.lock`), then run `cargo metadata` to prune it: no version moves.
+- Start from a sibling's lock (`theme/tui/Cargo.lock`), then run `cargo metadata` to prune it: no version moves.
   Compare the two package sets before committing.
 - Run fmt, `clippy --all-targets --locked -- -D warnings` and `test --locked`.
 
@@ -96,9 +96,9 @@ git submodule add https://github.com/roest1/<name>.git <path>
 Then rewire:
 
 - `deps.conf`: link and tool lines resolve as before. Fix comments that cite moved docs.
-- Rust: add it to `crates=(...)` in `tui/deps.sh`, which installs each from its path.
+- Rust: give its section a `deps.sh` that installs it from its path, as `theme/deps.sh` does.
 - CI: build and test it at the pin. Then grep `ci.yml` for anything that lists the old
-  location or paths into its build output (`members`, `tui/target/release/<bin>`): those
+  location or paths into its build output (`members`, `<path>/target/release/<bin>`): those
   lose coverage silently instead of failing.
 - `.github/dependabot.yml`: name it in the `gitsubmodule` entry's comment. The entry
   already covers every submodule.

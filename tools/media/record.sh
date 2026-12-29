@@ -21,7 +21,7 @@
 # and mise's tools live there.
 #
 # No clip uses this machine's gh login. A clip that sets INVENTED=1 gets
-# github-tui's invented account: the gh from tui/github/shots/bin first on PATH,
+# github-tui's invented account: the gh from its plugin clone's shots/bin first on PATH,
 # which answers from a file and never reaches GitHub, and the clones its setup
 # makes as $GITHUB_DIR. So what is filmed is nobody's account, and no key in a
 # clip can change a real repo.
@@ -126,9 +126,11 @@ record() {
   export GH_CONFIG_DIR="$WORK/gh" GITHUB_DIR="$WORK/github"
   unset GH_TOKEN GITHUB_TOKEN GH_HOST MEDIA_FIRST
   if [[ -n "$INVENTED" ]]; then
-    local shots="$ROOT/tui/github/shots"
+    local shots
+    # The plugins file says where the clone is, and only this machine's has it.
+    shots="$(source "$ROOT/lib/plugins.sh" && plugins_list | awk -F'\t' '$1 == "github-tui" { print $3 }')/shots"
     [[ -x "$shots/bin/gh" && -x "$shots/setup" ]] || {
-      echo "  tui/github has no shots/: git submodule update --init tui/github" >&2
+      echo "  no github-tui clone with shots/: add the plugin (README.md, Plugins) and make install" >&2
       return 1
     }
     # Its clones in place of this repo's, and its gh ahead of the real one:

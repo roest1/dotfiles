@@ -110,14 +110,14 @@ has "⚠ is not drift" "$out" "drift=0" "⚠ Action needed (1)" "✓ In sync · 
 
 # ── A binary this repo builds, installed from another folder ─────────────────
 new_env crates
-mkdir -p "$D/repo/tui/mine" "$D/other"; touch "$D/repo/tui/mine/Cargo.toml"
+mkdir -p "$D/repo/sec/tui" "$D/other"; echo 'name = "mine"' >"$D/repo/sec/tui/Cargo.toml"
 : >"$D/repo/deps.conf"
 stub cargo "printf 'x v1.0.0:\n    x\nmine v0.1.0 ($D/other):\n    mine\n'"
-[[ "$(run 'crate_source_drift tui mine')" == "$D/other"* ]] \
+[[ "$(run 'crate_source_drift sec mine')" == "$D/other"* ]] \
   && ok "a build from another clone is named" || fail "other source missed"
-stub cargo "printf 'mine v0.1.0 ($D/repo/tui/mine):\n    mine\n'"
-quiet "a build from this tree is quiet" 'crate_source_drift tui mine'
-quiet "a tool with no crate here is quiet" 'crate_source_drift tui cargo'
+stub cargo "printf 'mine v0.1.0 ($D/repo/sec/tui):\n    mine\n'"
+quiet "a build from this tree is quiet" 'crate_source_drift sec mine'
+quiet "a tool with no crate here is quiet" 'crate_source_drift sec cargo'
 
 # ── Failed units: linked ones and template instances, nobody else's ──────────
 new_env units

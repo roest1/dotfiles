@@ -4,15 +4,6 @@
 [submodule "wezterm/fonts"]
 	path = wezterm/fonts
 	url = https://github.com/roest1/fonts.git
-[submodule "tui/github"]
-	path = tui/github
-	url = https://github.com/roest1/github-tui.git
 [submodule "tui/font"]
-	path = tui/theme
+	path = theme/tui
 	url = https://github.com/roest1/theme-tui.git
-[submodule "tui/services"]
-	path = tui/services
-	url = https://github.com/roest1/services-tui.git
-[submodule "tui/tasks"]
-	path = tui/tasks
-	url = https://github.com/roest1/tasks-tui.git

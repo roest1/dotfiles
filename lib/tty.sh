@@ -124,7 +124,7 @@ fi
 #
 # Handshake uses marker files rather than a pipe/FIFO so it works even when
 # the caller's stdout/stderr is redirected (e.g. `pkg_upgrade >/dev/null` or
-# `tui/deps.sh` sending `cargo` to a temp log). A bounded 0.6s timeout ensures
+# `theme/deps.sh` sending `cargo` to a temp log). A bounded 0.6s timeout ensures
 # a dead UI can never deadlock the install; when no drawer is active both
 # functions are zero-cost no-ops.
 install_ui_pause() {

@@ -358,7 +358,7 @@ exit 0
 EOF
   cat >"$d/repo/quiet/deps.sh" <<'EOF'
 #!/usr/bin/env bash
-# Silent step (like tui/deps.sh redirecting cargo to a temp file)
+# Silent step (like theme/deps.sh redirecting cargo to a temp file)
 sleep 0.3
 EOF
 

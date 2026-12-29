@@ -355,6 +355,43 @@ is "under a minute" "$(dur 2026-01-01T00:00:00Z 2026-01-01T00:00:08Z)" 8s
 is "over a minute" "$(dur 2026-01-01T00:00:00Z 2026-01-01T00:02:15Z)" 2m15s
 is "an end before its start is nothing" "$(dur 2026-01-01T00:00:08Z 2026-01-01T00:00:00Z)" ""
 
+# ── tz: what it reads, prints and refuses. The conversion is zoneinfo's, not tested here ──
+echo "tz"
+# Your zone is Eastern here, and no file names others.
+tz_run() { run "$TMP" "TZ=America/New_York '$ROOT/bash/tz' $1"; }
+tz_run 2026-12-24T19:36Z;           is "a log's UTC, in your zone" "$OUT" "2:36 PM EST (19:36 UTC)"
+tz_run "'2026-12-24 19:36 UTC'";    is "quoted as one argument" "$OUT" "2:36 PM EST (19:36 UTC)"
+tz_run "2026-12-24 14:36:05 -0500 utc"
+is "git's own format, without its seconds" "$OUT" "19:36 UTC (2:36 PM UTC-05:00)"
+tz_run 2026-12-24T19:36:59.999Z;    is "a fraction is dropped, not rounded up" "$OUT" "2:36 PM EST (19:36 UTC)"
+tz_run "2026-12-24T02:00Z"
+is "both dates when they differ" "$OUT" "Wed Dec 23, 9:00 PM EST (Thu Dec 24, 02:00 UTC)"
+tz_run "2026-07-01 3pm chicago tokyo new york"
+is "several places, one of two words" "$OUT" $'Chicago   3:00 PM CDT\nTokyo     5:00 AM JST  Thu Jul 2\nNew York  4:00 PM EDT'
+tz_run "2026-07-01 9:00 egypt utc"; is "a zone that ends like an abbreviation" "$OUT" "06:00 UTC (9:00 AM EEST)"
+tz_run "2026-03-08 2:30am chicago"; fails "a time the clocks skipped fails"
+has "and says so" "$OUT" "did not happen in Chicago"
+tz_run "2026-11-01 1:30am chicago utc"
+is "a time that happened twice gives both" "$(tail -n +2 <<<"$OUT")" $'06:30 UTC (1:30 AM CDT)\n07:30 UTC (1:30 AM CST)'
+tz_run "2026-12-24 19:36";          fails "a time with no zone fails"
+has "and asks for one" "$OUT" "which zone"
+tz_run "3pm Chicgo";                fails "a misspelled city fails"
+has "and suggests the right one" "$OUT" "did you mean Chicago?"
+tz_run "3pm CST";                   fails "an ambiguous abbreviation fails"
+tz_run "2026-02-29 15:00 utc";      fails "a day that does not exist fails"
+tz_run "2011-12-30 12:00 apia utc"
+has "a day the clocks skipped names the next one" "$OUT" "it would be Sat Dec 31, 12:00 PM"
+tz_run "3pm +05:75 utc";            fails "an offset with 75 minutes fails"
+tz_run "0001-01-01 00:00 tokyo";    fails "a date before year 1 elsewhere fails"
+hasnt "with a message, not a traceback" "$OUT" "Traceback"
+mkdir -p "$HOME/.config/dotfiles"
+printf '%s\n' '# mine' 'boston America/New_York' 'Asia/Tokyo' >"$HOME/.config/dotfiles/tz"
+run "$TMP" "TZ=UTC '$ROOT/bash/tz' 2026-12-24T19:36Z"
+is "the file's first zone is yours, not the machine's" "$OUT" "2:36 PM EST (19:36 UTC)"
+tz_run "2026-12-24 3pm boston utc"; is "and its names are places" "$OUT" "20:00 UTC (3:00 PM EST)"
+tz_run now;                         is "now lists the file's zones" "$(awk '{print $1}' <<<"$OUT" | paste -sd' ')" "boston Tokyo"
+rm "$HOME/.config/dotfiles/tz"
+
 echo
 if (( FAIL )); then echo "$FAIL failed, $PASS passed" >&2; exit 1; fi
 echo "ALL PASS ($PASS)"

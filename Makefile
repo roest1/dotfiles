@@ -243,9 +243,9 @@ test: ##dev Lua unit tests, no plugins, no network
 		-c "luafile $(DOTFILES_DIR)/nvim/tests/web_formatters_spec.lua" -c "qa!" 2>&1 \
 		| tee "$${TMPDIR:-/tmp}/dotfiles-web-formatters-test.txt"
 	@grep -q "ALL PASS" "$${TMPDIR:-/tmp}/dotfiles-web-formatters-test.txt" || { echo "choosing Biome or prettier failed"; exit 1; }
-	@# The modules behind :FindReplace, :Copy, :PasteImage and :OilGit, and the
+	@# The modules behind :FindReplace, :Copy, :PasteImage, :OilGit and :Idk, and the
 	@# predicate altfont and theme share. They need git, rg and fd.
-	@for spec in findreplace copy pasteimg oilgit filebuf; do \
+	@for spec in findreplace copy pasteimg oilgit idk filebuf; do \
 		NVIM_LOG_FILE="$${TMPDIR:-/tmp}/dotfiles-nvim.log" nvim --clean -n --headless --cmd "set runtimepath+=$(DOTFILES_DIR)/nvim" \
 			-c "luafile $(DOTFILES_DIR)/nvim/tests/$${spec}_spec.lua" -c "qa!" 2>&1 \
 			| tee "$${TMPDIR:-/tmp}/dotfiles-$$spec-test.txt"; \

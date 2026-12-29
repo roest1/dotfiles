@@ -52,7 +52,7 @@ fi
 # previously been repeated at 18 call sites as identical strings kept
 # identical by hand.
 #
-# All 18 were in bash_github_tui. When `github` became a Rust TUI (tui/github,
+# All 18 were in bash_github_tui. When `github` became a Rust TUI (roest1/github-tui,
 # 2026-10-24) the wrappers were left with ZERO callers -- and a contract with
 # no implementers is not a convention, it is a second description of nothing.
 # `bash_git` never invoked fzf at all; the only fzf left in this file is the
@@ -959,7 +959,7 @@ respawn() {
 # ─── fonts ───────────────────────────────────────────────────────────────────
 #
 # Nothing here any more, and that is the point. Both halves are `theme`, the Rust
-# binary built from tui/theme and declared in deps.conf's [tui]:
+# binary built from theme/tui and declared in deps.conf's [theme]:
 #
 #   theme           the lane picker, fonts on one tab and colors on the other,
 #                   replacing an fzf picker that re-spawned a
@@ -1045,15 +1045,16 @@ h() {
   GitHub Stars                                             [gh, jq]
     stars [list]       Your stars, grouped by List (or one List)
 
-  Services (systemd)                                           [tui]
+  Services (systemd)                                        [plugin]
     services [unit]    systemctl and journalctl on one screen: what is
                        failing, what is yours, and any unit's log
 
-  Tasks                                                        [tui]
+  Tasks                                                     [plugin]
     tasks              What is slow right now, and every program by its app
 
   Utilities
     killport <num>     Kill the process listening on this port
+    tz <time> <place>  A time in another zone (tz now: your usual zones)
     pw [text]          Pick a password, copy it for one paste          [fzf]
     ssh <host>         ssh: one password for every pane on a host, and a clean
                        prompt after a dropped connection
@@ -1074,7 +1075,8 @@ h() {
     Ctrl+T             New tab where you are: same machine (ssh too), same folder
     Ctrl+P v / h       Split where you are, side by side / top and bottom
     Ctrl+Shift+T       New tab on this machine, even from an ssh pane
-    theme              Pick the font and colors for each lane      [tui]
+    Ctrl+V             Paste a screenshot, over ssh too (Claude Code)
+    theme              Pick the font and colors for each lane      [theme]
                        shell · nvim.ui · nvim.editor · claude
                        (theme show — also checks the lanes are live)
 
@@ -1145,6 +1147,9 @@ pw — copy a password from the desktop keyring
   Store one: secret-tool store --label='my password' name mypw
   Depends on: fzf, secret-tool, wl-copy, and a desktop session
 HELP
+      ;;
+    tz)
+      command tz --help
       ;;
     back)
       cat <<'HELP'
@@ -1338,8 +1343,8 @@ GitHub — one TUI, plus one one-shot
   the repo.
 
   Depends on: gh. Not fzf, and not jq: github is a Rust binary now
-  (tui/github, installed by `make install tui`, the same way `theme`
-  is), and the 2500-line fzf implementation it replaced is gone.
+  (roest1/github-tui, a plugin: `make install` builds it), and the
+  2500-line fzf implementation it replaced is gone.
   gha is still shell and still needs jq.
 HELP
       ;;
@@ -1494,7 +1499,7 @@ services — systemctl and journalctl on one screen
 
   Needs systemd 252 or later. Where systemd is not running, as in a
   container, it opens and shows systemctl's own error. Installed by
-  `make install tui`.
+  `make install`, as a plugin.
 HELP
       ;;
     tasks)
@@ -1510,7 +1515,7 @@ tasks — what is slow right now, and every program by its app
 
   No root. A dash means not measured, which is not the same as 0. With no
   pressure numbers from the kernel there is no verdict: RHEL needs psi=1 on
-  the kernel's command line. Installed by `make install tui`.
+  the kernel's command line. Installed by `make install`, as a plugin.
 HELP
       ;;
     theme)

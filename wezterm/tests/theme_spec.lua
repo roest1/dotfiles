@@ -40,7 +40,8 @@ end
 -- is where the themes directory is looked for; the repo's own by default.
 -- `global` stands in for wezterm.GLOBAL, which outlives a reload: hand two
 -- loads the same table and the second is a reload of the first. The fourth
--- thing returned is the event handlers the config registered, by name.
+-- thing returned is the event handlers the config registered, by name, and the
+-- fifth the functions it asked wezterm to call later.
 local function load(files, config_dir, global)
   local home = vim.fn.tempname()
   vim.fn.mkdir(home .. '/dotfiles', 'p')
@@ -50,7 +51,7 @@ local function load(files, config_dir, global)
   end
   vim.env.XDG_CONFIG_HOME = home
 
-  local watched, events = {}, {}
+  local watched, events, timers = {}, {}, {}
   package.loaded.wezterm = nil
   package.preload.wezterm = function()
     return {
@@ -70,6 +71,9 @@ local function load(files, config_dir, global)
       action = setmetatable({
         SendKey = function(arg)
           return { kind = 'SendKey', arg = arg }
+        end,
+        SendString = function(text)
+          return { kind = 'SendString', text = text }
         end,
         ActivatePaneDirection = function(dir)
           return { kind = 'ActivatePaneDirection', dir = dir }
@@ -116,6 +120,11 @@ local function load(files, config_dir, global)
         return 'Laptop.lan'
       end,
       GLOBAL = global or {},
+      time = {
+        call_after = function(_, fn)
+          timers[#timers + 1] = fn
+        end,
+      },
       color = blank(),
       truncate_right = function(s)
         return s
@@ -123,7 +132,7 @@ local function load(files, config_dir, global)
     }
   end
   local config = dofile(config_lua)
-  return config, watched, home, events
+  return config, watched, home, events, timers
 end
 
 -- A face is the chain handed to font_with_fallback; its head is the family,
@@ -156,6 +165,12 @@ end
 print 'no file'
 local plain, watched, home = load()
 check('the terminal is the default palette', plain.colors.background == '#191724')
+check(
+  'agy headings and text are plain, its web links blue, and no ANSI color moves',
+  vim.deep_equal(plain.colors.indexed, { [30] = '#5555ff', [35] = '#5555ff', [39] = '#e0def4', [252] = '#e0def4' })
+    and not plain.colors.ansi
+    and not plain.colors.brights
+)
 check('the shell lane is the default font', family(plain.font) == '0xProto Nerd Font')
 check('the editor lane is the default font', editor_family(plain) == 'JetBrainsMono Nerd Font')
 check('no opacity is set at all', plain.window_background_opacity == nil)
@@ -369,6 +384,7 @@ end
 
 local agy_gutters = reader_tick('/usr/local/bin/agy', 'agy', {}, 2)
 check('agy gets reader-mode gutters when armed', agy_gutters ~= nil and agy_gutters.window_padding ~= nil and agy_gutters.window_padding.left == '15%')
+check('and keeps the window\'s own top and bottom padding', agy_gutters ~= nil and agy_gutters.window_padding.top == '0.5cell' and agy_gutters.window_padding.bottom == 0)
 check('agy uses the prose font lane', agy_gutters ~= nil and family(agy_gutters.font) == 'Fira Code')
 
 local agy_old = reader_tick('/usr/local/bin/agy.1797095461026755699.old', 'agy', {}, 3)
@@ -378,12 +394,49 @@ local not_agy = reader_tick('/usr/bin/strategy', 'strategy', {}, 2)
 check('a process merely containing "agy" does not trigger gutters', not_agy ~= nil and not_agy.window_padding == nil)
 
 local claude_gutters = reader_tick('/usr/bin/claude', '✳ claude', {}, 2)
-check('claude code still gets reader-mode gutters', claude_gutters ~= nil and claude_gutters.window_padding ~= nil and claude_gutters.window_padding.left == '15%')
+check('claude code is not padded: /gutters draws its margin', claude_gutters ~= nil and claude_gutters.window_padding == nil)
+
+-- Ctrl+Shift+G in a pane: what was sent to it, and the window's level after.
+local function press_gutters(proc, title)
+  local global = { pad_1 = 1 }
+  local config = load(nil, nil, global)
+  local sent
+  local window = {
+    window_id = function()
+      return 1
+    end,
+    active_tab = function() end,
+    set_config_overrides = function() end,
+    perform_action = function(_, act)
+      sent = act
+    end,
+  }
+  local pane = {
+    get_title = function()
+      return title
+    end,
+    get_foreground_process_name = function()
+      return proc
+    end,
+  }
+  for _, key in ipairs(config.keys) do
+    if key.key == 'G' and key.mods == 'CTRL|SHIFT' then
+      key.action(window, pane)
+    end
+  end
+  return sent, global.pad_1
+end
+local sent, level = press_gutters('/usr/bin/node', '✳ demo')
+check('Ctrl+Shift+G is passed on to claude code', sent ~= nil and sent.kind == 'SendString' and sent.text == '\27[103;6u')
+check('and leaves the window padding alone', level == 1)
+sent, level = press_gutters('/usr/local/bin/agy', 'agy')
+check('Ctrl+Shift+G in agy steps the window padding', sent == nil and level == 2)
 
 -- The font and the gutters are the window's, and changing either resizes every
 -- pane in it. So the tab picks them, and focus moving inside a split must not.
 print 'moving focus inside a split'
 local CLAUDE, SHELL, NVIM = { '/usr/bin/node', '✳ demo' }, { '/usr/bin/bash', 'bash' }, { '/usr/bin/nvim', 'nvim' }
+local AGY = { '/usr/local/bin/agy', 'agy' }
 -- Focus each of `kinds` in turn, in one tab that holds them all: the overrides
 -- set on the first tick, and how many times they were set in total.
 local function walk_split(kinds)
@@ -424,8 +477,10 @@ local function walk_split(kinds)
   return first_set, times
 end
 for _, row in ipairs {
-  { 'a shell beside two Claudes', { SHELL, CLAUDE, CLAUDE }, 'Fira Code', true },
-  { 'nvim beside Claude', { NVIM, CLAUDE }, 'Fira Code', true },
+  { 'a shell beside two Claudes', { SHELL, CLAUDE, CLAUDE }, 'Fira Code', false },
+  { 'nvim beside Claude', { NVIM, CLAUDE }, 'Fira Code', false },
+  { 'a shell beside agy', { SHELL, AGY }, 'Fira Code', true },
+  { 'agy beside Claude', { AGY, CLAUDE }, 'Fira Code', false },
   { 'a shell beside nvim', { SHELL, NVIM }, 'Iosevka', false },
   { 'two shells', { SHELL, SHELL }, 'Hack', false },
 } do
@@ -724,6 +779,9 @@ check('another user var is ignored', ask('agent_state', 'Left') == nil)
 local function status_for(state)
   local shown
   nav_events['update-right-status']({
+    window_id = function()
+      return 1
+    end,
     active_key_table = function()
       return state.table
     end,
@@ -748,6 +806,184 @@ check('right status shows RESIZE in resize_pane mode', status_for { table = 'res
 check('right status shows PANE when leader is armed', status_for { leader = true } == ' PANE ')
 check('right status shows ZOOM when a pane is zoomed', status_for { zoomed = true } == ' ZOOM ')
 check('right status is empty otherwise', status_for {} == '')
+
+-- wezterm's Lua has utf8 and nvim's LuaJIT does not.
+_G.utf8 = _G.utf8 or { len = vim.fn.strchars }
+local copy_config, _, _, _, copy_timers = load()
+local corner, completed = '', 0
+local shell = {
+  get_foreground_process_name = function()
+    return '/usr/bin/bash'
+  end,
+}
+local function let_go(selected, streak, pane)
+  for _, binding in ipairs(copy_config.mouse_bindings) do
+    if binding.event.Up.streak == (streak or 1) and binding.mods == 'NONE' then
+      binding.action({
+        window_id = function()
+          return 1
+        end,
+        get_selection_text_for_pane = function()
+          return selected
+        end,
+        perform_action = function()
+          completed = completed + 1
+        end,
+        set_right_status = function(_, text)
+          corner = text
+        end,
+      }, pane or shell)
+    end
+  end
+end
+
+let_go ''
+check('a click that selects nothing still opens links, and says nothing', completed == 1 and corner == '')
+let_go 'héllo'
+check('a selection is copied and counted in characters', completed == 2 and corner == ' copied 5 chars to clipboard ')
+let_go('x', 2)
+check('a double click says so too', completed == 3 and corner == ' copied 1 char to clipboard ')
+copy_timers[1]()
+check('the first notice running out leaves the newer one', corner == ' copied 1 char to clipboard ')
+copy_timers[2]()
+check('the notice goes away', corner == '')
+
+-- agy's screen, 40 columns wide: its reply, the row over the input box, the box.
+local rule = ('─'):rep(40)
+local function agy_pane(rows)
+  local pane = { wrote = {} }
+  function pane.get_foreground_process_name()
+    return '/home/me/.local/bin/agy'
+  end
+  function pane.pane_id()
+    return 7
+  end
+  function pane.get_dimensions()
+    return { cols = 40, viewport_rows = 24, physical_top = 100 }
+  end
+  function pane.get_text_from_region(_, _, y)
+    return rows[y - 99] or ''
+  end
+  function pane.inject_output(_, text)
+    local row, column, body = text:match '^\0277\027%[(%d+);(%d+)H(.-)\027%[0m\0278$'
+    pane.wrote[#pane.wrote + 1] = { row = tonumber(row), column = tonumber(column), text = body }
+  end
+  return pane
+end
+local NOTICE = 'copied 5 chars to clipboard'
+
+local rows = { 'a reply', '', rule, '> ', rule, 'status' }
+local agy = agy_pane(rows)
+let_go('héllo', 1, agy)
+check('in agy it goes on the empty row over the input box', #agy.wrote == 1 and agy.wrote[1].row == 2)
+check('ending two columns short of the edge', agy.wrote[1].column + #NOTICE - 1 == 38 and agy.wrote[1].text:find(NOTICE, 1, true) ~= nil)
+check('and not in the tab bar as well', corner == '')
+-- agy printed two more rows, which moved the notice up one and the input box down one.
+rows[1], rows[2], rows[3], rows[4] = (' '):rep(11) .. NOTICE, 'more', '', rule
+local before = completed
+copy_timers[#copy_timers]()
+check('blanking it repaints the window, which inject_output does not', completed == before + 1)
+check('it is blanked where agy has scrolled it to', #agy.wrote == 2 and agy.wrote[2].row == 1 and agy.wrote[2].text == (' '):rep(#NOTICE))
+
+agy = agy_pane { 'a reply', '', rule, '> ', rule }
+let_go('héllo', 1, agy)
+copy_timers[#copy_timers]()
+check('a row agy has drawn over is left alone', #agy.wrote == 1)
+
+agy = agy_pane { 'Allow this command?', '  1. Yes', '  2. No' }
+let_go('héllo', 1, agy)
+check('with no input box on screen it goes in the tab bar', #agy.wrote == 0 and corner == ' ' .. NOTICE .. ' ')
+copy_timers[#copy_timers]()
+agy = agy_pane { 'a reply', rule, '> ', rule }
+let_go('héllo', 1, agy)
+check('nor does it cover text over the box', #agy.wrote == 0 and corner == ' ' .. NOTICE .. ' ')
+copy_timers[#copy_timers]()
+
+print 'Ctrl+V with a picture'
+-- Presses Ctrl+V in `pane` and returns what each command was handed, what was pasted, and
+-- the last thing the window was asked to do. `replies` answers the ssh commands in order.
+local function press_paste(pane, o)
+  local config, _, home = load({ ['dotfiles/image-hosts'] = o.hosts or {} }, nil, { image_hosts = o.domains })
+  local out = { ssh = {}, home = home }
+  local wez = require 'wezterm'
+  wez.log_error = function() end
+  wez.run_child_process = function(args)
+    if args[4] == nil then
+      out.looked = true
+      return o.picture ~= false, 'shot.png', ''
+    end
+    out.ssh[#out.ssh + 1] = vim.list_slice(args, 6)
+    return unpack((o.replies or {})[#out.ssh] or { true, '/home/me/.cache/pasted-images/shot.png', '' })
+  end
+  wez.action.InputSelector = function(arg)
+    return { kind = 'InputSelector', arg = arg }
+  end
+  pane.get_domain_name = function()
+    return o.domain or 'local'
+  end
+  pane.send_paste = function(_, text)
+    out.pasted = text
+  end
+  local window = {
+    window_id = function()
+      return 1
+    end,
+    set_right_status = function(_, text)
+      out.said = text ~= '' and text or out.said
+    end,
+    perform_action = function(self, act_val, on)
+      out.did = act_val
+      if act_val.kind == 'InputSelector' and o.answer then
+        act_val.arg.action(self, on, o.answer)
+      end
+    end,
+  }
+  find_key(config, 'v', 'CTRL').action(window, pane)
+  return out
+end
+local function passed_on(out)
+  return out.did ~= nil and out.did.kind == 'SendKey' and out.did.arg.key == 'v' and #out.ssh == 0 and out.pasted == nil
+end
+-- The host is the last word before the command.
+local function sent_to(out, n)
+  return out.ssh[n] and out.ssh[n][#out.ssh[n] - 1]
+end
+local on_server = { 'ssh', '-p22', 'me@server' }
+local known = { 'me@server' }
+
+local out = press_paste(here_pane(nil, at('laptop', '/home/me')), {})
+check('a local pane gets the key, and the clipboard is not looked at', passed_on(out) and not out.looked)
+check('so does an ssh pane when there is no picture', passed_on(press_paste(here_pane(on_server, remote), { hosts = known, picture = false })))
+local over_there = here_pane(on_server, remote)
+over_there.get_user_vars = function()
+  return { IS_NVIM = 'true' }
+end
+check('and nvim over ssh', passed_on(press_paste(over_there, { hosts = known })))
+
+out = press_paste(here_pane(on_server, remote), { hosts = known })
+check('a picture goes to the host in the pane, with its options', sent_to(out, 1) == 'me@server' and out.ssh[1][1] == '-p22' and #out.ssh == 1)
+check('and the path there is pasted', out.pasted == '/home/me/.cache/pasted-images/shot.png' and out.did == nil)
+
+out = press_paste(here_pane(on_server, remote), {})
+check('a new host is asked about, and nothing is sent yet', out.did.kind == 'InputSelector' and #out.ssh == 0)
+check('no sends nothing', #press_paste(here_pane(on_server, remote), { answer = 'no' }).ssh == 0)
+out = press_paste(here_pane(on_server, remote), { answer = 'yes' })
+check('yes sends it and is remembered', #out.ssh == 1 and vim.deep_equal(vim.fn.readfile(out.home .. '/dotfiles/image-hosts'), known))
+
+local hop = { { false, 'elsewhere', '' } }
+out = press_paste(here_pane(on_server, at('inner', '/srv')), { hosts = { 'me@server', 'inner' }, replies = hop })
+check('ssh inside ssh goes to the second machine', sent_to(out, 2) == 'inner' and out.pasted ~= nil)
+out = press_paste(here_pane(on_server, at('inner', '/srv')), { hosts = known, replies = hop })
+check('which is asked about too', out.did.kind == 'InputSelector' and #out.ssh == 1)
+out = press_paste(here_pane(on_server, at('-oProxyCommand=id', '/srv')), { hosts = known, replies = hop })
+check('a reported name that is an ssh option is never used', #out.ssh == 1 and out.pasted == nil)
+
+out = press_paste(here_pane(on_server, remote), { hosts = known, replies = { { false, '', 'refused' } } })
+check('a failure pastes nothing and says so', out.pasted == nil and out.said:find 'not sent to me@server' ~= nil)
+
+-- A pane of a remote mux server: no ssh to see, and no question.
+out = press_paste(here_pane(nil, nil), { domain = 'far', domains = { far = 'server' } })
+check('a mux domain with a host goes there unasked', sent_to(out, 1) == 'server' and out.pasted ~= nil and out.did == nil)
 
 print ''
 print(ok and 'ALL PASS' or 'FAILURES')

@@ -56,15 +56,17 @@ config both are blinking text.
 The four lanes are `shell`, `nvim.ui`, `nvim.editor` and `claude`. `nvim.ui` is NOT "oil" —
 oil is the most visible thing it draws, but the lane is the window's base font while the
 tab has nvim and no agent, so it is also telescope, the statusline, the gutter and every
-float. Which font each lane gets is picked by `theme` (`tui/theme`, roest1/theme-tui) and written to
+float. Which font each lane gets is picked by `theme` (`theme/tui`, roest1/theme-tui) and written to
 `~/.config/dotfiles/theme.conf` — machine-local, not linked, not in `deps.conf`, same footing
 as `~/.bash_local`. Details: `wezterm.lua` for the lanes, `nvim/CLAUDE.md` for the writer,
-`tui/CLAUDE.md` for the picker.
+`theme/CLAUDE.md` for the picker.
 
 **The tab picks the base font and the reader gutters, never the focused pane.** Both are
 window-wide, and changing either resizes every pane, so following focus made each Ctrl+hjkl
 between Claude and a shell reflow the whole split. A split with an agent in it wears the
-`claude` font throughout.
+`claude` font throughout. The gutters are for `agy` alone: a tab with Claude Code in it is
+never padded. There Ctrl+Shift+G goes to the focused Claude pane, where it runs `/gutters`
+(`claude/keybindings.json`), and that margin is the pane's own.
 
 ## theme.conf: one file, two readers
 
@@ -138,6 +140,19 @@ exception, always this machine. Four parts, and each works without the others:
 
 Not covered: ssh inside ssh (the first machine only), and a container shell. Ssh domains are
 WezTerm's own answer, and need you to connect through WezTerm instead of typing `ssh`.
+
+## Ctrl+V takes a picture across ssh
+
+`paste` in `wezterm.lua`: the picture goes to the machine the pane is on, and the path of the
+copy is pasted. Which machine that is comes from the `ssh` in the pane, or from
+`wezterm.GLOBAL.image_hosts` (`{ [domain name] = host }`) for a pane of a remote mux server,
+which has no `ssh` in it to see. Whoever declares such a domain fills that in, and is not
+asked before the first picture.
+
+**Ssh inside ssh** is found by the host the shell last reported (OSC 7). The first machine
+refuses a picture that is not for it, and it is then sent straight to the reported one, if
+that can be reached from here by its hostname. A host that reports nothing looks the same as
+no second hop: the path is then one on the first machine.
 
 ## A symptom is a stale-process question first
 

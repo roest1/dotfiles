@@ -22,21 +22,52 @@ vim.schedule(function()
 end)
 
 -- Smart clipboard provider:
---   • SSH      → manual OSC52 write to stderr (copy-only; no terminal query)
---               paste reads local register to avoid the terminal-response timeout
---   • Local    → leave unset; nvim auto-picks wl-copy / xclip
+--   • SSH         → manual OSC52 write to stderr (copy-only; no terminal query)
+--                  paste reads local register to avoid the terminal-response timeout
+--   • WezTerm mux → xclip, plus OSC52 for the machine the pane is viewed from
+--   • Local       → leave unset; nvim auto-picks wl-copy / xclip
 -- Note: tmux swallows OSC52 unless `set -g set-clipboard on` is set.
+local function osc52_copy(lines, _)
+  vim.fn.chansend(vim.v.stderr, '\x1b]52;c;' .. vim.fn.system('base64', table.concat(lines, '\n')) .. '\x07')
+end
+local function local_paste()
+  return { vim.fn.split(vim.fn.getreg '', '\n'), vim.fn.getregtype '' }
+end
+
+-- A window's own panes have `gui-sock-<pid>` here. Not WEZTERM_EXECUTABLE: a pane opened with
+-- `wezterm cli spawn` has the CLI's, not the mux server's.
+local wezterm_socket = vim.fs.basename(vim.env.WEZTERM_UNIX_SOCKET or '')
+local in_wezterm_mux = wezterm_socket ~= '' and not vim.startswith(wezterm_socket, 'gui-sock-')
+
 if vim.env.SSH_TTY or vim.env.SSH_CONNECTION then
-  local function osc52_copy(lines, _)
-    vim.fn.chansend(vim.v.stderr, '\x1b]52;c;' .. vim.fn.system('base64', table.concat(lines, '\n')) .. '\x07')
-  end
-  local function local_paste()
-    return { vim.fn.split(vim.fn.getreg '', '\n'), vim.fn.getregtype '' }
-  end
   vim.g.clipboard = {
     name = 'OSC52',
     copy = { ['+'] = osc52_copy, ['*'] = osc52_copy },
     paste = { ['+'] = local_paste, ['*'] = local_paste },
+  }
+elseif in_wezterm_mux and vim.env.DISPLAY and vim.fn.executable 'xclip' == 1 then
+  -- A mux server's panes have this machine's desktop in their environment even when they are
+  -- viewed from another one. wl-copy and wl-paste need a focused window, so with the desktop
+  -- locked they wait forever and nvim hangs on `p`. xclip goes through XWayland and does not
+  -- (seen on GNOME, 2026-12-25). The desktop's clipboard is what every nvim here shares.
+  local TIMEOUT_MS = 1000 -- a healthy xclip answers in about 10 ms; past this the display is gone
+  local function copy(selection)
+    return function(lines, regtype)
+      osc52_copy(lines, regtype)
+      -- No stdout: xclip stays in the background to serve the text, and would hold the pipe open.
+      vim.system({ 'xclip', '-i', '-selection', selection }, { stdin = table.concat(lines, '\n'), stdout = false, stderr = false }):wait(TIMEOUT_MS)
+    end
+  end
+  local function paste(selection)
+    return function()
+      local got = vim.system({ 'xclip', '-o', '-selection', selection }):wait(TIMEOUT_MS)
+      return got.code == 0 and vim.split(got.stdout, '\n') or local_paste()
+    end
+  end
+  vim.g.clipboard = {
+    name = 'xclip + OSC52',
+    copy = { ['+'] = copy 'clipboard', ['*'] = copy 'primary' },
+    paste = { ['+'] = paste 'clipboard', ['*'] = paste 'primary' },
   }
 end
 
