@@ -134,9 +134,9 @@ or was skipped on a docs-only PR.
 | `shellcheck` | The whole tree lints clean; no secrets, credentials or home paths are tracked |
 | `engine` | deps.conf, make, linking, sections, plugins and `make status` behave |
 | `link only (…)` | The no-sudo, no-network path works and is idempotent, on Fedora 45, RHEL 9 and 10 |
-| `install (…)` | `make install bash` and `uv` complete on the same three |
+| `install (…)` | `make install bash`, `node` and `uv` complete on the same three |
 | `bash`, `uv` | The shell configs and `h`; uv's declaration |
-| `nvim (docs, servers under bun)` | The help matches the config; no node/npm/pip; every server completes an LSP handshake |
+| `nvim (docs, servers under bun)` | The help matches the config; node declared only in `[node]`, no npm/pip; every server completes an LSP handshake |
 | `neovim floor (…)` | Exactly one nvim, at or above 0.12, on RHEL 9 |
 | `bun audit (transitive advisories)` | No known advisories in the language-server tree |
 | `wezterm`, `theme (rust)`, `claude`, `git-autofetch` | Each pillar's own checks |
@@ -160,7 +160,7 @@ Please don't break these. Each is load-bearing:
   assume a runtime that `deps.conf` hasn't installed yet.
 - **The JS language servers must keep their `bun` cmd prefix.** Six servers are
   npm packages whose bin shims carry `#!/usr/bin/env node`. Running them as
-  `bun <path>` is the entire reason this repo never installs node. Lose that
+  `bun <path>` is the entire reason `[nvim]` needs no node. Lose that
   prefix and they break only on machines without node — the exact machine the
   design exists for. `nvim/tests/lsp_servers_spec.lua` asserts it, and
   `nvim/lsp-servers/verify.ts` proves it with a real LSP handshake.

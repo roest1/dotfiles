@@ -1187,6 +1187,20 @@ jobs:
       - name: The picker works on this bash
         run: ./tools/test-picker.sh
 
+      # Here for RHEL 9, the oldest glibc: nodejs.org's build has to run on it.
+      - name: Install the node section
+        run: make install node
+
+      - name: node is mise's, at the pin
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
+          # Outside the clone, whose own mise.toml would answer for a missing global version.
+          want=$(sed -n 's/^node = "\(.*\)"$/\1/p' mise.toml)
+          have=$(cd / && node --version)
+          echo "node: $(command -v node) $have, pinned $want"
+          [ -n "$want" ] && [ "$have" = "v$want" ]
+
       # dnf has a uv package, so a regression to pkg shows here. Provenance, not presence.
       - name: Install the uv section
         run: make install uv
@@ -1410,7 +1424,7 @@ jobs:
 
   # ── [nvim] ─────────────────────────────────────────────────────────────────
   # The help matches the config, and the servers run under bun: nothing may
-  # bring back node, npm, pip or a node shim.
+  # need node, or bring back npm, pip or a node shim.
   nvim:
     name: nvim (docs, servers under bun)
     needs: changes
@@ -1500,7 +1514,7 @@ jobs:
         with:
           bun-version: ${{ steps.bun.outputs.version }}
 
-      - name: deps.conf declares no node, npm or pip
+      - name: Only [node] declares node, and nothing declares npm or pip
         run: |
           fail=0
           source lib/manifest.sh
@@ -1508,13 +1522,17 @@ jobs:
           if manifest_lines tool | grep -qP '\tnpm\t'; then
             echo "npm provider reintroduced in deps.conf"; fail=1
           fi
-          # command column — node itself, and pip under any provider
-          while IFS=$'\t' read -r section _ cmd _; do
+          # command column. Node elsewhere would make that section need it; from
+          # another provider it would run without the pin.
+          while IFS=$'\t' read -r section provider cmd _; do
             case "$cmd" in
-              node|npm|npx|pip|pip3) echo "[$section] '$cmd' reintroduced"; fail=1 ;;
+              node)
+                [ "$section/$provider" = node/mise ] || {
+                  echo "[$section] declares node through '$provider'; only [node] may, through mise"; fail=1; } ;;
+              npm|npx|pip|pip3) echo "[$section] '$cmd' reintroduced"; fail=1 ;;
             esac
           done < <(manifest_lines tool)
-          [ $fail -eq 0 ] && echo "clean: no node, npm or pip in the manifest"
+          [ $fail -eq 0 ] && echo "clean: node only in [node], no npm or pip"
           exit $fail
 
       - name: No node shim anywhere in the repo

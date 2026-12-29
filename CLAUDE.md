@@ -18,6 +18,7 @@ installs. Docs for a pillar live next to its code; this file holds only what cro
 | --- | --- | --- |
 | `[bash]` | `~/.bashrc`, colors, commands (`h`), git and `gh` helpers, `~/.gitconfig`, the prompt | `ps1/` is [roest1/PS1](https://github.com/roest1/PS1) |
 | `[uv]` | Astral's self-updating uv and its config | "Providers" below |
+| `[node]` | Node.js for the JS projects on a machine, pinned through mise; no other section may need it | [`docs/decisions/bun.md`](docs/decisions/bun.md) |
 | `[nvim]` | the editor, its plugins and language servers | [`nvim/CLAUDE.md`](nvim/CLAUDE.md) |
 | `[wezterm]` | the terminal, Science Gothic Mono, the `mux` domain, what nvim needs to draw pictures in it | [`wezterm/CLAUDE.md`](wezterm/CLAUDE.md) |
 | `[theme]` | `theme`, a Rust TUI: roest1/theme-tui at `theme/tui` | [`theme/CLAUDE.md`](theme/CLAUDE.md) |
@@ -146,12 +147,12 @@ Python upgrade broke.
 - **`EDITOR` is set unconditionally to `nvim`**, before `~/.bash_local`. A `${EDITOR:-nvim}`
   default loses to Fedora's `/etc/profile.d/nano-default-editor.sh`. Overrides go in
   `~/.bash_local`.
-- **No node, npm or pip. Don't reintroduce them, and never add a `node` shim**: aliasing
+- **Nothing outside `[node]` may need node. No npm or pip, and never a `node` shim**: aliasing
   node to bun makes incompatibilities surface as errors blaming the wrong tool. JS tools run
-  under bun ([`nvim/CLAUDE.md`](nvim/CLAUDE.md)). CI rejects node/npm/pip in the manifest and
-  any shim. That is about this repo and nvim, not the machine: a project (Astro, Vite,
-  wrangler) runs on node, with bun as its package manager. Here it is `bun`, never `bunx`,
-  because what `bunx` fetches is in no lockfile
+  under bun ([`nvim/CLAUDE.md`](nvim/CLAUDE.md)). CI rejects node declared in any other
+  section, npm and pip in the manifest, and any shim. `[node]` is for the projects on a
+  machine (Astro, Vite, wrangler), which run on node, with bun as their package manager.
+  Here it is `bun`, never `bunx`, because what `bunx` fetches is in no lockfile
   ([`docs/decisions/bun.md`](docs/decisions/bun.md)).
 - **Terminal escapes go through `lib/sgr.sh` or `lib/tty.sh`, never raw.** SGR 6 and SGR 5
   are font carriers only inside WezTerm running this config; everywhere else they blink.

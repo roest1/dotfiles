@@ -127,7 +127,7 @@ return {
       --
       -- Off without node: mermaid-cli runs on node and not on bun
       -- (docs/decisions/bun.md and the [wezterm] block in deps.conf), and
-      -- node is machine state that this repo does not install. With it off, a
+      -- node is a section a machine may leave off, [node]. With it off, a
       -- Mermaid block is a code block, and no diagram shows an error for a
       -- runtime that is not there.
       diagrams = {

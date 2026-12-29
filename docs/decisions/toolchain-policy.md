@@ -15,8 +15,9 @@ tool?** There are three answers, tried in this order.
 2. **Upstream's, pinned (`mise`, recorded in `mise.toml` + `mise.lock`).** Only when a
    caller needs a version the distros don't reliably ship (nvim 0.12 against Ubuntu's
    0.9.5), or when no distro carries the tool at all (`qsv`, `stylua`,
-   `lua-language-server`). The result is the same version on every machine, with a
-   verified checksum.
+   `lua-language-server`), or when the distro's security fixes are measured to arrive weeks
+   late for a tool that runs a project's code (`node`, numbers in [`bun.md`](bun.md)). The
+   result is the same version on every machine, with a verified checksum.
 3. **Something else (`uv`, `cargo`, `manual`).** Only when neither of the above can
    do the job. Examples: uv's distro build has `self update` compiled out; `theme` is built from
    this tree; tree-sitter has to compile against RHEL 9's glibc 2.34.
@@ -65,7 +66,7 @@ of what each curl line would lose:
 
 mise is itself one curl install, so the trade is **one trusted installer in exchange
 for many, and the tools become data**. It stays small on purpose: the tier-2 tools
-above, and nothing the distro already serves.
+above, and nothing the distro already serves well.
 
 ## Applying a bump: pull, then `make install`
 
