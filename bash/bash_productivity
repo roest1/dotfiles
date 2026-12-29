@@ -231,8 +231,9 @@ ssh() {
 # ─── Process management ──────────────────────────────────────────────────────
 
 # ports: with no argument, the TCP ports programs here listen on, a row per program
-# and who can reach it. With a port, what is serving on it, TCP or UDP, and as which
-# user. Fails when nothing is.
+# and who can reach it. With -a, every port (including UDP) and one row per process
+# with its PID. With a port, what is serving on it (TCP or UDP), active connections,
+# user, service, PID, command and working directory. Fails when nothing is.
 #
 # ss, and not `lsof -i :443`, which matches that port at either end: with nothing
 # serving it, that listed every connection the browser had open and succeeded. lsof
@@ -243,43 +244,125 @@ ssh() {
 # and systemd puts the service's name in it. -e also adds `uid:N`, which it leaves out
 # for root's, in place of a user column.
 #
-# The list leaves UDP out: browsers and network discovery hold dozens of those sockets,
-# most of them on the same few ports.
+# The default list leaves UDP out: browsers and network discovery hold dozens of those
+# sockets, most of them on the same few ports.
 ports() {
-  if (( $# )); then _ports_on "$1"; else _ports_list; fi
+  case ${1:-} in
+    '') _ports_list 0 ;;
+    -a | --all) _ports_list 1 ;;
+    -*) printf 'ports: unknown option: %s (try: ports, ports -a, ports <port>)\n' "$1" >&2; return 2 ;;
+    *) _ports_on "$1" ;;
+  esac
 }
 
 _ports_on() {
-  local out line uid user
-  local -a col
+  local out line uid user proc pid cmd dir conns c addr_c i
+  local bold='' dim='' yellow='' cyan='' off=''
+  local w1=5 w2=5 w3=7 w4=5 w5=4 w6=7 w7=3 w8=3
+  local -a col r_proto r_state r_addr r_conns r_user r_svc r_pid r_dir r_cmd
   # Asked again without -e when it fails, for the reason: see _ports_service on 2>/dev/null.
   out=$(ss -Htulnpe "sport = :$1" 2>/dev/null) || ss -Htuln "sport = :$1" >/dev/null
   [[ -n $out ]] || return 1
-  printf '%-5s %-6s %-24s %-16s %-20s %s\n' PROTO STATE ADDRESS USER SERVICE PROCESS
+  conns=$(ss -Htn state established "sport = :$1" 2>/dev/null | wc -l)
+  conns=${conns// /}
+  if [[ -t 1 ]]; then
+    bold=$'\033[1m' dim=$'\033[38;5;240m' yellow=$'\033[33m' cyan=$'\033[36m' off=$'\033[0m'
+  fi
+
   while IFS= read -r line; do
     read -ra col <<<"$line"
     uid=0
     [[ $line =~ ' uid:'([0-9]+)' ' ]] && uid=${BASH_REMATCH[1]}
     user=$(getent passwd "$uid")
     user=${user%%:*}
+    user=${user:-$uid}
     _ports_service "$line" "$1"
-    printf '%-5s %-6s %-24s %-16s %-20s ' "${col[0]}" "${col[1]}" "${col[4]}" "${user:-$uid}" "$REPLY"
-    [[ $line =~ 'users:(('.*'))' ]] && printf '%s' "${BASH_REMATCH[0]}"
-    echo
+    proc=- pid=- cmd=- dir=-
+    if [[ $line =~ 'users:(("'([^\"]+)'",pid='([0-9]+) ]]; then
+      proc=${BASH_REMATCH[1]}
+      pid=${BASH_REMATCH[2]}
+    elif [[ $line =~ 'users:(("'([^\"]+)'"' ]]; then
+      proc=${BASH_REMATCH[1]}
+    fi
+    if [[ $pid != - ]]; then
+      if [[ -r /proc/$pid/cmdline ]]; then
+        cmd=$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)
+        cmd=${cmd% }
+      fi
+      if [[ -L /proc/$pid/cwd ]]; then
+        dir=$(readlink "/proc/$pid/cwd" 2>/dev/null) || dir=-
+        [[ -n $dir && -n ${HOME:-} ]] && dir=${dir/#"$HOME"/\~}
+      fi
+    fi
+    [[ -n $cmd && $cmd != - ]] || cmd=$proc
+    [[ -n $dir ]] || dir=-
+    c=-
+    [[ ${col[0]} == tcp ]] && c=$conns
+
+    r_proto+=("${col[0]}") r_state+=("${col[1]}") r_addr+=("${col[4]}")
+    r_conns+=("$c") r_user+=("$user") r_svc+=("$REPLY")
+    r_pid+=("$pid") r_dir+=("$dir") r_cmd+=("$cmd")
+    (( ${#col[0]} > w1 )) && w1=${#col[0]}
+    (( ${#col[1]} > w2 )) && w2=${#col[1]}
+    (( ${#col[4]} > w3 )) && w3=${#col[4]}
+    (( ${#c} > w4 )) && w4=${#c}
+    (( ${#user} > w5 )) && w5=${#user}
+    (( ${#REPLY} > w6 )) && w6=${#REPLY}
+    (( ${#pid} > w7 )) && w7=${#pid}
+    (( ${#dir} > w8 )) && w8=${#dir}
   done <<<"$out"
+
+  printf "%s%-${w1}s  %-${w2}s  %-${w3}s  %-${w4}s  %-${w5}s  %-${w6}s  %-${w7}s  %-${w8}s  %s%s\n" \
+    "$bold" PROTO STATE ADDRESS CONNS USER SERVICE PID DIR COMMAND "$off"
+  for (( i = 0; i < ${#r_proto[@]}; i++ )); do
+    case ${r_addr[i]} in
+      127.* | '[::1]:'* | '[::ffff:127.'*) addr_c=$dim ;;
+      0.0.0.0:* | '[::]:'* | '*:'*) addr_c=$yellow ;;
+      *) addr_c=$cyan ;;
+    esac
+    printf "%-${w1}s  %-${w2}s  %s%-${w3}s%s  " \
+      "${r_proto[i]}" "${r_state[i]}" "$addr_c" "${r_addr[i]}" "$off"
+    if [[ ${r_conns[i]} == - ]]; then printf "%s%-${w4}s%s  " "$dim" - "$off"
+    else printf "%-${w4}s  " "${r_conns[i]}"; fi
+    printf "%-${w5}s  " "${r_user[i]}"
+    if [[ ${r_svc[i]} == - ]]; then printf "%s%-${w6}s%s  " "$dim" - "$off"
+    else printf "%-${w6}s  " "${r_svc[i]}"; fi
+    if [[ ${r_pid[i]} == - ]]; then printf "%s%-${w7}s%s  " "$dim" - "$off"
+    else printf "%-${w7}s  " "${r_pid[i]}"; fi
+    if [[ ${r_dir[i]} == - ]]; then printf "%s%-${w8}s%s  " "$dim" - "$off"
+    else printf "%-${w8}s  " "${r_dir[i]}"; fi
+    if [[ ${r_cmd[i]} == - ]]; then printf "%s-%s\n" "$dim" "$off"
+    else printf "%s\n" "${r_cmd[i]}"; fi
+  done
 }
 
 _ports_list() {
-  local out line addr port reach key proc uid shown i w1=14 w2=7 w3=7
+  local all=${1:-0}
+  local out line proto addr port pentry reach key proc pid disp_proc uid shown i
+  local bold='' dim='' yellow='' cyan='' off='' reach_c
+  local w1=14 w2=7 w3=7 w4=3
   local -a col order keys nets
-  local -A iface seen list count users
+  local -A iface seen seen_pid pid_count list count users
   # Sorted by port, so a row's ports are in order and rows go by their lowest.
-  out=$(ss -Htlnpe 2>/dev/null | sed -E 's/^(([^ ]+ +){3}[^ ]*:)([0-9]+) /\3 &/' | sort -n) && [[ -n $out ]] || return 1
+  if (( all )); then
+    out=$(ss -Htulnpe 2>/dev/null | sed -E 's/^(([^ ]+ +){4}[^ ]*:)([0-9]+) /\3 &/' | sort -n)
+  else
+    out=$(ss -Htlnpe 2>/dev/null | sed -E 's/^(([^ ]+ +){3}[^ ]*:)([0-9]+) /\3 &/' | sort -n)
+  fi
+  [[ -n $out ]] || return 1
   while read -ra col; do iface[${col[3]%/*}]=${col[1]}; done < <(ip -o addr 2>/dev/null)
+  if [[ -t 1 ]]; then
+    bold=$'\033[1m' dim=$'\033[38;5;240m' yellow=$'\033[33m' cyan=$'\033[36m' off=$'\033[0m'
+  fi
 
   while IFS= read -r line; do
     read -ra col <<<"$line"
-    port=${col[0]} addr=${col[4]%:*}
+    port=${col[0]}
+    if (( all )); then
+      proto=${col[1]} addr=${col[5]%:*}
+    else
+      proto=tcp addr=${col[4]%:*}
+    fi
     addr=${addr#[} addr=${addr/]/}
     case $addr in
       127.* | ::1 | ::ffff:127.*) reach='this machine' ;;
@@ -289,8 +372,13 @@ _ports_list() {
     esac
     [[ $reach == 'any network' || $reach == 'this machine' || -n ${seen[$reach]:-} ]] || nets+=("$reach")
     seen[$reach]=1
-    proc=-
-    [[ $line =~ 'users:(("'([^\"]+)'"' ]] && proc=${BASH_REMATCH[1]}
+    proc=- pid=-
+    if [[ $line =~ 'users:(("'([^\"]+)'",pid='([0-9]+) ]]; then
+      proc=${BASH_REMATCH[1]}
+      pid=${BASH_REMATCH[2]}
+    elif [[ $line =~ 'users:(("'([^\"]+)'"' ]]; then
+      proc=${BASH_REMATCH[1]}
+    fi
     _ports_service "$line" "$port"
     # With no service to name, the user at least keeps strangers out of one row.
     if [[ $REPLY == - ]]; then
@@ -300,14 +388,26 @@ _ports_list() {
       REPLY=${users[$uid]%%:*}
       REPLY="(${REPLY:-$uid})"
     fi
-    key=$reach$'\t'$REPLY$'\t'$proc
+    pentry=$port
+    [[ $proto == udp ]] && pentry=$port/udp
+    if (( all )); then
+      key=$reach$'\t'$REPLY$'\t'$proc$'\t'$pid
+    else
+      key=$reach$'\t'$REPLY$'\t'$proc
+      if [[ $pid != - && -z ${seen_pid[$key$'\t'$pid]:-} ]]; then
+        seen_pid[$key$'\t'$pid]=1
+        pid_count[$key]=$(( ${pid_count[$key]:-0} + 1 ))
+      fi
+    fi
     # The same port on IPv4 and IPv6 is one port.
-    [[ -n ${seen[$key$'\t'$port]:-} ]] && continue
-    seen[$key$'\t'$port]=1
+    [[ -n ${seen[$key$'\t'$pentry]:-} ]] && continue
+    seen[$key$'\t'$pentry]=1
     [[ -n ${count[$key]:-} ]] || keys+=("$key")
     count[$key]=$(( ${count[$key]:-0} + 1 ))
-    # Four fit on a line. A program with more has mostly been given random ones.
-    (( count[$key] > 4 )) || list[$key]+=${list[$key]:+, }$port
+    # Four fit on a line in the short list. A program with more has mostly been given random ones.
+    if (( all || count[$key] <= 4 )); then
+      list[$key]+=${list[$key]:+, }$pentry
+    fi
   done <<<"$out"
 
   # Widest reach first: those are the ones worth a second look.
@@ -316,16 +416,45 @@ _ports_list() {
   done
   for key in "${order[@]}"; do
     IFS=$'\t' read -ra col <<<"$key"
+    disp_proc=${col[2]}
+    if (( ! all )) && [[ $disp_proc != - && ${pid_count[$key]:-0} -gt 1 ]]; then
+      disp_proc+=" (${pid_count[$key]})"
+    fi
     (( ${#col[0]} > w1 )) && w1=${#col[0]}
     (( ${#col[1]} > w2 )) && w2=${#col[1]}
-    (( ${#col[2]} > w3 )) && w3=${#col[2]}
+    (( ${#disp_proc} > w3 )) && w3=${#disp_proc}
+    (( all && ${#col[3]} > w4 )) && w4=${#col[3]}
   done
-  printf "%-${w1}s  %-${w2}s  %-${w3}s  %s\n" 'REACHABLE FROM' SERVICE PROCESS PORTS
+  if (( all )); then
+    printf "%s%-${w1}s  %-${w2}s  %-${w3}s  %-${w4}s  %s%s\n" \
+      "$bold" 'REACHABLE FROM' SERVICE PROCESS PID PORTS "$off"
+  else
+    printf "%s%-${w1}s  %-${w2}s  %-${w3}s  %s%s\n" \
+      "$bold" 'REACHABLE FROM' SERVICE PROCESS PORTS "$off"
+  fi
   for key in "${order[@]}"; do
     IFS=$'\t' read -ra col <<<"$key"
-    i=$(( count[$key] - 4 ))
-    (( i > 0 )) && list[$key]+=", +$i more"
-    printf "%-${w1}s  %-${w2}s  %-${w3}s  %s\n" "${col[@]}" "${list[$key]}"
+    case ${col[0]} in
+      'any network') reach_c=$yellow ;;
+      'this machine') reach_c=$dim ;;
+      *) reach_c=$cyan ;;
+    esac
+    disp_proc=${col[2]}
+    if (( ! all )) && [[ $disp_proc != - && ${pid_count[$key]:-0} -gt 1 ]]; then
+      disp_proc+=" (${pid_count[$key]})"
+    fi
+    if (( ! all )); then
+      i=$(( count[$key] - 4 ))
+      (( i > 0 )) && list[$key]+=", +$i more"
+    fi
+    printf "%s%-${w1}s%s  %-${w2}s  " "$reach_c" "${col[0]}" "$off" "${col[1]}"
+    if [[ $disp_proc == - ]]; then printf "%s%-${w3}s%s  " "$dim" - "$off"
+    else printf "%-${w3}s  " "$disp_proc"; fi
+    if (( all )); then
+      if [[ ${col[3]} == - ]]; then printf "%s%-${w4}s%s  " "$dim" - "$off"
+      else printf "%-${w4}s  " "${col[3]}"; fi
+    fi
+    printf "%s\n" "${list[$key]}"
   done
 }
 
@@ -352,7 +481,27 @@ _ports_service() {
   [[ -n $unit ]] || return 0
   unit=${unit%.*}
   # systemd writes a - inside a name as \x2d.
-  REPLY=${unit//'\x2d'/-}
+  unit=${unit//'\x2d'/-}
+  # Strip UUID or long hex hash suffixes (vte-spawn-<uuid>, libpod-<hash>, docker-<hash>).
+  if [[ $unit =~ ^(.+)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+    unit=${BASH_REMATCH[1]}
+  elif [[ $unit =~ ^(.+)-[0-9a-f]{12,}$ ]]; then
+    unit=${BASH_REMATCH[1]}
+  fi
+  # Shorten systemd desktop app units: app-gnome-org.wezfurlong.wezterm-1579826 -> wezterm,
+  # app-dev.lizardbyte.app.Sunshine -> Sunshine.
+  if [[ $unit == app-* ]]; then
+    unit=${unit#app-}
+    unit=${unit#gnome-}
+    unit=${unit#flatpak-}
+    unit=${unit#kde-}
+    [[ $unit =~ ^dbus-[^-]+-(.+)$ ]] && unit=${BASH_REMATCH[1]}
+    unit=${unit%%@*}
+    [[ $unit =~ ^(.+)-([0-9]+|[0-9a-f]{6,})$ ]] && unit=${BASH_REMATCH[1]}
+    [[ $unit == *.* ]] && unit=${unit##*.}
+  fi
+  (( ${#unit} > 20 )) && unit=${unit:0:17}...
+  REPLY=$unit
 }
 
 # killport: kill whatever is LISTENING on a port.
@@ -1178,7 +1327,7 @@ h() {
     tasks              What is slow right now, and every program by its app
 
   Utilities
-    ports [num]        Ports programs listen on, or what is on this one
+    ports [-a | num]   Ports programs listen on, or what is on this one
     killport <num>     Kill the process listening on this port
     tz <time> <place>  A time in another zone (tz now: your usual zones)
     pw [text]          Pick a password, copy it for one paste          [fzf]
@@ -1530,16 +1679,20 @@ HELP
 ports — see what is listening, and who can reach it
 
   ports             Every TCP port a program here listens on, a row per program
-  ports 3000        What is serving on port 3000, TCP or UDP, and as which user
+  ports -a          Every port (including UDP), one row per process with its PID
+  ports 3000        What is serving on port 3000, TCP or UDP, with connections,
+                    PID, working directory and command
 
   REACHABLE FROM is the address the program listens on:
     any network     every network this machine is on, unless a firewall blocks it
     tailscale0      (or another interface) that network only
     this machine    nothing outside can connect to it
 
-  PROCESS shows only for your own programs. SERVICE shows for all of them, or
-  (the user) when a program is in no service or the system does not tell.
-  A program with more than four ports shows the first four.
+  PROCESS, PID, DIR and COMMAND show only for your own programs. Multiple
+  processes of the same program show as name (N) in the short list; use
+  ports -a to split them. SERVICE shows for all of them, or (the user) when
+  a program is in no service or the system does not tell.
+  A program with more than four ports shows the first four unless -a is given.
   Fails when nothing is serving there.
 HELP
       ;;

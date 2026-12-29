@@ -125,12 +125,17 @@ time.sleep(60)
 PY
 wait_for() { local i; for (( i = 0; i < 100; i++ )); do [[ -s "$1" ]] && return; sleep 0.05; done; echo "test-bash: $1 never came up" >&2; exit 1; }
 
-python3 "$TMP/listen.py" "$TMP/port" & SERVER=$!; PIDS+=("$SERVER"); wait_for "$TMP/port"
+(cd "$TMP" && exec python3 "$TMP/listen.py" "$TMP/port") & SERVER=$!; PIDS+=("$SERVER"); wait_for "$TMP/port"
 PORT="$(cat "$TMP/port")"
 python3 "$TMP/connect.py" "$TMP/client" "$PORT" & CLIENT=$!; PIDS+=("$CLIENT"); wait_for "$TMP/client"
 
 run "$TMP" "ports $PORT"
 has "ports shows the listener" "$OUT" "$PORT"
+has "ports <num> shows PID" "$OUT" " $SERVER "
+has "ports <num> shows command line" "$OUT" "listen.py"
+has "ports <num> shows working directory" "$OUT" "$TMP"
+has "ports <num> shows established connection count" "$OUT" "127.0.0.1:$PORT  1 "
+hasnt "ports <num> does not print raw ss users:((" "$OUT" "users:(("
 # A prefix of a listening port is another port. The kernel picks five digits here.
 run "$TMP" "ports ${PORT%?}"
 hasnt "ports does not match a longer port" "$OUT" "$PORT"
@@ -154,6 +159,7 @@ python3 "$TMP/udp.py" "$TMP/udp" & PIDS+=("$!"); wait_for "$TMP/udp"
 run "$TMP" "ports $(cat "$TMP/udp")"
 has "ports shows a UDP server" "$OUT" python3
 has "and who runs it" "$OUT" " $(id -un) "
+has "UDP has - for CONNS" "$OUT" "UNCONN  127.0.0.1:$(cat "$TMP/udp")  - "
 
 # The list, from a made-up machine: the real one's ports are not known here.
 cat >"$TMP/ss" <<'SS'
@@ -183,8 +189,78 @@ vpn0            vpn      -        8443
 this machine    cups     -        631
 this machine    page     -        4100
 this machine    my-app   node     9001, 9002, 9003, 9004, +1 more"
+hasnt "ports emits no ANSI color when not a terminal" "$OUT" $'\033['
 run "$TMP" "ss() { :; }; ports"
 fails "and fails when nothing is listening"
+run "$TMP" "ports --bogus"
+is "ports rejects unknown flags with exit 2" "$RC" 2
+
+# Multiple processes in one service, long/app/container service names, and ports -a (UDP + PIDs + all ports).
+cat >"$TMP/ss-extra" <<'SS'
+LISTEN 0 128 127.0.0.1:18081 0.0.0.0:* users:(("python3",pid=201,fd=3)) uid:1000 ino:21 sk:21 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/agent\x2dtui.service <->
+LISTEN 0 128 127.0.0.1:18082 0.0.0.0:* users:(("python3",pid=202,fd=3)) uid:1000 ino:22 sk:22 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/agent\x2dtui.service <->
+LISTEN 0 128 127.0.0.1:3001 0.0.0.0:* users:(("wezterm",pid=301,fd=4)) uid:1000 ino:23 sk:23 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-org.wezfurlong.wezterm-1579826.scope <->
+LISTEN 0 128 127.0.0.1:47989 0.0.0.0:* users:(("sunshine",pid=302,fd=4)) uid:1000 ino:24 sk:24 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/app-dev.lizardbyte.app.Sunshine.service <->
+LISTEN 0 128 127.0.0.1:5001 0.0.0.0:* users:(("bash",pid=303,fd=4)) uid:1000 ino:25 sk:25 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/vte-spawn-12345678-1234-5678-9abc-1234567890ab.scope <->
+LISTEN 0 128 127.0.0.1:5002 0.0.0.0:* ino:26 sk:26 cgroup:/machine.slice/libpod-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.scope <->
+LISTEN 0 128 127.0.0.1:5003 0.0.0.0:* ino:27 sk:27 cgroup:/system.slice/very-long-custom-daemon-name-here.service <->
+SS
+run "$TMP" "ss() { cat '$TMP/ss-extra'; }; ip() { :; }; ports"
+is "ports shortens app/vte/libpod/long service names and counts multi-PID processes" "$OUT" "\
+REACHABLE FROM  SERVICE               PROCESS      PORTS
+this machine    wezterm               wezterm      3001
+this machine    vte-spawn             bash         5001
+this machine    libpod                -            5002
+this machine    very-long-custom-...  -            5003
+this machine    agent-tui             python3 (2)  18081, 18082
+this machine    Sunshine              sunshine     47989"
+
+cat >"$TMP/ss-all" <<'SS'
+udp UNCONN 0 0 0.0.0.0:5353 0.0.0.0:* uid:70 ino:30 sk:30 cgroup:/system.slice/avahi.service <->
+udp UNCONN 0 0 [::]:5353 [::]:* uid:70 ino:31 sk:31 cgroup:/system.slice/avahi.service <->
+tcp LISTEN 0 128 127.0.0.1:9001 0.0.0.0:* users:(("node",pid=9,fd=1)) uid:1000 ino:8 sk:8 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/my\x2dapp.service <->
+tcp LISTEN 0 128 127.0.0.1:9002 0.0.0.0:* users:(("node",pid=9,fd=2)) uid:1000 ino:9 sk:9 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/my\x2dapp.service <->
+tcp LISTEN 0 128 127.0.0.1:9003 0.0.0.0:* users:(("node",pid=9,fd=3)) uid:1000 ino:10 sk:10 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/my\x2dapp.service <->
+tcp LISTEN 0 128 127.0.0.1:9004 0.0.0.0:* users:(("node",pid=9,fd=4)) uid:1000 ino:11 sk:11 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/my\x2dapp.service <->
+tcp LISTEN 0 128 127.0.0.1:9005 0.0.0.0:* users:(("node",pid=9,fd=5)) uid:1000 ino:7 sk:7 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/my\x2dapp.service <->
+tcp LISTEN 0 128 127.0.0.1:18081 0.0.0.0:* users:(("python3",pid=201,fd=3)) uid:1000 ino:21 sk:21 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/agent\x2dtui.service <->
+tcp LISTEN 0 128 127.0.0.1:18082 0.0.0.0:* users:(("python3",pid=202,fd=3)) uid:1000 ino:22 sk:22 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/agent\x2dtui.service <->
+SS
+run "$TMP" "ss() { cat '$TMP/ss-all'; }; ip() { :; }; ports -a"
+is "ports -a shows UDP, PIDs, split processes and every port" "$OUT" "\
+REACHABLE FROM  SERVICE    PROCESS  PID  PORTS
+any network     avahi      -        -    5353/udp
+this machine    my-app     node     9    9001, 9002, 9003, 9004, 9005
+this machine    agent-tui  python3  201  18081
+this machine    agent-tui  python3  202  18082"
+
+# Color on a TTY: yellow for any network, cyan for one interface, dim for this machine; never red or green.
+TTY_OUT=$(ROOT="$ROOT" FAKE="$FAKE" python3 -c '
+import os, pty, select, subprocess
+m, s = pty.openpty()
+root, fake = os.environ["ROOT"], os.environ["FAKE"]
+cmd = f"source \"{root}/bash/bash_productivity\"; {fake}; ports"
+p = subprocess.Popen(["bash", "-c", cmd], stdin=s, stdout=s, stderr=s, close_fds=True)
+os.close(s)
+out = bytearray()
+while True:
+    r, _, _ = select.select([m], [], [], 2)
+    if not r: break
+    try:
+        chunk = os.read(m, 4096)
+        if not chunk: break
+        out.extend(chunk)
+    except OSError:
+        break
+p.wait()
+os.close(m)
+print(out.decode("utf-8", "replace"), end="")
+' 2>/dev/null)
+has "TTY output colors any network yellow" "$TTY_OUT" $'\033[33many network'
+has "TTY output colors an interface cyan" "$TTY_OUT" $'\033[36mlan0'
+has "TTY output colors this machine dim" "$TTY_OUT" $'\033[38;5;240mthis machine'
+hasnt "TTY output never uses red" "$TTY_OUT" $'\033[31m'
+hasnt "TTY output never uses green" "$TTY_OUT" $'\033[32m'
 
 # ── extract ──────────────────────────────────────────────────────────────────
 echo "extract"
