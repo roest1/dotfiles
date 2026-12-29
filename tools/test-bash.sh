@@ -209,8 +209,8 @@ run "$TMP" "ss() { cat '$TMP/ss-extra'; }; ip() { :; }; ports"
 is "ports shortens app/vte/libpod/long service names and counts multi-PID processes" "$OUT" "\
 REACHABLE FROM  SERVICE               PROCESS      PORTS
 this machine    wezterm               wezterm      3001
-this machine    vte-spawn             bash         5001
-this machine    libpod                -            5002
+this machine    vte-spawn-12345678    bash         5001
+this machine    libpod-01234567       -            5002
 this machine    very-long-custom-...  -            5003
 this machine    agent-tui             python3 (2)  18081, 18082
 this machine    Sunshine              sunshine     47989"
@@ -234,33 +234,101 @@ this machine    my-app     node     9    9001, 9002, 9003, 9004, 9005
 this machine    agent-tui  python3  201  18081
 this machine    agent-tui  python3  202  18082"
 
+# Names that shorten alike, and a socket shared by a server and its worker.
+cat >"$TMP/ss-alike" <<'SS'
+LISTEN 0 128 127.0.0.1:5001 0.0.0.0:* ino:1 sk:1 cgroup:/machine.slice/libpod-conmon-0123456789abcdef0123456789abcdef.scope <->
+LISTEN 0 128 127.0.0.1:5002 0.0.0.0:* ino:2 sk:2 cgroup:/machine.slice/libpod-conmon-fedcba9876543210fedcba9876543210.scope <->
+LISTEN 0 128 127.0.0.1:5003 0.0.0.0:* ino:3 sk:3 cgroup:/system.slice/acme-billing-worker-east.service <->
+LISTEN 0 128 127.0.0.1:5004 0.0.0.0:* ino:4 sk:4 cgroup:/system.slice/acme-billing-worker-west.service <->
+LISTEN 0 128 127.0.0.1:8000 0.0.0.0:* users:(("serve",pid=11,fd=3),("serve",pid=12,fd=3)) uid:1000 ino:5 sk:5 cgroup:/system.slice/web.service <->
+LISTEN 0 128 127.0.0.1:8001 0.0.0.0:* users:(("a]b",pid=13,fd=3)) uid:1000 ino:6 sk:6 cgroup:/system.slice/web.service <->
+SS
+run "$TMP" "ss() { cat '$TMP/ss-alike'; }; ip() { :; }; ports"
+is "ports keeps services apart whose short names match, and takes any process name" "$OUT" "\
+REACHABLE FROM  SERVICE                 PROCESS    PORTS
+this machine    libpod-conmon-01234567  -          5001
+this machine    libpod-conmon-fedcba98  -          5002
+this machine    acme-billing-work...    -          5003
+this machine    acme-billing-work...    -          5004
+this machine    web                     serve (2)  8000
+this machine    web                     a]b        8001"
+
+cat >"$TMP/ss-wide" <<'SS'
+udp UNCONN 0 0 224.0.0.251:5353 0.0.0.0:* users:(("web",pid=21,fd=3)) uid:1000 ino:1 sk:1 cgroup:/system.slice/acme-billing-worker-east.service <->
+udp UNCONN 0 0 [ff02::c]%lan0:3702 [::]:* users:(("web",pid=21,fd=4)) uid:1000 ino:2 sk:2 cgroup:/system.slice/acme-billing-worker-east.service <->
+tcp LISTEN 0 128 127.0.0.1:8000 0.0.0.0:* users:(("serve",pid=11,fd=3),("serve",pid=12,fd=3)) uid:1000 ino:3 sk:3 cgroup:/system.slice/web.service <->
+SS
+run "$TMP" "ss() { cat '$TMP/ss-wide'; }; ip() { :; }; ports -a"
+is "ports -a names multicast, whole services, and each process on a shared socket" "$OUT" "\
+REACHABLE FROM  SERVICE                   PROCESS  PID  PORTS
+multicast       acme-billing-worker-east  web      21   3702/udp, 5353/udp
+this machine    web                       serve    11   8000
+this machine    web                       serve    12   8000"
+run "$TMP" "ports -a 3000"
+is "ports -a with a port is a usage error, not the whole list" "$RC" 2
+
+# Connections go to the listener on their own address, or to the wildcard of their family.
+cat >"$TMP/ss-conns" <<'SS'
+0 0 127.0.0.1:8000 127.0.0.1:50001
+0 0 127.0.0.1:8000 127.0.0.1:50002
+0 0 10.9.8.7%lan0:8000 10.9.8.9:50003
+0 0 10.1.1.1:8000 10.1.1.2:50004
+0 0 [fd00::1]:8000 [fd00::2]:50005
+SS
+cat >"$TMP/ss-8000" <<'SS'
+tcp LISTEN 0 128 127.0.0.1:8000 0.0.0.0:* ino:1 sk:1 cgroup:/system.slice/acme-billing-worker-east.service <->
+tcp LISTEN 0 128 10.9.8.7:8000 0.0.0.0:* ino:2 sk:2 cgroup:/system.slice/b.service <->
+tcp LISTEN 0 128 0.0.0.0:8000 0.0.0.0:* ino:3 sk:3 cgroup:/system.slice/c.service <->
+tcp LISTEN 0 128 [::]:8000 [::]:* ino:4 sk:4 cgroup:/system.slice/d.service <->
+tcp LISTEN 0 128 127.0.0.2:8000 0.0.0.0:* ino:5 sk:5 cgroup:/system.slice/e.service <->
+SS
+run "$TMP" "ss() { case \"\$*\" in *established*) cat '$TMP/ss-conns' ;; *) cat '$TMP/ss-8000' ;; esac; }; ports 8000 | awk '{ print \$3, \$4, \$6 }'"
+is "ports <num> counts connections per address, and names the whole service" "$OUT" "\
+ADDRESS CONNS SERVICE
+127.0.0.1:8000 2 acme-billing-worker-east
+10.9.8.7:8000 1 b
+0.0.0.0:8000 1 c
+[::]:8000 1 d
+127.0.0.2:8000 0 e"
+
+# A real process: its command is a script of several lines, its folder only starts like $HOME.
+mkdir -p "$HOME-too"
+(cd "$HOME-too" && exec python3 -c 'import socket, sys, time
+s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen()
+open(sys.argv[1], "w").write(str(s.getsockname()[1]) + "\n")
+time.sleep(60)' "$TMP/multi") & PIDS+=("$!"); wait_for "$TMP/multi"
+run "$TMP" "ports $(cat "$TMP/multi")"
+is "ports <num> keeps a multi-line command on one line" "$(wc -l <<<"$OUT")" 2
+has "and shows a folder beside \$HOME whole" "$OUT" " $HOME-too "
+
 # Color on a TTY: yellow for any network, cyan for one interface, dim for this machine; never red or green.
-TTY_OUT=$(ROOT="$ROOT" FAKE="$FAKE" python3 -c '
-import os, pty, select, subprocess
-m, s = pty.openpty()
-root, fake = os.environ["ROOT"], os.environ["FAKE"]
-cmd = f"source \"{root}/bash/bash_productivity\"; {fake}; ports"
-p = subprocess.Popen(["bash", "-c", cmd], stdin=s, stdout=s, stderr=s, close_fds=True)
-os.close(s)
-out = bytearray()
+# From $TMP, as `run` does: in the repo its mise.toml makes a mise shim download the tool.
+# Only from the header down is ports' own.
+tty_ports() {
+  (cd "$TMP" && env -u NO_COLOR TERM=xterm-256color DOTFILES_ROOT="$ROOT" "$@" \
+    CMD="source '$ROOT/bash/bash_productivity'; $FAKE; ports" python3 -c '
+import os, pty
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", "-c", os.environ["CMD"]])
+out = b""
 while True:
-    r, _, _ = select.select([m], [], [], 2)
-    if not r: break
-    try:
-        chunk = os.read(m, 4096)
-        if not chunk: break
-        out.extend(chunk)
-    except OSError:
-        break
-p.wait()
-os.close(m)
-print(out.decode("utf-8", "replace"), end="")
-' 2>/dev/null)
+    try: chunk = os.read(fd, 4096)
+    except OSError: break
+    if not chunk: break
+    out += chunk
+os.waitpid(pid, 0)
+print(out.decode("utf-8", "replace"), end="")') | sed -n '/REACHABLE FROM/,$p'
+}
+TTY_OUT=$(tty_ports)
 has "TTY output colors any network yellow" "$TTY_OUT" $'\033[33many network'
 has "TTY output colors an interface cyan" "$TTY_OUT" $'\033[36mlan0'
-has "TTY output colors this machine dim" "$TTY_OUT" $'\033[38;5;240mthis machine'
+has "TTY output colors this machine dim" "$TTY_OUT" $'\033[38;5;242mthis machine'
 hasnt "TTY output never uses red" "$TTY_OUT" $'\033[31m'
 hasnt "TTY output never uses green" "$TTY_OUT" $'\033[32m'
+TTY_OUT=$(tty_ports NO_COLOR=1)
+has "with NO_COLOR a terminal still gets the list" "$TTY_OUT" "any network"
+hasnt "and no color" "$TTY_OUT" $'\033['
 
 # ── extract ──────────────────────────────────────────────────────────────────
 echo "extract"
