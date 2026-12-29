@@ -207,8 +207,8 @@ provider_satisfies() {
     # exactly what it was added for: declaring `manual` is what stops
     # `make status` flagging a correct state as drift.
     #
-    # Without this, [tui]'s `manual cargo` and `manual theme` sat in the drift
-    # count permanently. Both are built by tui/deps.sh with
+    # Without this, [theme]'s `manual cargo` and `manual theme` sat in the drift
+    # count permanently. Both are built by theme/deps.sh with
     # `cargo install --path`, which lands them in ~/.cargo/bin, which
     # provider_of correctly reports as "cargo" -- a true answer the declaration
     # was never disagreeing with.
@@ -311,13 +311,15 @@ mise_pin_bypassed() {
 
 # crate_source_drift <section> <cmd>
 #
-# For a binary this repo builds from its own tree (<section>/<cmd>/Cargo.toml),
-# the folder cargo built it from when that is some other folder, else nothing.
+# For a binary this repo builds from its own tree (the crate called <cmd> in a
+# folder of <section>/), the folder cargo built it from when that is some other folder, else nothing.
 # A build from a separate clone runs whatever that clone had checked out, not
 # the commit the submodule pins.
 crate_source_drift() {
-  local want="$MANIFEST_ROOT/$1/$2" from
-  [[ -f "$want/Cargo.toml" ]] && command -v cargo >/dev/null 2>&1 || return 0
+  local want from
+  want="$(grep -lxF "name = \"$2\"" "$MANIFEST_ROOT/$1"/*/Cargo.toml 2>/dev/null | head -n 1)"
+  [[ -n "$want" ]] && command -v cargo >/dev/null 2>&1 || return 0
+  want="${want%/Cargo.toml}"
   from="$(cargo install --list 2>/dev/null \
     | awk -v c="$2" '/^[^ ]/ { src = $0 } $0 == "    " c { print src; exit }')"
   # "name v0.1.0 (/path):"; a crates.io install has no path.
@@ -534,7 +536,7 @@ status_dnf() {
 #               prints the carrier (only in `make status wezterm` and VERBOSE=1,
 #               where there is room for it) and this counts nothing for it.
 #
-# Belongs to [wezterm] rather than [tui] because the subject is wezterm's font
+# Belongs to [wezterm] rather than [theme] because the subject is wezterm's font
 # lanes; `theme` is only the implementation that answers, the same way bash calls
 # into the picker rather than carrying a second copy of "measure a font".
 status_fonts() {
@@ -557,10 +559,10 @@ status_fonts() {
 
   status_fonts_resolution "$dir"
 
-  # `theme` belongs to [tui], which is a section a machine may legitimately not
+  # `theme` belongs to [theme], which is a section a machine may legitimately not
   # have selected. Absent is reported, never counted: an opt-out is not drift.
   if ! command -v theme >/dev/null 2>&1; then
-    _st_line "$MARK_NA" "font lanes not checked — \`theme\` is not installed (make install tui)"
+    _st_line "$MARK_NA" "font lanes not checked — \`theme\` is not installed (make install theme)"
   elif theme show >/dev/null 2>&1; then
     _st_line "$MARK_OK" "every font lane names a family this machine has"
   else

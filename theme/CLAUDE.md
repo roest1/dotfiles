@@ -1,7 +1,7 @@
-# CLAUDE.md — `tui/`
+# CLAUDE.md — `theme/`
 
 `theme` ([roest1/theme-tui](https://github.com/roest1/theme-tui)), pinned here as a submodule at
-`tui/theme`. It is built on [roest1/tui-core](https://github.com/roest1/tui-core) (the framework),
+`theme/tui`. It is built on [roest1/tui-core](https://github.com/roest1/tui-core) (the framework),
 a Cargo git dependency, and its notes are in its own `CLAUDE.md`.
 
 The other TUIs on tui-core, `github`, `services` and `tasks`, are plugins: they use nothing from
@@ -11,7 +11,9 @@ this repo, and `theme` writes the file nvim and wezterm read
 
 This directory holds no crate of its own: only `deps.sh`, which installs `theme` from its path.
 
-`dots`, a console over the Makefile's targets and the sections, was the third until
+The submodule is one folder down because `theme/deps.sh` belongs to this repo.
+
+`dots`, a console over the Makefile's targets and the sections, was here until
 2026-12-15. It was deleted because it was never used: `make help` lists the targets, and a
 section is switched in `make config` (`lib/picker.sh`, which is bash because it runs before
 this section is built).
@@ -33,10 +35,10 @@ pins that.
 ## Things not to undo
 
 - **cargo is required, and this section does not apologise for it.**
-  `tui/deps.sh` used to warn and return 0 when Rust was absent, so `make
+  `theme/deps.sh` used to warn and return 0 when Rust was absent, so `make
   install` finished green and left the picker missing — the silently-dead
   install `[nvim]` already learned from. It now fails loudly, because not
-  wanting Rust finally has a real place to live: comment `tui` out of
+  wanting Rust finally has a real place to live: comment `theme` out of
   `~/.config/dotfiles/sections`. An opt-out that survives a pull is worth more
   than a skip that pretends the install worked. `ensure_cargo` (lib/pkg.sh)
   installs rustup if it has to; CI asserts there is no second copy of that
@@ -49,12 +51,12 @@ pins that.
 - **`deps.conf` says `manual`, not `cargo`.** The cargo provider installs by
   crate NAME from crates.io, and `theme` is a name someone else owns there — it
   would install a stranger's crate and report success. The install is
-  `cargo install --path` in `tui/deps.sh`. CI asserts both halves.
+  `cargo install --path` in `theme/deps.sh`. CI asserts both halves.
 - **A crate is built once per commit, and its `target/` is deleted.** cargo never cleans
   it, and two crates held 1.2 GB for 7 MB of programs. The two halves need each other:
   without the skip, deleting it would compile everything on every `make install`. A tree
-  with edits keeps its `target/`. How `tui/deps.sh` knows what is built is in its comment;
-  `tools/test-tui.sh` pins it.
+  with edits keeps its `target/`. How `theme/deps.sh` knows what is built is in its comment;
+  `tools/test-theme.sh` pins it.
 - **No bash function may be named after a binary here.** A shell function wins
   over PATH, so a `font()` in `bash_productivity` would silently reinstate the
   picker this replaced. CI asserts it.
@@ -63,9 +65,8 @@ pins that.
 
 1. A new repo on tui-core. If it works without this one, make it a plugin: a `deps.conf`, and
    an `app/deps.sh` that calls `cargo_install_clone`. roest1/tasks-tui is one to copy.
-2. If this repo's own config needs it, pin it as a submodule under `tui/` (the
-   `extract-component` skill has the steps), add it to `crates=(...)` in `tui/deps.sh`, and
-   give it a `tool manual <name>` line in `deps.conf`'s `[tui]`.
+2. If this repo's own config needs it, give it a section of its own, with the repo pinned as a
+   submodule in the section's folder (the `extract-component` skill has the steps).
 3. Do not add keys to `tui_core::nav` for one screen — `Action::Key(char)` is
    the escape hatch, and it exists so the shared table stays shared.
 4. Prefer a ROW over a key for anything a newcomer has to discover. `Flow::Push`

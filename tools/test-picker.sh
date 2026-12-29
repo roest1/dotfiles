@@ -409,20 +409,20 @@ for key in esc ctrl-c; do
 done
 
 # ── A first install ends by offering theme ───────────────────────────────────
-cp -r "$REPO" "$TMP/tui"; printf '\n# [tui] — screens.\n[tui]\n' >>"$TMP/tui/deps.conf"
+cp -r "$REPO" "$TMP/themed"; printf '\n# [theme] — fonts.\n[theme]\n' >>"$TMP/themed/deps.conf"
 themed() { # keys
   new_home; mkdir -p "$H/.local/bin"
   printf '#!/bin/sh\n: >"$HOME/themed"\n' >"$H/.local/bin/theme"; chmod +x "$H/.local/bin/theme"
-  press "$1" make --no-print-directory -C "$TMP/tui" install
+  press "$1" make --no-print-directory -C "$TMP/themed" install
 }
 themed "enter after:[Y/n] enter"
 is "a first install offers theme, and Enter opens it" "$(cd "$H" && ls -d themed)" "themed"
 themed "enter after:[Y/n] text:n enter"
 is "n does not" "$(ls "$H")" ""
 themed "down down down space enter"
-hasnt "with tui off it is not offered" "$OUT" "Pick fonts"
-printf '*\nalpha\nbeta\ngamma\ntui\n' >"$D/sections"
-press "" make --no-print-directory -C "$TMP/tui" install
+hasnt "with theme off it is not offered" "$OUT" "Pick fonts"
+printf '*\nalpha\nbeta\ngamma\ntheme\n' >"$D/sections"
+press "" make --no-print-directory -C "$TMP/themed" install
 hasnt "nor on a later install" "$OUT" "Pick fonts"
 
 # ── The real deps.conf describes every section, briefly ──────────────────────

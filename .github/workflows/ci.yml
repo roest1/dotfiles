@@ -560,8 +560,8 @@ jobs:
         run: ./tools/test-picker.sh
 
       # A skip that is wrong leaves an old program in place and says ✅.
-      - name: The tui section and a plugin's crate build once per commit
-        run: ./tools/test-tui.sh
+      - name: theme and a plugin's crate build once per commit
+        run: ./tools/test-theme.sh
 
       # A wrong "not here" silently stops a tool installing.
       - name: tool_applies_here suppresses only a server whose toolchain is absent
@@ -2070,8 +2070,8 @@ jobs:
           exit $fail
 
   # ── the Rust TUIs ──────────────────────────────────────────────────────────
-  tui:
-    name: tui (rust)
+  theme:
+    name: theme (rust)
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
@@ -2084,7 +2084,7 @@ jobs:
       # what dotfiles depends on: theme builds and passes its tests (its prompt
       # test reads ps1/ two levels up).
       - name: theme builds and passes its tests at the pinned commit
-        working-directory: tui/theme
+        working-directory: theme/tui
         run: cargo test --locked && cargo build --release --locked
       # theme-tui stands alone, so it spells the defaults itself (lanes.rs) and
       # cannot read them from here. Drifted, `theme` labels the wrong default,
@@ -2095,7 +2095,7 @@ jobs:
       - name: The theme defaults agree with the pinned theme-tui
         run: |
           fail=0
-          rs() { sed -nE "s/^pub const $1: &str = \"([^\"]+)\";/\1/p" tui/theme/src/lanes.rs; }
+          rs() { sed -nE "s/^pub const $1: &str = \"([^\"]+)\";/\1/p" theme/tui/src/lanes.rs; }
           lua() { sed -nE "s/^local $1 = '([^']+)'/\1/p" nvim/lua/external/theme.lua; }
           same() {
             if [ -n "$2" ] && [ "$2" = "$3" ]; then echo "ok: $1 is $2"
@@ -2117,7 +2117,7 @@ jobs:
           esc=$'\033['
           carrier=$'\033[6'   # SGR 6, the `make` output lane
           slow=$'\033[5m'     # SGR 5, the nvim editor lane
-          F=tui/theme/target/release/theme
+          F=theme/tui/target/release/theme
 
           # A pipe is the case CI itself creates.
           if "$F" show | grep -qF "$esc"; then
@@ -2153,10 +2153,10 @@ jobs:
           fi
           exit $fail
 
-      # A shell function wins over PATH, so one named after a [tui] binary
+      # A shell function wins over PATH, so one named after one of our TUIs
       # would quietly take its place. The fzf pickers these replaced were
       # functions of the same names.
-      - name: No bash function is named after a tui binary
+      - name: No bash function is named after a TUI
         run: |
           source lib/manifest.sh
           fail=0
@@ -2164,8 +2164,8 @@ jobs:
             if grep -nE "^[[:space:]]*(function[[:space:]]+)?${cmd}[[:space:]]*\(\)" bash/*; then
               echo "a bash function named '$cmd' would shadow the binary"; fail=1
             fi
-          done < <(manifest_lines tool tui; printf 'x\tx\t%s\n' github services tasks)  # the last three are plugins'
-          [ $fail -eq 0 ] && echo "ok: nothing in bash/ is named after a [tui] binary"
+          done < <(manifest_lines tool theme; printf 'x\tx\t%s\n' github services tasks)  # the last three are plugins'
+          [ $fail -eq 0 ] && echo "ok: nothing in bash/ is named after a TUI"
           exit $fail
 
       # ssh() gives back a terminal that a cut-off remote program left in its own
@@ -2276,27 +2276,27 @@ jobs:
           exit $fail
 
       # `theme` on crates.io is someone else's crate, and cargo installs by name.
-      - name: The tui section installs from a path, not from crates.io
+      - name: The theme section installs from a path, not from crates.io
         run: |
           source lib/manifest.sh
           fail=0
           while IFS=$'\t' read -r _section provider cmd _; do
-            [ "$provider" = manual ] || { echo "[tui] $cmd is '$provider'; must be manual"; fail=1; }
-          done < <(manifest_lines tool tui)
-          grep -q -- '--path' tui/deps.sh \
-            || { echo "tui/deps.sh does not install from a local path"; fail=1; }
+            [ "$provider" = manual ] || { echo "[theme] $cmd is '$provider'; must be manual"; fail=1; }
+          done < <(manifest_lines tool theme)
+          grep -q -- '--path' theme/deps.sh \
+            || { echo "theme/deps.sh does not install from a local path"; fail=1; }
           exit $fail
 
       # lib/pkg.sh is the only place that installs a tool, rustup included.
-      - name: The tui section bootstraps cargo through lib/pkg.sh
+      - name: The theme section bootstraps cargo through lib/pkg.sh
         run: |
           fail=0
           grep -q '^ensure_cargo()' lib/pkg.sh \
             || { echo "lib/pkg.sh lost ensure_cargo"; fail=1; }
-          grep -q 'ensure_cargo' tui/deps.sh \
-            || { echo "tui/deps.sh does not require cargo"; fail=1; }
-          if grep -q 'rustup.rs' tui/deps.sh; then
-            echo "tui/deps.sh has its own rustup bootstrap; use ensure_cargo"
+          grep -q 'ensure_cargo' theme/deps.sh \
+            || { echo "theme/deps.sh does not require cargo"; fail=1; }
+          if grep -q 'rustup.rs' theme/deps.sh; then
+            echo "theme/deps.sh has its own rustup bootstrap; use ensure_cargo"
             fail=1
           fi
           # rustup's installer appends to ~/.bash_profile, which is a symlink into
@@ -2304,8 +2304,8 @@ jobs:
           grep -q -- 'sh -s -- .*--no-modify-path' lib/pkg.sh \
             || { echo "ensure_cargo lets rustup's installer edit shell rc files"; fail=1; }
           source lib/manifest.sh
-          manifest_lines tool tui | cut -f3 | grep -qx cargo \
-            || { echo "[tui] does not declare cargo"; fail=1; }
+          manifest_lines tool theme | cut -f3 | grep -qx cargo \
+            || { echo "[theme] does not declare cargo"; fail=1; }
           exit $fail
 
   # ── [claude] ───────────────────────────────────────────────────────────────
@@ -2503,7 +2503,7 @@ jobs:
   ci-ok:
     name: ci ok
     if: always()
-    needs: [changes, shellcheck, workflows, engine, link-only, install, bash, uv, nvim, nvim-floor, audit, wezterm, tui, claude, git-autofetch]
+    needs: [changes, shellcheck, workflows, engine, link-only, install, bash, uv, nvim, nvim-floor, audit, wezterm, theme, claude, git-autofetch]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

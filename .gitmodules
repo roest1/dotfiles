@@ -5,5 +5,5 @@
 	path = wezterm/fonts
 	url = https://github.com/roest1/fonts.git
 [submodule "tui/font"]
-	path = tui/theme
+	path = theme/tui
 	url = https://github.com/roest1/theme-tui.git

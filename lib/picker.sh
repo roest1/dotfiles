@@ -15,7 +15,7 @@
 #   the cursor on it, Enter goes there instead. Esc and Ctrl-C stop the whole `make`.
 # - No terminal, no question: the files are completed as if this did not exist.
 # - In bash, although this repo's screens are Rust TUIs: those are built by
-#   [tui], in the install this runs before.
+#   [theme], in the install this runs before.
 #
 #   picker_install          ask if needed, clone new plugins, ask about those
 #   picker_link             ask if needed; no network
@@ -686,11 +686,11 @@ picker_config() {
   fi
 }
 
-# `theme` is built by [tui], so it can be offered only after the install.
+# `theme` is built by [theme], so it can be offered only after the install.
 picker_offer_theme() {
   local answer
   picker_terminal && command -v theme >/dev/null 2>&1 || return 0
-  [[ " $(manifest_enabled 2>/dev/null | tr '\n' ' ') " == *" tui "* ]] || return 0
+  [[ " $(manifest_enabled 2>/dev/null | tr '\n' ' ') " == *" theme "* ]] || return 0
   printf '\n  Pick fonts and colors now? This opens theme, which you can run any time. [Y/n] '
   IFS= read -r answer || { echo ""; return 0; }
   [[ "$answer" =~ ^[[:space:]]*([Yy]([Ee][Ss])?)?[[:space:]]*$ ]] || return 0

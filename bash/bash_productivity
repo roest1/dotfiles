@@ -984,7 +984,7 @@ respawn() {
 # ─── fonts ───────────────────────────────────────────────────────────────────
 #
 # Nothing here any more, and that is the point. Both halves are `theme`, the Rust
-# binary built from tui/theme and declared in deps.conf's [tui]:
+# binary built from theme/tui and declared in deps.conf's [theme]:
 #
 #   theme           the lane picker, fonts on one tab and colors on the other,
 #                   replacing an fzf picker that re-spawned a
@@ -1102,7 +1102,7 @@ h() {
     Ctrl+P v / h       Split where you are, side by side / top and bottom
     Ctrl+Shift+T       New tab on this machine, even from an ssh pane
     Ctrl+V             Paste a screenshot, over ssh too (Claude Code)
-    theme              Pick the font and colors for each lane      [tui]
+    theme              Pick the font and colors for each lane      [theme]
                        shell · nvim.ui · nvim.editor · claude
                        (theme show — also checks the lanes are live)
 

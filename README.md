@@ -55,7 +55,7 @@ Each section of `deps.conf` is one pillar. Install them all, or name the ones yo
 | `[uv]` | Astral's uv, kept self-updating, for Python tools |
 | `[nvim]` | Neovim config with language servers and formatters ([nvim/README.md](nvim/README.md)) |
 | `[wezterm]` | The terminal config, the Science Gothic Mono font, and ImageMagick and ffmpeg so Neovim can draw pictures in it |
-| `[tui]` | `theme`, a terminal app that picks fonts and colors per lane ([roest1/theme-tui](https://github.com/roest1/theme-tui)). The other terminal apps are [plugins](#plugins) |
+| `[theme]` | `theme`, a terminal app that picks fonts and colors per lane ([roest1/theme-tui](https://github.com/roest1/theme-tui)). The other terminal apps are [plugins](#plugins) |
 | `[claude]` | Claude Code (official installer) and its settings: deny rules for secrets, terminal status and session title hooks |
 | `[git-autofetch]` | Fetches and prunes this repo, its plugins and `~/github` every 20 minutes, never pulls or deletes a local branch, and tells each new shell when you are behind |
 | `[tailscale]` | Checks that [Tailscale](https://tailscale.com) is its own current package, running and connected, and prints the command for whatever is not. Never installs it or signs in |
@@ -70,7 +70,7 @@ change there reaches your machines only through a PR here.
 | --------- | ------- | ---------- |
 | [roest1/PS1](https://github.com/roest1/PS1) | `ps1/` | The bash prompt: one file, a two-line install |
 | [roest1/fonts](https://github.com/roest1/fonts) | `wezterm/fonts/` | Science Gothic Mono, and the catalogue the other fonts install from |
-| [roest1/theme-tui](https://github.com/roest1/theme-tui) | `tui/theme/` | `theme`: pick themes, fonts and icons |
+| [roest1/theme-tui](https://github.com/roest1/theme-tui) | `theme/tui/` | `theme`: pick themes, fonts and icons |
 
 The prompt's colors and icons are `PS1_COLOR_*` and `PS1_ICON_*` variables
 ([list](https://github.com/roest1/PS1#colors-and-icons)); here they go in
@@ -237,7 +237,7 @@ git/             gitconfig, plus GitHub setup notes
 uv/              [uv]
 nvim/            [nvim] — its own Makefile and README
 wezterm/         [wezterm] — config; fonts/ is roest1/fonts
-tui/             [tui] — theme/ is roest1/theme-tui
+theme/           [theme] — tui/ is roest1/theme-tui
 claude/          [claude]; the status line is roest1/claude-statusline
 git-autofetch/   [git-autofetch] — the script, its systemd units, the shell notice
 tailscale/       [tailscale] — the checks
