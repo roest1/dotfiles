@@ -18,7 +18,7 @@ tool?** There are three answers, tried in this order.
    `lua-language-server`). The result is the same version on every machine, with a
    verified checksum.
 3. **Something else (`uv`, `cargo`, `manual`).** Only when neither of the above can
-   do the job. Examples: uv's distro build has `self update` compiled out; `tui/` is built from
+   do the job. Examples: uv's distro build has `self update` compiled out; `theme` is built from
    this tree; tree-sitter has to compile against RHEL 9's glibc 2.34.
 
 A fallback after `||` must name the machine or condition that needs it, in a comment
@@ -102,7 +102,7 @@ What `make install` applies, by lane:
 | mise tools | yes, as above |
 | `nvim/lsp-servers` (bun) | yes, `bun install --frozen-lockfile` on every run |
 | `nvim/nvim-pack-lock.json` | yes, `make -C nvim sync` checks out the pinned commits |
-| `tui/` crates | yes, `cargo install --locked --path` |
+| `theme` | yes, `cargo install --locked --path` |
 | distro packages | no: tier 1, the distro's own upgrade (`dnf upgrade`) |
 | uv | no: `uv self update` |
 | uv tools (ruff, ty, sqruff) | yes, `uv tool install --reinstall` at `uv/tools.txt`'s pin |

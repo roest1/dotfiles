@@ -1,7 +1,7 @@
 # Components and plugins
 
-**Status:** in force since 2026-11-23. Six components so far: `ps1/`, `wezterm/fonts/`,
-`tui/theme/`, `tui/github/`, `tui/services/`, `tui/tasks/`.
+**Status:** in force since 2026-11-23. Three components: `ps1/`, `wezterm/fonts/`,
+`theme/tui/`.
 **Applies to:** `.gitmodules`, `lib/submodules.sh`, `lib/plugins.sh`, Dependabot.
 
 Code that is not in this tree reaches a machine one of two ways. They are not
@@ -14,17 +14,31 @@ interchangeable, and choosing the wrong one costs either the pin or the privacy.
 | Dependabot | `gitsubmodule` proposes bumps here daily | never sees it |
 | Listed in | `.gitmodules` and `deps.conf` link lines | `~/.config/dotfiles/plugins`, machine-local |
 | On every machine | yes, unless opted out | only where listed |
-| For | public pieces you want identical everywhere | private things that cannot be in a public tree |
+| For | public pieces this repo's own config relies on | private things, and public tools that work without this repo |
 
 **Default is everything on.** A component arrives on every machine. Opting out is per
 machine and never a tracked diff: comment the section out of `~/.config/dotfiles/sections`,
 or `git config submodule.<name>.update none`. An opt-in list would have to be rewritten
 on every new machine, which is the drift this repo exists to remove.
 
+## Which one: does this repo rely on it?
+
+- **Yes: a component.** bashrc loads the prompt, wezterm loads the font, and `theme` writes
+  the `theme.conf` that nvim and wezterm read. A version that does not fit breaks this repo,
+  so it is pinned and CI here tests it at the pin.
+- **No: a plugin.** `github`, `services` and `tasks` use nothing from here, and nothing here
+  uses them. Pinned, every merge there needed a second pull request here before
+  `make install` could deliver it. They were components until 2026-12-28.
+
+What a plugin costs: its own CI is the only check before a machine gets a merge, it cannot
+be held at a commit, and each machine has to list it.
+
+Rejected: keeping them pinned and waiting for Dependabot's daily bump, or bumping by hand.
+
 ## When to extract a component
 
 Extract when the piece has an audience or a cadence of its own. Someone could use it
-without these dotfiles (the prompt, a font, a TUI), or it releases on its own schedule.
+without these dotfiles (the prompt, a font), or it releases on its own schedule.
 
 Do not extract when:
 
@@ -64,7 +78,7 @@ In this repo, in one commit:
 
 ## A library shared by components is a Cargo dependency, not a submodule
 
-`roest1/tui-core` is used by theme-tui, github-tui, services-tui and tasks-tui. Each declares
+`roest1/tui-core` is used by theme-tui and by the plugins that are TUIs. Each declares
 `tui-core = { git = "https://github.com/roest1/tui-core", branch = "main" }`, identically,
 and each `Cargo.lock` pins the commit. Nested submodules would check it out twice, and
 Dependabot cannot bump a nested pin. Dependabot's cargo ecosystem bumps a git dependency's lock to its branch head.
@@ -72,7 +86,8 @@ Dependabot cannot bump a nested pin. Dependabot's cargo ecosystem bumps a git de
 ## What a plugin must have
 
 1. A git repo with `deps.conf` at its root, in this repo's format.
-2. Optionally `<section>/deps.sh`, run after that section's tools.
+2. Optionally `<section>/deps.sh`, run after that section's tools. One that installs the
+   plugin's own Rust program calls `cargo_install_clone` (`lib/pkg.sh`).
 3. Shell code only by linking a `*.bash` file into `~/.config/dotfiles/bashrc.d/`.
 4. No assumption beyond the core: the core must work with zero plugins, and a plugin
    must work over a core that has only what `deps.conf` here declares.

@@ -140,8 +140,13 @@ return {
       reveal = { cursor_line = false },
       -- A long line wraps between words, as a browser does, not mid-word.
       -- 'wrap' is nvim's default; it is here so a window that turned it off
-      -- still reads as a page. The plugin restores both when :Render ends.
-      window_options = { concealcursor = 'n', wrap = true, linebreak = true },
+      -- still reads as a page. The plugin restores them all when :Render ends.
+      --
+      -- 'scrolloff' is 10 in options.lua. Above 0, scrolling up sticks near a
+      -- wrapped table or a code block: it drags the cursor onto a line the
+      -- plugin hides, which nvim cannot scroll past (neovim/neovim#42077, open
+      -- on 2026-12-26). Remove it once that is fixed.
+      window_options = { concealcursor = 'n', wrap = true, linebreak = true, scrolloff = 0 },
       terminal = { graphics_protocol = graphics_protocol() },
       mods = {
         heading = {

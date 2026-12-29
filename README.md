@@ -55,7 +55,7 @@ Each section of `deps.conf` is one pillar. Install them all, or name the ones yo
 | `[uv]` | Astral's uv, kept self-updating, for Python tools |
 | `[nvim]` | Neovim config with language servers and formatters ([nvim/README.md](nvim/README.md)) |
 | `[wezterm]` | The terminal config, the Science Gothic Mono font, and ImageMagick and ffmpeg so Neovim can draw pictures in it |
-| `[tui]` | Terminal apps: `github` (the current repo on GitHub, live; [roest1/github-tui](https://github.com/roest1/github-tui)), `theme` (pick fonts and colors per lane; [roest1/theme-tui](https://github.com/roest1/theme-tui)), `services` (`systemctl` and `journalctl` on one screen; [roest1/services-tui](https://github.com/roest1/services-tui)), `tasks` (what is slow right now, and every program by its app; [roest1/tasks-tui](https://github.com/roest1/tasks-tui)) |
+| `[theme]` | `theme`, a terminal app that picks fonts and colors per lane ([roest1/theme-tui](https://github.com/roest1/theme-tui)). The other terminal apps are [plugins](#plugins) |
 | `[claude]` | Claude Code (official installer) and its settings: deny rules for secrets, terminal status and session title hooks |
 | `[git-autofetch]` | Fetches and prunes this repo, its plugins and `~/github` every 20 minutes, never pulls or deletes a local branch, and tells each new shell when you are behind |
 | `[tailscale]` | Checks that [Tailscale](https://tailscale.com) is its own current package, running and connected, and prints the command for whatever is not. Never installs it or signs in |
@@ -70,10 +70,7 @@ change there reaches your machines only through a PR here.
 | --------- | ------- | ---------- |
 | [roest1/PS1](https://github.com/roest1/PS1) | `ps1/` | The bash prompt: one file, a two-line install |
 | [roest1/fonts](https://github.com/roest1/fonts) | `wezterm/fonts/` | Science Gothic Mono, and the catalogue the other fonts install from |
-| [roest1/github-tui](https://github.com/roest1/github-tui) | `tui/github/` | `github`: the current repo on GitHub, live |
-| [roest1/theme-tui](https://github.com/roest1/theme-tui) | `tui/theme/` | `theme`: pick themes, fonts and icons |
-| [roest1/services-tui](https://github.com/roest1/services-tui) | `tui/services/` | `services`: `systemctl` and `journalctl` on one screen |
-| [roest1/tasks-tui](https://github.com/roest1/tasks-tui) | `tui/tasks/` | `tasks`: what is slow right now, and every program by its app |
+| [roest1/theme-tui](https://github.com/roest1/theme-tui) | `theme/tui/` | `theme`: pick themes, fonts and icons |
 
 The prompt's colors and icons are `PS1_COLOR_*` and `PS1_ICON_*` variables
 ([list](https://github.com/roest1/PS1#colors-and-icons)); here they go in
@@ -164,6 +161,18 @@ in this repo):
 roest    git@github.com:roest1/roest.git    ~/roest
 ```
 
+Three terminal apps are plugins anybody can add: `github` (the current repo on GitHub, live;
+[roest1/github-tui](https://github.com/roest1/github-tui)), `services` (`systemctl` and
+`journalctl` on one screen; [roest1/services-tui](https://github.com/roest1/services-tui)) and
+`tasks` (what is slow right now, and every program by its app;
+[roest1/tasks-tui](https://github.com/roest1/tasks-tui)):
+
+```conf
+github-tui    https://github.com/roest1/github-tui.git
+services-tui  https://github.com/roest1/services-tui.git
+tasks-tui     https://github.com/roest1/tasks-tui.git
+```
+
 `make install` clones what is missing, pulls the rest forward and installs them; `make link`, `check` and `status` include plugins; naming a section (`make install bash`) leaves them alone. No file means no
 plugins, and one you cannot clone is skipped — the core never needs any. At a terminal, a
 plugin that was just cloned asks which of its sections to run. The answer is in
@@ -192,8 +201,9 @@ What dotfiles itself installs and looks like on this machine is in `~/.config/do
 | `sections`, `sections.<plugin>` | what runs here; a commented name is skipped |
 | `plugins` | the plugins this machine uses |
 | `theme.conf` | fonts, colors and icons, written by `theme` |
+| `tz` | your usual time zones, your own first; optional, and only you write it (`tz --help`) |
 
-`make install`, `make link` and `make config` keep them complete: they rewrite the lines that
+`make install`, `make link` and `make config` keep the first three complete: they rewrite the lines that
 start with `##`, add a section or theme key that is new in the repo, and leave every other
 line alone. In `sections`, the `*` line says whether a section added later arrives on (`*`)
 or off (`# *`). It is a row in `make config` too. At a terminal you are asked about a new
@@ -227,8 +237,8 @@ git/             gitconfig, plus GitHub setup notes
 uv/              [uv]
 nvim/            [nvim] — its own Makefile and README
 wezterm/         [wezterm] — config; fonts/ is roest1/fonts
-tui/             [tui] — theme/, github/, services/ and tasks/ are roest1/<name>-tui
-claude/          [claude]; statusline/ installs on its own (its README)
+theme/           [theme] — tui/ is roest1/theme-tui
+claude/          [claude]; the status line is roest1/claude-statusline
 git-autofetch/   [git-autofetch] — the script, its systemd units, the shell notice
 tailscale/       [tailscale] — the checks
 docs/decisions/  why things are the way they are

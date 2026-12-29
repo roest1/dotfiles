@@ -21,7 +21,7 @@
 # used to belong in bash_github_tui, which was sourced after this one and
 # could use everything defined here. That split is what made the TUI
 # DELETABLE as a unit, and on 2026-10-24 it was deleted — `github` is a Rust
-# binary (tui/github) and the 2500 lines went in one commit, leaving this
+# binary (roest1/github-tui) and the 2500 lines went in one commit, leaving this
 # file and `gha` untouched.
 #
 # The rule outlives the file it was written for. This is still the plain-gh
@@ -38,7 +38,7 @@
 # `_open_url`, `__gh_check`, `__gh_repo` and `__gh_default_branch` lived here.
 # The header above used to say they were "used by this file and by
 # bash_github_tui"; they were only ever used by the second. When `github`
-# became a Rust TUI (tui/github, 2026-10-24) all four were left with zero
+# became a Rust TUI (roest1/github-tui, 2026-10-24) all four were left with zero
 # callers -- `gha` calls exactly one helper, `_gha_rule`, below.
 #
 # `__gh_check` is worth one more line, because by then it was also WRONG: it
@@ -46,7 +46,7 @@
 # A dead guard that would have rejected a working `gha`.
 #
 # They are in git history, and the browser opener has a live equivalent --
-# `browse()` in tui/github/src/lib.rs, the same xdg-open/open pair.
+# `browse()` in roest1/github-tui's src/lib.rs, the same xdg-open/open pair.
 
 
 # ─── Quick status ─────────────────────────────────────────────────
@@ -257,7 +257,7 @@ gha() { # gha: workflow status for HEAD, as a table
 # Every star, and the Lists you filed them in. No cache, deliberately: a
 # full fetch is 2 REST requests and 1 GraphQL point, each of 5000/hour, and
 # about three seconds, and stars change whenever you click one, so a stored
-# copy could only ever be the wrong answer sooner. tui/CLAUDE.md's rule agrees — only what cannot
+# copy could only ever be the wrong answer sooner. theme/CLAUDE.md's rule agrees — only what cannot
 # change is kept across sessions.
 #
 # Two APIs, on purpose. Stars come from REST: it returns every repo's

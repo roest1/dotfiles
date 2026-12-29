@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""tz: what is this time somewhere else?
+
+A program and not a function in bash_productivity, so an agent or a script can run it:
+neither gets the functions of an interactive shell.
+
+`date` converts too, but it reads a time with no zone as local, takes a misspelled zone
+as UTC, and picks one of the two when the clocks go back. Here each of those is said.
+
+Minutes are as fine as it goes: seconds are read, because logs have them, and dropped. Work
+that turns on seconds compares the log's own times, where the zone makes no difference.
+"""
+import difflib
+import os
+import re
+import sys
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo, available_timezones
+
+USAGE = """\
+tz — convert a time between zones
+
+  tz 3pm chicago                  Chicago's 3 PM, in your zone
+  tz 3pm chicago tokyo london     ... in Tokyo and London
+  tz 3pm here tokyo               your 3 PM, in Tokyo
+  tz 2026-12-24T19:36Z            a log's time, in your zone
+  tz 2026-12-24T19:36Z new york   ... in New York
+  tz now [place...]               the time now, there or in your usual zones
+
+  A time that names no zone belongs to the first place after it. A place is a city
+  the zone database knows, a full name (America/Chicago), an offset (-05:00), UTC,
+  here, or eastern, central, mountain, pacific. Seconds are dropped.
+
+  Your usual zones: ~/.config/dotfiles/tz, one a line, your own first. A line can
+  give a name of its own: `boston America/New_York`. Without the file, your zone is
+  the machine's."""
+
+US = {"eastern": "America/New_York", "central": "America/Chicago",
+      "mountain": "America/Denver", "pacific": "America/Los_Angeles"}
+
+WHEN = re.compile(
+    r"(?:(?P<date>\d{4}-\d\d-\d\d)(?:[T ]\s*))?"
+    r"(?P<h>\d{1,2})(?::(?P<m>\d\d)(?::(?P<s>\d\d)(?:[.,]\d+)?)?)?"
+    r"\s*(?P<half>[ap]m\b)?"
+    r"\s*(?P<zone>z\b|[+-]\d\d:?\d\d\b)?"
+    r"(?=\s|$)", re.I)
+
+
+class Problem(Exception):
+    """A request that has no one right answer; the message is for the person who asked."""
+
+
+def usual():
+    """[(name, zone name)] from the file, in its order; empty without one."""
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    path = os.path.join(base, "dotfiles", "tz")
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = [line.split("#")[0].split() for line in f]
+    except FileNotFoundError:
+        return []
+    out = []
+    for words in filter(None, lines):
+        if words[-1] not in available_timezones():
+            raise Problem(f"{path}: no zone is called '{words[-1]}'")
+        out.append((" ".join(words[:-1]) or label(words[-1]), words[-1]))
+    return out
+
+
+def label(zone):
+    return zone.rsplit("/", 1)[-1].replace("_", " ")
+
+
+def home():
+    """(name, zone) of the person asking."""
+    for name, zone in usual():
+        return name, ZoneInfo(zone)
+    zone = os.environ.get("TZ", "").lstrip(":")
+    if not zone:
+        zone = os.path.realpath("/etc/localtime").partition("zoneinfo/")[2]
+    if zone in available_timezones():
+        return label(zone), ZoneInfo(zone)
+    raise Problem("can't tell this machine's zone; put yours in ~/.config/dotfiles/tz")
+
+
+def offset(text):
+    """The zone an offset such as -0500 or +05:30 means."""
+    digits = text[1:].replace(":", "")
+    size = timedelta(hours=int(digits[:2]), minutes=int(digits[2:]))
+    if size >= timedelta(hours=24) or int(digits[2:]) > 59:
+        raise Problem(f"'{text}' is not an offset")
+    return timezone(-size if text[0] == "-" else size)
+
+
+def place(text):
+    """(name, zone) for what was typed, or None when nothing is called that."""
+    key = text.lower().replace(" ", "_")
+    if key == "here":
+        return home()
+    if key in ("utc", "uct", "gmt", "z"):
+        return "UTC", timezone.utc
+    if re.fullmatch(r"[+-]\d\d:?\d\d", key):
+        return text, offset(key)
+    for name, zone in usual():
+        if name.lower().replace(" ", "_") == key:
+            return name, ZoneInfo(zone)
+    if key in US:
+        return text.capitalize(), ZoneInfo(US[key])
+    # EST and MST are zones in the database, CST and PDT are not, and CST is also China's.
+    # Taking some of them would make the rest look like typos.
+    if re.fullmatch(r"[a-z]{1,3}t", key) and "/" not in key:
+        return None
+    names = [z for z in available_timezones() if key in (z.lower(), z.lower().rsplit("/", 1)[-1])]
+    # One city can have several names (America/Louisville, America/Kentucky/Louisville).
+    rules = {tuple(datetime(2026, m, 1, tzinfo=ZoneInfo(z)).utcoffset() for m in (1, 7)) for z in names}
+    if len(rules) > 1:
+        raise Problem(f"'{text}' could be {' or '.join(sorted(names))}: use the full name")
+    return (label(names[0]), ZoneInfo(min(names, key=lambda z: (len(z), z)))) if names else None
+
+
+def places(words):
+    """Every place in the words, taking the longest name first so `new york` needs no quotes."""
+    out = []
+    while words:
+        for n in range(min(4, len(words)), 0, -1):
+            found = place(" ".join(words[:n]))
+            if found:
+                out.append(found)
+                words = words[n:]
+                break
+        else:
+            raise Problem(unknown(words))
+    return out
+
+
+def unknown(words):
+    if re.fullmatch(r"[a-z]{1,3}t", words[0], re.I):
+        return (f"'{words[0]}' is not used as a zone, because letters like these mean different "
+                "offsets in different places: use a city, or an offset such as -06:00")
+    known = {label(z).lower(): label(z) for z in available_timezones()}
+    near = []
+    for n in (2, 1):
+        near += difflib.get_close_matches(" ".join(words[:n]).lower().rsplit("/", 1)[-1], known, 3, 0.75)
+    hint = f"did you mean {' or '.join(dict.fromkeys(known[k] for k in near))}?" if near else \
+        "the database has one city for each zone: use a bigger one nearby"
+    return f"no zone is called '{words[0]}': {hint}"
+
+
+def instants(day, clock, zone, name):
+    """Every UTC instant at which that zone's clocks read this: one, or two when they go back."""
+    wall = datetime.combine(day, clock)
+    found = sorted({wall.replace(tzinfo=zone, fold=f).astimezone(timezone.utc) for f in (0, 1)})
+    real = [i for i in found if i.astimezone(zone).replace(tzinfo=None) == wall]
+    if not real:
+        # The offset in force before the change lands as far past the gap as the time was into it.
+        after = wall.replace(tzinfo=zone, fold=0).astimezone(timezone.utc).astimezone(zone)
+        # Samoa skipped a whole day in 2011, which leaves the time the same and moves the date.
+        moved = f"{show_day(after)}, " if after.date() != day else ""
+        raise Problem(f"{show_time(wall)} did not happen in {name} on {show_day(wall)}: "
+                      f"the clocks skipped ahead. Without the change it would be {moved}{show_time(after)}")
+    return real
+
+
+def show_time(t):
+    """12-hour, except UTC, which is what logs write and is read as 24-hour."""
+    if t.tzinfo is timezone.utc:
+        return t.strftime("%H:%M UTC")
+    return t.strftime("%-I:%M %p %Z").strip()
+
+
+def show_day(t):
+    return t.strftime("%a %b %-d")
+
+
+def one_line(there, source):
+    """`2:36 PM EST (19:36 UTC)`, with the dates when they differ."""
+    if there.date() == source.date():
+        return f"{show_time(there)} ({show_time(source)})"
+    return f"{show_day(there)}, {show_time(there)} ({show_day(source)}, {show_time(source)})"
+
+
+def table(rows):
+    """One line a place. The first is the source, and a later one says when its date differs."""
+    first = rows[0][1]
+    wide = max(len(name) for name, _ in rows)
+    times = [show_time(t) for _, t in rows]
+    across = max(map(len, times))
+    for (name, t), text in zip(rows, times):
+        differs = t.date() != first.date()
+        print(f"{name:<{wide}}  {text:>{across}}{'  ' + show_day(t) if differs else ''}")
+
+
+def convert(text):
+    if re.match(r"now(\s|$)", text, re.I):
+        rows = places(text.split()[1:]) or [(n, ZoneInfo(z)) for n, z in usual()] or [home(), ("UTC", timezone.utc)]
+        now = datetime.now(timezone.utc).replace(microsecond=0, second=0)
+        table([(name, now.astimezone(zone)) for name, zone in rows])
+        return
+
+    when = WHEN.match(text)
+    if not when or not (when["m"] or when["half"]):
+        raise Problem(f"can't read a time at the start of '{text}': try 3pm, 15:00 or 2026-12-24T19:36Z")
+    hour = int(when["h"])
+    if when["half"]:
+        if not 1 <= hour <= 12:
+            raise Problem(f"there is no {hour} {when['half'].upper()}")
+        hour = hour % 12 + (12 if when["half"].lower() == "pm" else 0)
+    try:
+        clock = time(hour, int(when["m"] or 0), int(when["s"] or 0)).replace(second=0)
+        day = date.fromisoformat(when["date"]) if when["date"] else None
+    except ValueError as e:
+        raise Problem(f"'{when[0].strip()}' is not a time: {e}") from None
+
+    targets = places(text[when.end():].split())
+    if when["zone"]:
+        source = ("UTC", timezone.utc) if when["zone"].lower() == "z" else (when["zone"], offset(when["zone"]))
+    elif targets:
+        source = targets.pop(0)
+    else:
+        raise Problem("which zone is that time in? Add a place, UTC, or `here` for your own")
+    name, zone = source
+    if not targets:
+        me = home()
+        targets = [me] if me[1] != zone else [(n, ZoneInfo(z)) for n, z in usual()[1:]]
+        if not targets:
+            raise Problem("that is already your zone: add a place to convert it to")
+
+    found = instants(day or datetime.now(zone).date(), clock, zone, name)
+    if len(found) > 1:
+        print(f"{when[0].strip()} happened twice in {name}, because the clocks went back:")
+    for i in found:
+        here = i.astimezone(zone)
+        if len(targets) == 1:
+            print(one_line(i.astimezone(targets[0][1]), here))
+        else:
+            table([(name, here)] + [(n, i.astimezone(z)) for n, z in targets])
+
+
+def main():
+    text = " ".join(sys.argv[1:]).strip()
+    if text in ("", "-h", "--help"):
+        print(USAGE)
+        return 0
+    try:
+        convert(text)
+    except Problem as e:
+        print(f"tz: {e}", file=sys.stderr)
+        return 1
+    except OverflowError:
+        print("tz: that date is outside the years 1 to 9999 in one of those zones", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

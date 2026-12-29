@@ -162,9 +162,9 @@ is "nvim.ui.colors" "$(def nvim.ui.colors)" "$(lua DEFAULT_UI)"
 is "nvim.editor.colors" "$(def nvim.editor.colors)" "$(lua DEFAULT_EDITOR)"
 is "shell.colors" "$(def shell.colors)" \
   "$(sed -nE "s|.*read_theme\(here \.\. '/themes/([^']+)\.conf'\).*|\1|p" "$ROOT/wezterm/tests/theme_spec.lua")"
-if [[ -f "$ROOT/tui/theme/src/conf.rs" ]]; then
+if [[ -f "$ROOT/theme/tui/src/conf.rs" ]]; then
   is "the keys are the ones theme sets" "$(paste -sd' ' <<<"$KEYS")" \
-    "$(sed -n '/^const KEYS/,/^];/p' "$ROOT/tui/theme/src/conf.rs" | sed -nE 's/^ *"([^"]+)",/\1/p' | paste -sd' ')"
+    "$(sed -n '/^const KEYS/,/^];/p' "$ROOT/theme/tui/src/conf.rs" | sed -nE 's/^ *"([^"]+)",/\1/p' | paste -sd' ')"
 fi
 
 echo ""
