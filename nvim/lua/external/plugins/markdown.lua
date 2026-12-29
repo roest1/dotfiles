@@ -97,15 +97,20 @@ return {
       -- at 85-90. A paragraph written as one long line is the window's to
       -- wrap, so :Render narrows the window (below).
       max_width = READING_WIDTH,
-      -- Pictures and video take the plugin's defaults, which are all on, so
-      -- there is no `images` table here. Local images are drawn, GIFs and
-      -- videos play (12 frames a second), and j and k scroll past a picture
+      -- Pictures take the plugin's defaults, which are all on, so there is no
+      -- `images` table here. Local images are drawn, GIFs and
+      -- videos play, and j and k scroll past a picture
       -- a row at a time (`images.smooth_scroll`). On a picture's line, `f` is
       -- full screen and <CR> plays or pauses, or on a still picture opens it
       -- in the system viewer. Pictures need `magick` (ImageMagick 7) and, for
       -- video, `ffmpeg`: without them an image keeps its icon and alt text,
       -- and `:checkhealth scaled_markdown` says which is missing. deps.conf
       -- installs both with the terminal, under [wezterm].
+      --
+      -- 60 is the most a video on the web usually has; at the plugin's
+      -- default, 12, motion visibly stutters. Sound is off, and would need
+      -- `mpv` as well.
+      videos = { frame_rate = 60, sound = { enabled = false } },
       --
       -- On a link, <CR> follows it, also a default: an #anchor jumps to its
       -- heading (<C-o> comes back), a path opens in nvim, a URL in the
