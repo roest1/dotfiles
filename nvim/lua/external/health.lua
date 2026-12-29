@@ -73,7 +73,7 @@ return {
     -- will be. They're npm packages run as `bun <path>`, so the meaningful check is
     -- whether bun installed them, not whether the shell can find them. A project's
     -- own copy runs before these (external/web_formatters.lua).
-    for name, what in pairs { prettier = 'web files, Markdown, YAML', biome = 'web files in a project with a biome.json' } do
+    for name, what in pairs { prettier = 'web files, YAML', biome = 'web files in a project with a biome.json' } do
       if vim.uv.fs_stat(vim.fs.joinpath(require('external.lsp_servers').js_bin_dir(), name)) then
         vim.health.ok(("Found: '%s' (%s, run via bun)"):format(name, what))
       else
