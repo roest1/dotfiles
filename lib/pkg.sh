@@ -645,6 +645,17 @@ mise_global_drift() {
   fi
 }
 
+# The system library a mise tool's prebuilt binary links to and mise does not
+# bring. mise runs node once to check it, so without libatomic the install
+# itself fails, and only on a machine with no gcc: seen 2026-12-29 with node
+# 26.15.1 on bare Fedora 45 and RHEL 9 images. Here and not in a node/deps.sh,
+# because a section's deps.sh runs after its tools.
+mise_system_libs() {
+  case "$1" in
+    node) rpm -q libatomic >/dev/null 2>&1 || pkg_install libatomic ;;
+  esac
+}
+
 # mise_install_forced <cmd> [tool]
 #
 # mise_install without the `command -v` short-circuit, for when the command is
@@ -664,6 +675,8 @@ mise_install_forced() {
   fi
 
   command -v mise >/dev/null 2>&1 || { echo "  ⚠️  mise unavailable — skipping ${pkg:-$cmd}"; return 1; }
+
+  mise_system_libs "$cmd" || return 1
 
   # Pinned wins. `@latest` is the fallback, not the default, and it announces
   # itself: an unpinned install is how two machines built a month apart ended

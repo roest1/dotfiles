@@ -3,7 +3,7 @@
 -- Which servers exist, and their settings, is lua/external/lsp_servers.lua.
 -- Installing them is the dotfiles repo's job (deps.conf, nvim/deps.sh,
 -- nvim/lsp-servers), never the editor's: there is no Mason, because Mason
--- installs npm packages by shelling out to npm, and this repo has no node.
+-- installs npm packages by shelling out to npm, and nvim may not need node.
 --
 -- nvim-lspconfig is here only as a library of per-server defaults (cmd,
 -- filetypes, root markers). Everything else is nvim's own LSP client.

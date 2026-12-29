@@ -1,8 +1,8 @@
 # Bun manages packages; Node runs the tools
 
 **Status:** adopted 2026-11-16 as "remove node", revised 2026-11-17 after it broke
-a project, and again 2026-11-25 when apt was gone: node is installed per machine
-from the distro's packages; nvim still needs none.
+a project, on 2026-11-25 when apt was gone, and on 2026-12-29: node is its own section,
+pinned through mise; nvim still needs none.
 **Applies to:** every JS project on these machines, `nvim/lsp-servers/`, `nvim/diagrams/`, `bunfig.toml`.
 
 ## The split
@@ -48,37 +48,51 @@ compatibility is good but incomplete, and when it falls short the failure blames
 wrong tool. That is the same argument as the shim rule below. **Bun's speed is in
 installs, and installs are where it is used.**
 
-## Installing node: the distro's package
+## Installing node: `[node]`, pinned through mise
 
-Revised 2026-11-25. The 2026-11-17 version of this section said mise, never the
-distro, and its case was one number: Ubuntu 24.04's apt carried node 18 against a ≥22
-floor, which is how a tool reaches tier 2 in `toolchain-policy.md` ("not reliably
-carried"). apt support was dropped on 2026-11-21 ([`windows-wsl.md`](windows-wsl.md)),
-and the number went with it. Fedora 44 packages node 22 and 24 (`nodejs22`,
-`nodejs24`). So node is tier 1, like everything else the distro carries, and the
-Fedora machine was already running it that way with no node in mise.
+Node is a section of its own in `deps.conf`, on the mise lane, pinned in `mise.toml` with
+its sha256 in `mise.lock`. Renovate bumps it.
 
-- **dnf**, with the cost tier 1 always has: the version is the distro's. On
-  2026-11-25 Fedora's `nodejs22` was 22.23.1, a patch release under the 22.23.4 that
-  Astro 7 asks for. `nodejs24` clears it, and is what `node` means on that machine.
-- **A project that needs a version the distro does not carry** pins node in its own
-  `mise.toml` (`mise use node@<x>` in that directory), and mise switches when you `cd`
-  into it. That is tier 2 doing its job for one project, not a second global node.
+**Why not the distro's package**, which is tier 1 in `toolchain-policy.md` and was the answer
+from 2026-11-25 to 2026-12-29: its security fixes come late. Measured 2026-12-29 on Fedora 45,
+from [nodejs.org's release index](https://nodejs.org/dist/index.json) and
+[Bodhi](https://bodhi.fedoraproject.org/updates/?packages=nodejs26&releases=F45):
+
+| security release | upstream | in Fedora 45's updates | days |
+| --- | --- | --- | --- |
+| 26.12.1 | 2026-10-21 | 2026-12-09 | 49 |
+| 26.15.0 (four High CVEs) | 2026-12-07 | 2026-12-27, as 26.15.1 | 20 |
+| 24.24.0 (the same four) | 2026-12-07 | not yet: 24.22.3 | 22 and counting |
+
+A pin waits for Renovate's seven-day `minimumReleaseAge`, a merge and `make install`. Node has
+its own Renovate rule for this: on the monthly schedule the other pins keep, the December
+release would have waited until January and been no faster than Fedora. The cost is up to a few
+PRs a month, since Renovate cannot tell a security release from any other.
+
+- **Which major:** the newest LTS. Renovate's
+  [node versioning](https://docs.renovatebot.com/modules/versioning/node/) offers a major only
+  once it is LTS.
+- **A project that needs another version** pins node in its own `mise.toml`
+  (`mise use node@<x>` in that directory), and mise switches when you `cd` into it.
 - **nvm, fnm, Vite+** are each a second version manager beside mise, which recreates
   the problem `tool-duplication.md` documents.
 - **Docker** fits a deployed service, not a dev server you edit live.
 
-RHEL has not been checked against the ≥22 floor. The second bullet is the answer if
-its package falls short.
-
 Node ships npm. It stays installed and unused, and nothing calls it.
 
-**Node is machine state, not a dotfiles dependency, and that is deliberate.** nvim must
-not need node, and CI's "deps.conf declares no node, npm or pip" guard keeps it that way.
-So node is installed by hand on a machine that runs JS projects
-(`sudo dnf install nodejs24`) and is not declared in `deps.conf`. The cost: a new
-machine has no node until you run that line, and the version can differ between
-machines.
+**No other section may need node.** nvim's servers run under bun, and a machine with no JS
+projects can leave `[node]` off. CI rejects node declared in any other section.
+
+A machine that has the distro's node removes it before its first `make install node`, because
+`make install` leaves a command that is already there alone:
+
+```bash
+sudo dnf remove 'nodejs*'
+make install node
+type -a node   # expect only the mise shim
+```
+
+Go back to the distro's package if its security releases start arriving within the week.
 
 ### History: the Ubuntu box, 2026-11-17
 
@@ -113,9 +127,6 @@ so it *is* a node shim, forbidden for the reason above. Prettier's `--stdin-file
 exits 0 and writes nothing under bun. Behind a shim that reads as "the tool is broken,"
 not "this is bun." The setting is also only read from a project-local `bunfig.toml`;
 `~/.bunfig.toml` is ignored for `bun run`.
-
-Existing ones: `mdgest/bunfig.toml` sets it only to dodge node 18 being older than
-Vite 8 needs. Delete it once node ≥22 is installed.
 
 ## Revisit when
 

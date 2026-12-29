@@ -53,6 +53,7 @@ Each section of `deps.conf` is one pillar. Install them all, or name the ones yo
 | ------ | ----------------- |
 | `[bash]` | `~/.bashrc`, colors, the prompt, everyday commands (`h` lists them), git and `gh` helpers, `~/.gitconfig` |
 | `[uv]` | Astral's uv, kept self-updating, for Python tools |
+| `[node]` | Node.js for JavaScript projects, pinned. Nothing else here needs it, so leave it off a machine that has none |
 | `[nvim]` | Neovim config with language servers and formatters ([nvim/README.md](nvim/README.md)) |
 | `[wezterm]` | The terminal config, the Science Gothic Mono font, and ImageMagick and ffmpeg so Neovim can draw pictures in it |
 | `[theme]` | `theme`, a terminal app that picks fonts and colors per lane ([roest1/theme-tui](https://github.com/roest1/theme-tui)). The other terminal apps are [plugins](#plugins) |
@@ -142,10 +143,11 @@ Each `tool` line names how to install it; `||` is a fallback chain, tried left t
 | `cargo`  | compiles from source — slow, prefer `mise` |
 | `manual` | an official installer or extracted build is the source; the install lives in the section's `deps.sh` |
 
-**No node, npm or pip anywhere.** The toolchain is bun and uv; the JavaScript language
-servers run as `bun <path>`, and CI proves each one completes a real LSP handshake with
-node absent. `[bash]` is near-pure `pkg`, so a locked-down machine can install the whole
-shell without a curl-piped installer.
+**No section but `[node]` needs node, npm or pip.** `[node]` installs Node for your own
+projects; the toolchain here is bun and uv. The JavaScript language servers run as
+`bun <path>`, and CI proves each one completes a real LSP handshake with node absent.
+`[bash]` is near-pure `pkg`, so a locked-down machine can install the whole shell without a
+curl-piped installer.
 
 `./tools/adopt.sh <command>` prints a correct `tool` line for something already installed
 (provider and package name). It never edits `deps.conf`.

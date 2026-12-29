@@ -21,17 +21,16 @@ Dependabot, `bun audit`, the generated `yarn.lock` and the Socket scan in CI.
 
 ## Why node runs it
 
-Every other JS tool nvim uses runs as `bun <path>`, with no node on the
-machine. mermaid-cli does not. Measured on 2026-12-08 with bun 1.4.5 and
+Every other JS tool nvim uses runs as `bun <path>`, and needs no node. mermaid-cli does not. Measured on 2026-12-08 with bun 1.4.5 and
 mermaid-cli 12.2.0: with node off `PATH`, `bun src/cli.js` drew nothing and did
 not stop, and in ninety seconds it used five minutes of kernel time and this
 machine's memory. With node 24 the same diagram took two seconds.
 
 So this follows the split in
 [`docs/decisions/bun.md`](../../docs/decisions/bun.md): bun installs, and node
-runs a third-party tool whose bin starts `#!/usr/bin/env node`. Node is machine
-state that this repo does not install. `markdown.lua` turns diagrams off where
-there is no node, and a Mermaid block is then a code block.
+runs a third-party tool whose bin starts `#!/usr/bin/env node`. Node is its
+own section, `[node]`, which a machine may leave off. `markdown.lua` turns diagrams
+off where there is no node, and a Mermaid block is then a code block.
 
 Do not add a wrapper that runs it with bun until that is measured again.
 
