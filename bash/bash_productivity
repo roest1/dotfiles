@@ -230,29 +230,129 @@ ssh() {
 
 # ─── Process management ──────────────────────────────────────────────────────
 
-# port: show what is serving on a port, TCP or UDP, and as which user; fails when
-# nothing is.
+# ports: with no argument, the TCP ports programs here listen on, a row per program
+# and who can reach it. With a port, what is serving on it, TCP or UDP, and as which
+# user. Fails when nothing is.
 #
 # ss, and not `lsof -i :443`, which matches that port at either end: with nothing
 # serving it, that listed every connection the browser had open and succeeded. lsof
 # filtered to listeners is no better, because without sudo it sees only your own
 # processes. ss filters by port itself, because a grep for :300 also matches :3000.
 #
-# ss has no user column. -e adds `uid:N` to each socket and leaves it out for root's.
-port() {
-  local out line uid user proc owner=' uid:([0-9]+) ' users='users:\(\(.*\)\)'
+# Without sudo ss names only your own processes too, but -e adds every socket's cgroup,
+# and systemd puts the service's name in it. -e also adds `uid:N`, which it leaves out
+# for root's, in place of a user column.
+#
+# The list leaves UDP out: browsers and network discovery hold dozens of those sockets,
+# most of them on the same few ports.
+ports() {
+  if (( $# )); then _ports_on "$1"; else _ports_list; fi
+}
+
+_ports_on() {
+  local out line uid user
   local -a col
-  out=$(ss -Htulnpe "sport = :$1") && [[ -n $out ]] || return 1
-  printf '%-5s %-6s %-24s %-16s %s\n' PROTO STATE ADDRESS USER PROCESS
+  # Asked again without -e when it fails, for the reason: see _ports_service on 2>/dev/null.
+  out=$(ss -Htulnpe "sport = :$1" 2>/dev/null) || ss -Htuln "sport = :$1" >/dev/null
+  [[ -n $out ]] || return 1
+  printf '%-5s %-6s %-24s %-16s %-20s %s\n' PROTO STATE ADDRESS USER SERVICE PROCESS
   while IFS= read -r line; do
     read -ra col <<<"$line"
-    uid=0 proc=''
-    [[ $line =~ $owner ]] && uid=${BASH_REMATCH[1]}
-    [[ $line =~ $users ]] && proc=${BASH_REMATCH[0]}
+    uid=0
+    [[ $line =~ ' uid:'([0-9]+)' ' ]] && uid=${BASH_REMATCH[1]}
     user=$(getent passwd "$uid")
     user=${user%%:*}
-    printf '%-5s %-6s %-24s %-16s %s\n' "${col[0]}" "${col[1]}" "${col[4]}" "${user:-$uid}" "$proc"
+    _ports_service "$line" "$1"
+    printf '%-5s %-6s %-24s %-16s %-20s ' "${col[0]}" "${col[1]}" "${col[4]}" "${user:-$uid}" "$REPLY"
+    [[ $line =~ 'users:(('.*'))' ]] && printf '%s' "${BASH_REMATCH[0]}"
+    echo
   done <<<"$out"
+}
+
+_ports_list() {
+  local out line addr port reach key proc uid shown i w1=14 w2=7 w3=7
+  local -a col order keys nets
+  local -A iface seen list count users
+  # Sorted by port, so a row's ports are in order and rows go by their lowest.
+  out=$(ss -Htlnpe 2>/dev/null | sed -E 's/^(([^ ]+ +){3}[^ ]*:)([0-9]+) /\3 &/' | sort -n) && [[ -n $out ]] || return 1
+  while read -ra col; do iface[${col[3]%/*}]=${col[1]}; done < <(ip -o addr 2>/dev/null)
+
+  while IFS= read -r line; do
+    read -ra col <<<"$line"
+    port=${col[0]} addr=${col[4]%:*}
+    addr=${addr#[} addr=${addr/]/}
+    case $addr in
+      127.* | ::1 | ::ffff:127.*) reach='this machine' ;;
+      0.0.0.0 | :: | '*') reach='any network' ;;
+      *%*) reach=${addr##*%} ;;
+      *) reach=${iface[$addr]:-$addr} ;;
+    esac
+    [[ $reach == 'any network' || $reach == 'this machine' || -n ${seen[$reach]:-} ]] || nets+=("$reach")
+    seen[$reach]=1
+    proc=-
+    [[ $line =~ 'users:(("'([^\"]+)'"' ]] && proc=${BASH_REMATCH[1]}
+    _ports_service "$line" "$port"
+    # With no service to name, the user at least keeps strangers out of one row.
+    if [[ $REPLY == - ]]; then
+      uid=0
+      [[ $line =~ ' uid:'([0-9]+)' ' ]] && uid=${BASH_REMATCH[1]}
+      [[ -n ${users[$uid]:-} ]] || users[$uid]=$(getent passwd "$uid")
+      REPLY=${users[$uid]%%:*}
+      REPLY="(${REPLY:-$uid})"
+    fi
+    key=$reach$'\t'$REPLY$'\t'$proc
+    # The same port on IPv4 and IPv6 is one port.
+    [[ -n ${seen[$key$'\t'$port]:-} ]] && continue
+    seen[$key$'\t'$port]=1
+    [[ -n ${count[$key]:-} ]] || keys+=("$key")
+    count[$key]=$(( ${count[$key]:-0} + 1 ))
+    # Four fit on a line. A program with more has mostly been given random ones.
+    (( count[$key] > 4 )) || list[$key]+=${list[$key]:+, }$port
+  done <<<"$out"
+
+  # Widest reach first: those are the ones worth a second look.
+  for shown in 'any network' "${nets[@]}" 'this machine'; do
+    for key in "${keys[@]}"; do [[ $key == "$shown"$'\t'* ]] && order+=("$key"); done
+  done
+  for key in "${order[@]}"; do
+    IFS=$'\t' read -ra col <<<"$key"
+    (( ${#col[0]} > w1 )) && w1=${#col[0]}
+    (( ${#col[1]} > w2 )) && w2=${#col[1]}
+    (( ${#col[2]} > w3 )) && w3=${#col[2]}
+  done
+  printf "%-${w1}s  %-${w2}s  %-${w3}s  %s\n" 'REACHABLE FROM' SERVICE PROCESS PORTS
+  for key in "${order[@]}"; do
+    IFS=$'\t' read -ra col <<<"$key"
+    i=$(( count[$key] - 4 ))
+    (( i > 0 )) && list[$key]+=", +$i more"
+    printf "%-${w1}s  %-${w2}s  %-${w3}s  %s\n" "${col[@]}" "${list[$key]}"
+  done
+}
+
+# _ports_service <ss -e line> <port>: sets REPLY to the systemd unit the socket belongs
+# to, without its suffix, or to - when it has none or ss could not read it. Where the
+# cgroup filesystem is out of reach, as in a container, ss prints an error per socket
+# and leaves the name out, so callers drop its stderr.
+_ports_service() {
+  local path unit='' part scope=--system
+  local -a parts
+  REPLY=-
+  [[ $1 =~ ' cgroup:'([^ ]+) ]] || return 0
+  path=${BASH_REMATCH[1]}
+  IFS=/ read -ra parts <<<"$path"
+  # The last one that is a unit: a service can have cgroups of its own below it.
+  for part in "${parts[@]}"; do [[ $part == *.service || $part == *.scope ]] && unit=$part; done
+  # init.scope is systemd itself, holding the port for a service it starts on demand.
+  if [[ $unit == init.scope ]]; then
+    [[ $path == /user.slice/* ]] && scope=--user
+    unit=$(systemctl "$scope" list-sockets --no-legend --plain 2>/dev/null |
+      awk -v p=":$2" 'substr($1, length($1) - length(p) + 1) == p { print $2; exit }')
+    unit=${unit:-systemd.service}
+  fi
+  [[ -n $unit ]] || return 0
+  unit=${unit%.*}
+  # systemd writes a - inside a name as \x2d.
+  REPLY=${unit//'\x2d'/-}
 }
 
 # killport: kill whatever is LISTENING on a port.
@@ -1078,7 +1178,7 @@ h() {
     tasks              What is slow right now, and every program by its app
 
   Utilities
-    port <num>         What's running on this port?
+    ports [num]        Ports programs listen on, or what is on this one
     killport <num>     Kill the process listening on this port
     tz <time> <place>  A time in another zone (tz now: your usual zones)
     pw [text]          Pick a password, copy it for one paste          [fzf]
@@ -1425,16 +1525,22 @@ clear — clear the screen, keep the scrollback
   away is still there.
 HELP
       ;;
-    port)
+    ports)
       cat <<'HELP'
-port — check what is serving on a port
+ports — see what is listening, and who can reach it
 
-  port 3000         Show process on port 3000
-  port 8080         Show process on port 8080
+  ports             Every TCP port a program here listens on, a row per program
+  ports 3000        What is serving on port 3000, TCP or UDP, and as which user
 
-  TCP and UDP, with the user each one runs as. The process and its
-  PID show only for your own programs; for the rest, run
-  sudo ss -tulnp. Fails when nothing is serving there.
+  REACHABLE FROM is the address the program listens on:
+    any network     every network this machine is on, unless a firewall blocks it
+    tailscale0      (or another interface) that network only
+    this machine    nothing outside can connect to it
+
+  PROCESS shows only for your own programs. SERVICE shows for all of them, or
+  (the user) when a program is in no service or the system does not tell.
+  A program with more than four ports shows the first four.
+  Fails when nothing is serving there.
 HELP
       ;;
     killport)
@@ -1453,7 +1559,7 @@ killport - kill the process listening on a port
 
   Ports below 1024 usually belong to root, and the restriction is on
   bind(), not on kill -- so killport reports nothing and exits 1
-  rather than failing loudly. Confirm with `port <num>`, then:
+  rather than failing loudly. Confirm with `ports <num>`, then:
     sudo fuser -k -TERM -n tcp <num>
 
   Linux only (fuser is psmisc, which reads /proc).

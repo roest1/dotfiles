@@ -109,7 +109,7 @@ is "an unknown flag is a usage error" "$RC" 2
 is "and deletes nothing" "$(branches)" "main merged merged-then-more no-upstream squashed unmerged"
 
 # ── killport: the listener, never a client of the same port ──────────────────
-echo "killport, port"
+echo "killport, ports"
 cat >"$TMP/listen.py" <<'PY'
 import socket, sys, time
 s = socket.socket(); s.bind(("127.0.0.1", int(sys.argv[2]) if len(sys.argv) > 2 else 0)); s.listen()
@@ -129,11 +129,11 @@ python3 "$TMP/listen.py" "$TMP/port" & SERVER=$!; PIDS+=("$SERVER"); wait_for "$
 PORT="$(cat "$TMP/port")"
 python3 "$TMP/connect.py" "$TMP/client" "$PORT" & CLIENT=$!; PIDS+=("$CLIENT"); wait_for "$TMP/client"
 
-run "$TMP" "port $PORT"
-has "port shows the listener" "$OUT" "$PORT"
+run "$TMP" "ports $PORT"
+has "ports shows the listener" "$OUT" "$PORT"
 # A prefix of a listening port is another port. The kernel picks five digits here.
-run "$TMP" "port ${PORT%?}"
-hasnt "port does not match a longer port" "$OUT" "$PORT"
+run "$TMP" "ports ${PORT%?}"
+hasnt "ports does not match a longer port" "$OUT" "$PORT"
 fails "and fails when nothing is there"
 
 run "$TMP" "killport $PORT"
@@ -141,8 +141,8 @@ code=0; wait "$SERVER" || code=$?
 is "killport stops the listener with TERM" "$code" 143
 if kill -0 "$CLIENT" 2>/dev/null; then ok "and leaves a client of that port alone"; else fail "and leaves a client of that port alone"; fi
 # The client still holds its end of the connection, and is not serving anything.
-run "$TMP" "port $PORT"
-fails "port does not count that client"
+run "$TMP" "ports $PORT"
+fails "ports does not count that client"
 
 cat >"$TMP/udp.py" <<'PY'
 import socket, sys, time
@@ -151,9 +151,40 @@ open(sys.argv[1], "w").write(str(s.getsockname()[1]) + "\n")
 time.sleep(60)
 PY
 python3 "$TMP/udp.py" "$TMP/udp" & PIDS+=("$!"); wait_for "$TMP/udp"
-run "$TMP" "port $(cat "$TMP/udp")"
-has "port shows a UDP server" "$OUT" python3
+run "$TMP" "ports $(cat "$TMP/udp")"
+has "ports shows a UDP server" "$OUT" python3
 has "and who runs it" "$OUT" " $(id -un) "
+
+# The list, from a made-up machine: the real one's ports are not known here.
+cat >"$TMP/ss" <<'SS'
+LISTEN 0 128 0.0.0.0:22 0.0.0.0:* ino:1 sk:1 cgroup:/system.slice/sshd.service <->
+LISTEN 0 128 [::]:22 [::]:* ino:2 sk:2 cgroup:/system.slice/sshd.service v6only:1 <->
+LISTEN 0 128 127.0.0.1:631 0.0.0.0:* ino:3 sk:3 cgroup:/system.slice/system-cups.slice/cups.service <->
+LISTEN 0 128 10.9.8.7:443 0.0.0.0:* uid:962 ino:4 sk:4 cgroup:/system.slice/caddy.service <->
+LISTEN 0 128 [fd00::1]%vpn0:8443 [::]:* ino:5 sk:5 cgroup:/system.slice/vpn.service <->
+LISTEN 0 128 10.9.8.7:9443 0.0.0.0:* uid:963 ino:13 sk:13 cgroup:/system.slice/wiki.service <->
+LISTEN 0 128 127.0.0.1:4100 0.0.0.0:* uid:1000 ino:6 sk:6 cgroup:/user.slice/user-1000.slice/user@1000.service/init.scope <->
+LISTEN 0 128 127.0.0.1:9005 0.0.0.0:* users:(("node",pid=9,fd=5)) uid:1000 ino:7 sk:7 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/my\x2dapp.service <->
+LISTEN 0 128 127.0.0.1:9001 0.0.0.0:* users:(("node",pid=9,fd=1)) uid:1000 ino:8 sk:8 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/my\x2dapp.service <->
+LISTEN 0 128 127.0.0.1:9002 0.0.0.0:* users:(("node",pid=9,fd=2)) uid:1000 ino:9 sk:9 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/my\x2dapp.service <->
+LISTEN 0 128 127.0.0.1:9003 0.0.0.0:* users:(("node",pid=9,fd=3)) uid:1000 ino:10 sk:10 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/my\x2dapp.service <->
+LISTEN 0 128 127.0.0.1:9004 0.0.0.0:* users:(("node",pid=9,fd=4)) uid:1000 ino:11 sk:11 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/my\x2dapp.service <->
+LISTEN 0 128 *:7000 *:* ino:12 sk:12 <->
+SS
+FAKE="ss() { cat '$TMP/ss'; }; ip() { echo '2: lan0 inet 10.9.8.7/24 scope global lan0'; }; systemctl() { echo '127.0.0.1:4100 page.socket page.service'; }"
+run "$TMP" "$FAKE; ports"
+is "ports lists each program once, widest reach first" "$OUT" "\
+REACHABLE FROM  SERVICE  PROCESS  PORTS
+any network     sshd     -        22
+any network     (root)   -        7000
+lan0            caddy    -        443
+lan0            wiki     -        9443
+vpn0            vpn      -        8443
+this machine    cups     -        631
+this machine    page     -        4100
+this machine    my-app   node     9001, 9002, 9003, 9004, +1 more"
+run "$TMP" "ss() { :; }; ports"
+fails "and fails when nothing is listening"
 
 # ── extract ──────────────────────────────────────────────────────────────────
 echo "extract"
