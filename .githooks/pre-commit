@@ -76,8 +76,9 @@ done < "$PATTERN_FILE"
 # --no-renames with --diff-filter=AM: a file renamed and edited in one commit
 # would otherwise report as R and skip every check below, and a rename onto a
 # secret-pattern path would slip past too. Deletions stay excluded so removing
-# a secret is never blocked.
-staged=$(git diff --cached --name-only --no-renames --diff-filter=AM || true)
+# a secret is never blocked. core.quotePath off, or git prints a name with an
+# accent in it quoted and escaped, which matches no file.
+staged=$(git -c core.quotePath=false diff --cached --name-only --no-renames --diff-filter=AM || true)
 [[ -z "$staged" ]] && exit 0
 
 # Both checks run before anything exits, so one commit does not hide the

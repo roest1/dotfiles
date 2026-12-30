@@ -108,6 +108,10 @@ jobs:
       - name: No credential-shaped content, no home paths in linked files
         run: tools/check-content.sh
 
+      # A check that reads the wrong copy says "ok" while a secret is committed.
+      - name: The credential check reads what is staged, not what is on disk
+        run: ./tools/test-check-content.sh
+
       # ~/.gitconfig links here, so `gh auth setup-git` would write a credential
       # into the repo, and a bare github.com insteadOf breaks clones on keyless machines.
       - name: gitconfig stores no credentials and rewrites only owned repos
