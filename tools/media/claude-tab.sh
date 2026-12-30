@@ -3,7 +3,7 @@
 #
 # Stands in for a Claude Code session in a recording: it walks through the
 # states, holding each one, and stays on the last. The title is what Claude Code
-# would set and the state goes through the real claude/tab-state.sh, so wezterm
+# would set and the state goes through the real wezterm/claude-tab-state.sh, so wezterm
 # does what it does for a session. A live one would show each state only when
 # Claude got there, and would put a real session on a public page.
 #
@@ -18,7 +18,7 @@ shift 2
 
 hook() { # <event> [background tasks, as JSON]
   jq -nc --arg s "media-$$" --argjson b "${2:-[]}" '{session_id: $s, background_tasks: $b}' \
-    | "$ROOT/claude/tab-state.sh" "$1"
+    | "$ROOT/wezterm/claude-tab-state.sh" "$1"
 }
 title() { printf '\033]0;%s %s\007' "$1" "$name"; }
 say() { printf '\033[2J\033[3;4H\033[1m%s\033[0m\033[5;4H%s' "$1" "$2"; }

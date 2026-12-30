@@ -507,7 +507,7 @@ end
 
 -- ─── Agent session state in the tab bar ──────────────────────────────────────
 --
--- Claude Code's hooks (claude/tab-state.sh) and Antigravity CLI's title command
+-- Claude Code's hooks (wezterm/claude-tab-state.sh) and Antigravity CLI's title command
 -- (wezterm/agy-tab-state.sh) both publish the session's state as the
 -- `agent_state` OSC 1337 user var, and this reads it.
 --
@@ -611,8 +611,8 @@ end
 -- shell's own user@host:path title to the directory's name. A title set by hand
 -- is left whole: someone chose those words.
 --
--- claude/session-title.sh puts "<host>: " before a Claude session's title, which
--- would be one of the two words. This machine's own name is dropped; another's
+-- A hook can put "<host>: " before a Claude session's title, since claude.ai lists
+-- every machine's sessions together. It would be one of the two words. This machine's own name is dropped; another's
 -- stays, because it says the pane is on that machine over ssh.
 local HOST_PREFIX = wezterm.hostname():match("^[^.]*") .. ": "
 local FILLER = {
@@ -803,9 +803,9 @@ local function claude_tab_titles()
 		-- agent's state script can set, so it moves when and only when the
 		-- session's state actually moves.
 		--
-		-- The writers are claude/tab-state.sh (called by claude/settings.json's
-		-- hooks, linked by [claude]) and wezterm/agy-tab-state.sh (called by
-		-- agy's `title` command, linked by [wezterm]), both emitting OSC 1337
+		-- The writers are wezterm/claude-tab-state.sh (called by hooks in Claude
+		-- Code's settings) and wezterm/agy-tab-state.sh (called by agy's `title`
+		-- command), both linked by [wezterm] and both emitting OSC 1337
 		-- SetUserVar to the pane's own pty. That is the whole channel: no polling
 		-- here, no file I/O per repaint, and nothing goes through `wezterm cli`.
 		-- With neither writer wired up this is simply nil and every stopped agent
@@ -1858,8 +1858,8 @@ wezterm.on("window-focus-changed", apply_overrides)
 -- CTRL+SHIFT+G ("gutters") is free in wezterm's default key table; the obvious
 -- R and M are not (ReloadConfiguration and Hide).
 --
--- In Claude Code the key is passed on, and claude/keybindings.json binds it to
--- `/gutters`. Sent as the bytes of the kitty keyboard protocol (103 is g, 6 is
+-- In Claude Code the key is passed on, where a keybinding can run
+-- `/gutters`, a mod's command. Sent as the bytes of the kitty keyboard protocol (103 is g, 6 is
 -- Ctrl+Shift) and not with SendKey: outside that protocol SendKey sends plain
 -- Ctrl+G, which opens Claude Code's external editor. A Claude Code without the
 -- mod ignores it.

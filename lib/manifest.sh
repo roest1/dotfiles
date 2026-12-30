@@ -171,8 +171,8 @@ manifest_enabled() {
 # The sections a command should act on: the ones asked for, or this machine's
 # set when none were.
 #
-# Naming a section explicitly always wins. Opting out of [claude] is a
-# statement about the default sweep, not a lock — `make install claude` still
+# Naming a section explicitly always wins. Opting out of [nvim] is a
+# statement about the default sweep, not a lock — `make install nvim` still
 # installs it, which is what makes the file a preference rather than a wall.
 manifest_scope() {
   if (( $# )); then

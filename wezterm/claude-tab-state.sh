@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# claude/tab-state.sh <asking|waiting|stop|idle|prompt>
+# wezterm/claude-tab-state.sh <asking|waiting|stop|idle|prompt>
 #
 # Publishes this Claude session's state to wezterm's tab as the `agent_state`
 # user var (OSC 1337 SetUserVar), which wezterm/wezterm.lua turns into the tab
-# glyph. The hooks in claude/settings.json call it, with the hook's JSON on
-# stdin. It never fails: a hook that errors would print into the session.
+# glyph. Hooks in Claude Code's settings call it, with the hook's JSON on
+# stdin (wezterm/CLAUDE.md says which). It never fails: a hook that errors would print into the session.
 #
 # Claude Code has no hook for an interrupt. Esc skips `Stop`, so a claim made
 # before it (asking, waiting) would stay up until the next turn ended. What
@@ -33,7 +33,7 @@ emit() { # <state> <tty>
     >"$2" 2>/dev/null
 }
 
-# Internal: tab-state.sh watch <claim> <state file> <transcript> <offset> <tty>
+# Internal: claude-tab-state.sh watch <claim> <state file> <transcript> <offset> <tty>
 if [ "${1:-}" = watch ]; then
   claim=$2 sf=$3 tp=$4 off=$5 tty=$6 n=0
   while [ $n -lt 7200 ] && [ "$(cat "$sf" 2>/dev/null)" = "$claim" ]; do

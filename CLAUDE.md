@@ -22,7 +22,6 @@ installs. Docs for a pillar live next to its code; this file holds only what cro
 | `[nvim]` | the editor, its plugins and language servers | [`nvim/CLAUDE.md`](nvim/CLAUDE.md) |
 | `[wezterm]` | the terminal, Science Gothic Mono, the `mux` domain, what nvim needs to draw pictures in it | [`wezterm/CLAUDE.md`](wezterm/CLAUDE.md) |
 | `[theme]` | `theme`, a Rust TUI: roest1/theme-tui at `theme/tui` | [`theme/CLAUDE.md`](theme/CLAUDE.md) |
-| `[claude]` | Claude Code settings and hooks | the `[claude]` comment block in `deps.conf` |
 | `[git-autofetch]` | a timer that fetches and prunes (never pulls) this clone, its plugins and `~/github`, and says when a machine is behind; `make install` is the pull | the `[git-autofetch]` comment block in `deps.conf` |
 | `[tailscale]` | a check that Tailscale is its own package, running and connected; it prints commands and runs none | the `[tailscale]` comment block in `deps.conf` |
 
@@ -50,7 +49,7 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
   `~/.config/dotfiles/sections`**, never in `deps.conf`, where it would be a tracked diff.
   Deleting the line does not skip it: the file's `*` line decides for every section it does
   not name, on (`*`) or off (`# *`, and a file with no `*` line). Naming a section
-  (`make install claude`) always wins. An unknown name warns; an all-commented file refuses
+  (`make install nvim`) always wins. An unknown name warns; an all-commented file refuses
   rather than falling through to "all". `make status` names the sections it skipped.
 - **`lib/machine.sh` keeps the files in `~/.config/dotfiles` complete** (`make install`,
   `make link`, `make config`). It owns the lines that start with `##` and never touches
@@ -66,9 +65,9 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
   `make install`/`link`/`check`/`status` include plugins, a named section never does, and
   `make link` never clones. `~/.config/dotfiles/sections.<plugin>` narrows one plugin the way
   `sections` narrows the core. **The core must work with zero plugins**: no file means none,
-  and one that cannot be cloned is skipped. Personal things (the global `CLAUDE.md`,
-  employer URL rules, ssh config, the agent git identity) belong in a private plugin; CI
-  rejects a global prompt coming back. A plugin's shell code goes in
+  and one that cannot be cloned is skipped. Personal things (Claude Code and its
+  settings, the global `CLAUDE.md`, employer URL rules, ssh config, the agent git identity)
+  belong in a private plugin; CI rejects a link into `~/.claude`. A plugin's shell code goes in
   `~/.config/dotfiles/bashrc.d/*.bash`, which `bashrc` sources last.
 - **A public component this repo depends on is a git submodule; one that works
   without it is a plugin**, like `github`, `services` and `tasks`
@@ -171,11 +170,6 @@ Python upgrade broke.
   rewrites only this account's owners to `git@github.com:`; a bare `https://github.com/`
   rewrite would break nvim's plugin clones on a machine with no key. CI rejects both. (A
   `helper = store` here once left a plaintext token on every machine.)
-- **After editing `claude/settings.json`, run `claude doctor </dev/null`** and read its
-  `Invalid settings` block. Run it outside Claude Code's sandbox: inside, the sandbox's own
-  placeholder files show up there as invalid. Claude Code silently skips a malformed entry,
-  so a typo in a hook or deny rule just disappears. `doctor` misses bad enum values; the
-  `$schema` line covers those in nvim. Where schema and `doctor` disagree, `doctor` wins.
 
 ## Conventions
 
