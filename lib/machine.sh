@@ -77,7 +77,7 @@ _machine_old_headers() {
 # footing as ~/.bash_local.
 #
 # A commented line is a section this machine skips. Naming one
-# explicitly still wins: `make install claude` installs it whether or
+# explicitly still wins: `make install nvim` installs it whether or
 # not it is ticked here, which is what makes this a preference rather
 # than a wall.
 # DELETE THIS FILE to go back to following deps.conf, which is not the

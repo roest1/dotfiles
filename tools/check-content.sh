@@ -5,10 +5,8 @@ set -euo pipefail
 # Content guards for files this repo publishes.
 #
 # This repo is PUBLIC, and some tracked files are written by programs
-# rather than by someone in an editor -- claude/settings.json is
-# rewritten by Claude Code at runtime. (The global CLAUDE.md, which
-# Claude Code rewrote from any session, moved to a private plugin on
-# 2026-11-21.) A file like that can grow a line you never typed, so the
+# rather than by someone in an editor: `git config --global` edits
+# git/gitconfig through its link in $HOME. A file like that can grow a line you never typed, so the
 # usual "you read your own diff" defence is weaker for it.
 #
 # WHAT THIS PROVES, AND WHAT IT CANNOT.

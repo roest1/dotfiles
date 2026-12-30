@@ -31,7 +31,7 @@ env:
 jobs:
   # ── Docs-only PRs skip the heavy jobs ──────────────────────────────────────
   # Decided here, not by paths-ignore: a workflow that never starts never
-  # reports `ci ok`. claude/* and nvim/README.md count as code: heavy jobs read them.
+  # reports `ci ok`. nvim/README.md counts as code: a heavy job reads it.
   changes:
     name: changes
     runs-on: ubuntu-latest
@@ -65,7 +65,7 @@ jobs:
           [[ -z "$files" ]] && full=true
           while IFS= read -r f; do
             case "$f" in
-              claude/* | nvim/README.md) full=true ;;
+              nvim/README.md) full=true ;;
               *.md) ;;
               *) full=true ;;
             esac
@@ -935,7 +935,7 @@ jobs:
           - name: rhel 10
             container: almalinux:10
     steps:
-      # git before checkout, so it makes a real clone; jq and diffutils for the claude checks.
+      # git before checkout, so it makes a real clone; jq and diffutils for the tab-state checks.
       - name: Container prerequisites
         run: dnf install -y git make findutils jq diffutils
 
@@ -952,7 +952,6 @@ jobs:
           test -f "$HOME/.bash_prompt" && test -L "$HOME/.bash_prompt"
           test -L "$HOME/.config/nvim"
           test -L "$HOME/.config/wezterm/wezterm.lua"
-          test -L "$HOME/.claude/settings.json"
 
       # Plugins add shell code here; a drop-in loads last, after the core.
       - name: bashrc sources plugin drop-ins last
@@ -964,25 +963,12 @@ jobs:
           [ "$out" = "saw=1 h=dropin" ] || { echo "FAIL: drop-in not sourced last: '$out'"; exit 1; }
           echo "ok: drop-ins load after the core"
 
-      # A malformed settings.json silently disables every setting, and a hook that
-      # stops publishing agent_state leaves wezterm's tab glyph stuck.
-      - name: Claude user settings parse and carry the wezterm hooks
-        run: |
-          jq -e . "$HOME/.claude/settings.json" >/dev/null \
-            || { echo "FAIL: ~/.claude/settings.json is not valid JSON"; exit 1; }
-          for ev in Notification PreToolUse UserPromptSubmit Stop; do
-            jq -e --arg ev "$ev" \
-              '[.hooks[$ev][].hooks[].command] | any(test("tab-state\\.sh"))' \
-              "$HOME/.claude/settings.json" >/dev/null \
-              || { echo "FAIL: $ev hook missing or no longer calls claude/tab-state.sh"; exit 1; }
-          done
-
       # Esc skips Stop, so a new prompt and Claude's idle notification are what
       # retire a stale claim (#110). Each transition, on a fake tty.
-      - name: claude/tab-state.sh retires a stale claim
+      - name: wezterm/claude-tab-state.sh retires a stale claim
         run: |
           t=$(mktemp -d); export XDG_RUNTIME_DIR=$t CLAUDE_TAB_TTY=$t/tty
-          got() { : >"$t/tty"; echo "$2" | claude/tab-state.sh "$1"
+          got() { : >"$t/tty"; echo "$2" | wezterm/claude-tab-state.sh "$1"
                   sed -n 's/.*agent_state=\(.*\)\x07.*/\1/p' "$t/tty" | base64 -d; }
           j='{"session_id":"ci"}'; fail=0
           want() { [ "$1" = "$2" ] || { echo "FAIL: $3: got '$1', want '$2'"; fail=1; }; }
@@ -991,7 +977,7 @@ jobs:
           want "$(got waiting "$j")" waiting "permission prompt"
           want "$(got prompt "$j")" "" "a new prompt clears"
           want "$(got stop '{"session_id":"ci","background_tasks":[1]}')" background "stop with tasks"
-          : >"$t/tty"; echo "$j" | claude/tab-state.sh idle
+          : >"$t/tty"; echo "$j" | wezterm/claude-tab-state.sh idle
           [ -s "$t/tty" ] && { echo "FAIL: idle overwrote a background claim"; fail=1; }
           want "$(got stop "$j")" complete "stop"
           [ $fail -eq 0 ] && echo "ok: claims are made, and stale ones retired"
@@ -1000,13 +986,13 @@ jobs:
       # Esc on a question or permission prompt fires no hook, but the transcript
       # gets that tool call's result, as an error. The watcher started by
       # asking/waiting turns that into complete, and nothing else.
-      - name: claude/tab-state.sh retires a claim when Esc rejects the tool call
+      - name: wezterm/claude-tab-state.sh retires a claim when Esc rejects the tool call
         run: |
           t=$(mktemp -d); export XDG_RUNTIME_DIR=$t CLAUDE_TAB_TTY=$t/tty
           tr=$t/transcript.jsonl; fail=0
           rej='{"type":"user","message":{"content":[{"type":"tool_result","content":"rejected","is_error":true}]}}'
           ok='{"type":"user","message":{"content":[{"type":"tool_result","content":"an answer"}]}}'
-          claim() { : >"$tr"; : >"$t/tty"; echo "{\"session_id\":\"ci\",\"transcript_path\":\"$tr\"}" | claude/tab-state.sh "$1"; : >"$t/tty"; }
+          claim() { : >"$tr"; : >"$t/tty"; echo "{\"session_id\":\"ci\",\"transcript_path\":\"$tr\"}" | wezterm/claude-tab-state.sh "$1"; : >"$t/tty"; }
           sent() { sed -n 's/.*agent_state=\(.*\)\x07.*/\1/p' "$t/tty" | base64 -d; }
           settle() { for _ in 1 2 3 4 5 6; do [ -s "$t/tty" ] && return; sleep 1; done; }
 
@@ -1016,7 +1002,7 @@ jobs:
           [ "$(sent)" = complete ] || { echo "FAIL: Esc on a permission prompt left '$(sent)', want complete"; fail=1; }
           claim asking; echo "$ok" >>"$tr"; sleep 3
           [ -s "$t/tty" ] && { echo "FAIL: an answered question was marked complete"; fail=1; }
-          claim asking; echo '{"session_id":"ci"}' | claude/tab-state.sh prompt; : >"$t/tty"
+          claim asking; echo '{"session_id":"ci"}' | wezterm/claude-tab-state.sh prompt; : >"$t/tty"
           echo "$rej" >>"$tr"; sleep 3
           [ -s "$t/tty" ] && { echo "FAIL: the watcher wrote after a new prompt took over"; fail=1; }
           [ $fail -eq 0 ] && echo "ok: Esc on a question or permission prompt retires its claim"
@@ -1025,78 +1011,24 @@ jobs:
       # Claude Code runs hooks with no controlling terminal, where /dev/tty
       # fails, so the script finds the pane through its parent's stdout. setsid
       # drops the controlling tty the way Claude Code does.
-      - name: claude/tab-state.sh reaches the pane without a controlling terminal
+      - name: wezterm/claude-tab-state.sh reaches the pane without a controlling terminal
         run: |
           # shellcheck disable=SC2016 # $(mktemp -d) runs inside the inner bash -c
           out=$(python3 -I -c 'import pty, sys; pty.spawn(sys.argv[1:])' setsid -w bash -c \
-            'echo "{\"session_id\":\"ci\"}" | XDG_RUNTIME_DIR=$(mktemp -d) claude/tab-state.sh asking; :' </dev/null)
+            'echo "{\"session_id\":\"ci\"}" | XDG_RUNTIME_DIR=$(mktemp -d) wezterm/claude-tab-state.sh asking; :' </dev/null)
           grep -q "agent_state=$(printf asking | base64 -w0)" <<<"$out" \
             || { echo "FAIL: no SetUserVar reached the pty"; exit 1; }
           echo "ok: the claim reaches the pane through the parent's pty"
 
-      # The title is the only place claude.ai shows a session's machine. A name
-      # someone chose must survive, and a background report must not become one.
-      - name: claude/session-title.sh names the machine and keeps a chosen title
+      # Claude Code's setup and the global prompt are one person's, in a private plugin.
+      # Its state folder also holds transcripts and logins, so nothing here links into it.
+      - name: Nothing links into ~/.claude
         run: |
-          export CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=box
-          tr=$(mktemp); fail=0
-          want() { # <title> <what> <hook input>
-            local got; got=$(claude/session-title.sh <<<"$3" | jq -r .hookSpecificOutput.sessionTitle)
-            [ "$got" = "$1" ] || { echo "FAIL: $2: got '$got', want '$1'"; fail=1; }; }
-          want "box: fix the tests" "first prompt" '{"prompt":" fix the\n tests "}'
-          want "" "a chosen title" '{"prompt":"fix","session_title":"mine"}'
-          want "" "a background report" '{"prompt":"<task-notification>done</task-notification>"}'
-          want "box: look at this" "a paste" '{"prompt":"look at <pasted_content id=\"1\">this</pasted_content>"}'
-          want "box: aaaaaaaaa aaaaaaaaa aaaaaaaaa aaaaaaaaa…" "a long prompt, cut at a word" \
-            '{"prompt":"aaaaaaaaa aaaaaaaaa aaaaaaaaa aaaaaaaaa aaaaaaaaaaaaaaa"}'
-          echo '{"type":"ai-title","aiTitle":"Fix tests"}' >"$tr"
-          want "box: Fix tests" "a session Claude already titled" "{\"prompt\":\"go on\",\"transcript_path\":\"$tr\"}"
-          jq -e '[.hooks.UserPromptSubmit[].hooks[].command] | any(test("session-title\\.sh"))' claude/settings.json >/dev/null \
-            || { echo "FAIL: the UserPromptSubmit hook no longer calls claude/session-title.sh"; fail=1; }
-          [ $fail -eq 0 ] && echo "ok: the machine is in the title, and a chosen title is kept"
-          exit $fail
-
-      # The sandbox enforces the Read denies at the OS level (#109). An excluded
-      # command or a writable cache would each be a quiet way out of it; the
-      # reasons are under [claude] in deps.conf.
-      - name: The sandbox is on, and the escape hatch is the only way out
-        run: |
-          f=claude/settings.json; fail=0
-          jq -e '.sandbox.enabled == true' "$f" >/dev/null \
-            || { echo "FAIL: sandbox.enabled is not true"; fail=1; }
-          jq -e '(.sandbox.excludedCommands // []) == []' "$f" >/dev/null \
-            || { echo "FAIL: sandbox.excludedCommands is set; git, make and gh each run arbitrary code"; fail=1; }
-          jq -e '(.sandbox.filesystem.allowWrite // []) == []' "$f" >/dev/null \
-            || { echo "FAIL: sandbox.filesystem.allowWrite is set; a writable cache is a way out"; fail=1; }
-          for rule in 'Bash(gh pr merge*)' 'Bash(sudo *)' 'Bash(wrangler deploy*)' 'Bash(gh repo delete *)'; do
-            jq -e --arg r "$rule" '(.sandbox.allowUnsandboxedCommands == false) or ((.permissions.ask // []) | index([$r]))' "$f" >/dev/null \
-              || { echo "FAIL: the escape hatch is open and $rule does not ask; auto mode would run it without you"; fail=1; }
-          done
-          [ $fail -eq 0 ] && echo "ok: sandbox on, nothing excluded, nothing extra writable, merges, root, deploys and deletes ask"
-          exit $fail
-
-      # Under .claude/ this repo would also load it as project settings, and every hook would fire twice.
-      - name: Claude settings are not also project-scoped
-        run: |
-          if [ -e .claude/settings.json ]; then
-            echo "FAIL: .claude/settings.json would double-load as project settings"
-            echo "      move it to claude/settings.json (see [claude] in deps.conf)"
-            exit 1
+          source lib/manifest.sh
+          if manifest_lines link | cut -f3 | grep -E "^$HOME/\.claude(/|$)"; then
+            echo "FAIL: deps.conf links into ~/.claude; that belongs in a private plugin"; exit 1
           fi
-
-      # The global prompt lives in a private plugin; no CLAUDE.md under claude/
-      # either (case-insensitive).
-      - name: No personal prompt in the public repo
-        run: |
-          fail=0
-          if find claude -maxdepth 1 \( -iname 'claude.md' -o -iname 'user-memory.md' \) | grep -q .; then
-            echo "FAIL: a global prompt is back under claude/ — it belongs in a private plugin"; fail=1
-          fi
-          if source lib/manifest.sh && manifest_lines link | awk -F'\t' '{print $3}' | grep -qx "$HOME/.claude/CLAUDE.md"; then
-            echo "FAIL: deps.conf links ~/.claude/CLAUDE.md"; fail=1
-          fi
-          [ $fail -eq 0 ] && echo "ok: no personal prompt here"
-          exit $fail
+          echo "ok: nothing links into ~/.claude"
 
       - name: Idempotent — second run changes nothing
         run: |
@@ -2330,138 +2262,6 @@ jobs:
             || { echo "[theme] does not declare cargo"; fail=1; }
           exit $fail
 
-  # ── [claude] ───────────────────────────────────────────────────────────────
-  claude:
-    name: claude
-    needs: changes
-    if: needs.changes.outputs.full == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-          persist-credentials: false
-      # Git sees the defaults whatever a machine set, personal keys never reach
-      # this public repo, other keys survive, and the committed file is already
-      # the filter's output.
-      - name: The claude settings filter swaps preferences for the defaults
-        run: |
-          set -euo pipefail
-          want=$(jq -S '{model, modelSettings}' claude/model-defaults.json)
-          out=$(printf '%s' '{"model":"sonnet","effortLevel":"low","modelSettings":{"claude-opus-5-5":{"effortLevel":"low"},"x":{}},"theme":"dark","skipAutoPermissionPrompt":true,"attribution":{"commit":""},"permissions":{"defaultMode":"auto","deny":["Read(~/.ssh/**)"]}}' \
-                | tools/clean-claude-settings.sh)
-          echo "$out"
-          [ "$(jq -S '{model, modelSettings}' <<<"$out")" = "$want" ] \
-            || { echo "filter let this machine's model/effort through"; exit 1; }
-          jq -e 'has("effortLevel") | not' <<<"$out" >/dev/null \
-            || { echo "filter kept the legacy top-level effortLevel"; exit 1; }
-          jq -e '(has("theme") or has("skipAutoPermissionPrompt") or (.permissions | has("defaultMode"))) | not' <<<"$out" >/dev/null \
-            || { echo "filter let a personal key into the public repo"; exit 1; }
-          jq -e '.attribution == {"commit":""} and .permissions == {"deny":["Read(~/.ssh/**)"]}' <<<"$out" >/dev/null \
-            || { echo "filter changed configuration it should keep"; exit 1; }
-
-          committed=$(git show HEAD:claude/settings.json)
-          [ "$(tools/clean-claude-settings.sh <<<"$committed")" = "$(jq -S . <<<"$committed")" ] || {
-            echo "claude/settings.json is not what the filter produces —"
-            echo "re-stage it: git add --renormalize claude/settings.json"; exit 1; }
-          echo "ok: defaults committed, local preferences never reach git"
-
-      # A filtered file differs in size from its blob, so git calls it modified
-      # without running the filter. The refresh clears that only when the filtered
-      # file equals the index; the dangerous direction is hiding a real change.
-      - name: The settings refresh clears only the FALSE modified flag
-        run: |
-          set -euo pipefail
-          # Link ~/.claude/settings.json into the clone, as `make link` would.
-          mkdir -p "$HOME/.claude"
-          ln -sfn "$PWD/claude/settings.json" "$HOME/.claude/settings.json"
-          git add claude/settings.json          # baseline: stat recorded
-
-          # 0. No filter registered: do nothing, or `git add` stages this machine's model.
-          jq '.model = "claude-haiku-5-5"' claude/settings.json > t && mv t claude/settings.json
-          tools/refresh-claude-settings.sh
-          [ -z "$(git diff --cached --name-only claude/settings.json)" ] \
-            || { echo "FAIL: refresh staged the raw file with no filter registered"; exit 1; }
-          git checkout -- claude/settings.json
-
-          # From here on, the filter as claude/deps.sh registers it.
-          git config filter.claude-settings.clean "$PWD/tools/clean-claude-settings.sh"
-          git add claude/settings.json
-
-          # 1. A model change is volatile: the flag clears and nothing is staged.
-          jq '.model = "claude-haiku-5-5"' claude/settings.json > t && mv t claude/settings.json
-          [ -n "$(git status --porcelain claude/settings.json)" ] \
-            || { echo "FAIL: a size change did not go stat-dirty — premise gone"; exit 1; }
-          tools/refresh-claude-settings.sh
-          [ -z "$(git status --porcelain claude/settings.json)" ] \
-            || { echo "FAIL: refresh left the false modified flag in place"; exit 1; }
-          [ -z "$(git diff --cached --name-only claude/settings.json)" ] \
-            || { echo "FAIL: refresh staged content instead of just the stat"; exit 1; }
-
-          # 2. A deny-rule change is real and must survive (theme is filtered out).
-          jq '.permissions.deny += ["Read(~/x)"]' claude/settings.json > t && mv t claude/settings.json
-          tools/refresh-claude-settings.sh
-          [ -n "$(git status --porcelain claude/settings.json)" ] \
-            || { echo "FAIL: refresh hid a real settings change"; exit 1; }
-          git checkout -- claude/settings.json
-          echo "ok: false flag cleared, real change left visible"
-
-      # Named, not counted. SessionEnd does the work; SessionStart catches killed sessions.
-      - name: Both refresh hooks are declared
-        run: |
-          set -euo pipefail
-          for ev in SessionStart SessionEnd; do
-            jq -e --arg ev "$ev" \
-              '.hooks[$ev][0].hooks[0].command | test("refresh-claude-settings")' \
-              claude/settings.json >/dev/null \
-              || { echo "FAIL: $ev no longer calls tools/refresh-claude-settings.sh"; exit 1; }
-          done
-          echo "ok: SessionStart and SessionEnd both refresh the stat"
-
-      # The section's deps.sh runs Anthropic's installer. A stand-in for curl
-      # plays the installer, so this is about when it is asked, not what it does.
-      # Last in the job: deps.sh registers the settings filter, and the steps
-      # above start from a clone that has none.
-      - name: The claude section installs Claude Code when it is missing, and only then
-        run: |
-          set -euo pipefail
-          stub=$(mktemp -d)
-          export CALLS="$stub/calls"
-          : > "$CALLS"
-          # A curl that hands back an "installer", and counts how often it is asked.
-          cat > "$stub/curl" <<'SH'
-          #!/usr/bin/env bash
-          echo asked >> "$CALLS"
-          [ -z "${CURL_FAILS:-}" ] || exit 22
-          cat <<'INSTALLER'
-          mkdir -p "$HOME/.local/bin"
-          printf '#!/bin/sh\necho "9.9.9 (Claude Code)"\n' > "$HOME/.local/bin/claude"
-          chmod +x "$HOME/.local/bin/claude"
-          INSTALLER
-          SH
-          chmod +x "$stub/curl"
-          # The system directories and nothing of the runner's own: a claude already on
-          # PATH is exactly the case that skips the installer.
-          path="$stub:/usr/bin:/bin"
-          fail=0
-          check() { if "${@:2}"; then echo "ok: $1"; else echo "FAIL: $1"; fail=1; fi; }
-
-          home=$(mktemp -d)
-          out=$(HOME="$home" PATH="$path" bash claude/deps.sh 2>&1) || { echo "$out"; echo "FAIL: deps.sh exited non-zero"; exit 1; }
-          check "a machine without claude gets it from the installer" test -x "$home/.local/bin/claude"
-          check "and is told to sign in" grep -q "claude 9.9.9.*sign in" <<<"$out"
-          check "the installer was asked once" test "$(wc -l < "$CALLS")" -eq 1
-          check "the settings filter is still registered after it" grep -q "git clean filter registered" <<<"$out"
-
-          out=$(HOME="$home" PATH="$path" bash claude/deps.sh 2>&1)
-          check "a machine that has claude is not handed the installer again" test "$(wc -l < "$CALLS")" -eq 1
-
-          offline=$(mktemp -d)
-          out=$(CURL_FAILS=1 HOME="$offline" PATH="$path" bash claude/deps.sh 2>&1) || { echo "$out"; echo "FAIL: deps.sh exited non-zero offline"; exit 1; }
-          check "offline, it says so and how to do it by hand" grep -q "could not be installed" <<<"$out"
-          check "and still does the rest of the section" grep -q "git clean filter registered" <<<"$out"
-          exit $fail
-
   # ── [git-autofetch] ────────────────────────────────────────────────────────
   git-autofetch:
     name: git-autofetch
@@ -2525,7 +2325,7 @@ jobs:
   ci-ok:
     name: ci ok
     if: always()
-    needs: [changes, shellcheck, workflows, engine, link-only, install, bash, uv, nvim, nvim-floor, audit, wezterm, theme, claude, git-autofetch]
+    needs: [changes, shellcheck, workflows, engine, link-only, install, bash, uv, nvim, nvim-floor, audit, wezterm, theme, git-autofetch]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

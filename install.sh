@@ -34,7 +34,7 @@ ROOT="$MANIFEST_ROOT"
 
 # Named sections are validated and used as given; with none named this falls
 # back to the machine's own set (see manifest_scope). Naming one always wins,
-# so `./install.sh claude` still links Claude on a machine that opted out of it.
+# so `./install.sh nvim` still links nvim on a machine that opted out of it.
 if (( $# )); then
   manifest_validate_sections "$@"
 fi

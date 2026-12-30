@@ -34,10 +34,8 @@ mv ~/dotfiles ~/src/ && make -C ~/src/dotfiles install
 The links are replaced in place; nothing is backed up for a move.
 
 That needs no login: the repo is public and clones over HTTPS, and a clone that follows
-this config pushes over SSH. Two things stay manual, because they are sign-ins:
+this config pushes over SSH. One thing stays manual, because it is a sign-in:
 
-- **Claude Code**: `make install` installs it; run `claude` once and sign in. To keep it
-  off a machine, switch `claude` off on that screen.
 - **Private plugins** (optional): add one on that screen, or put its line in
   `~/.config/dotfiles/plugins` before the one-liner. If it names a GitHub repo over SSH
   and GitHub does not accept a key from this machine, the bootstrap runs `gh auth login`
@@ -57,7 +55,6 @@ Each section of `deps.conf` is one pillar. Install them all, or name the ones yo
 | `[nvim]` | Neovim config with language servers and formatters ([nvim/README.md](nvim/README.md)) |
 | `[wezterm]` | The terminal config, the Science Gothic Mono font, and ImageMagick and ffmpeg so Neovim can draw pictures in it |
 | `[theme]` | `theme`, a terminal app that picks fonts and colors per lane ([roest1/theme-tui](https://github.com/roest1/theme-tui)). The other terminal apps are [plugins](#plugins) |
-| `[claude]` | Claude Code (official installer) and its settings: deny rules for secrets, terminal status and session title hooks |
 | `[git-autofetch]` | Fetches and prunes this repo, its plugins and `~/github` every 20 minutes, never pulls or deletes a local branch, and tells each new shell when you are behind |
 | `[tailscale]` | Checks that [Tailscale](https://tailscale.com) is its own current package, running and connected, and prints the command for whatever is not. Never installs it or signs in |
 
@@ -240,7 +237,6 @@ uv/              [uv]
 nvim/            [nvim] — its own Makefile and README
 wezterm/         [wezterm] — config; fonts/ is roest1/fonts
 theme/           [theme] — tui/ is roest1/theme-tui
-claude/          [claude]; the status line is roest1/claude-statusline
 git-autofetch/   [git-autofetch] — the script, its systemd units, the shell notice
 tailscale/       [tailscale] — the checks
 docs/decisions/  why things are the way they are
