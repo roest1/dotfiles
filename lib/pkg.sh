@@ -27,12 +27,6 @@ source "$HERE_PKG/tty.sh"
 # Is this tool ours to install on THIS host? Consulted by run_tools, run_check
 # and status_tools, so the three agree.
 #
-# A dotnet global tool applies exactly where dotnet does. dotnet itself is a
-# project toolchain this repo does not install, so on a box without it the C#
-# server is n/a rather than MISSING -- roslyn.nvim cannot attach there either
-# way, and MISSING would send `make install nvim` to fetch something it has no
-# runtime for.
-#
 # rust-analyzer applies exactly where cargo does, and here the cost of getting
 # it wrong was measured. dnf's rust-analyzer requires dnf's rust, so `pkg` on a
 # machine with no Rust installed a 376 MB toolchain to serve a language server,
@@ -42,7 +36,6 @@ source "$HERE_PKG/tty.sh"
 # with the toolchain.
 tool_applies_here() {
   case "$1" in
-    roslyn-language-server) command -v dotnet >/dev/null 2>&1 ;;
     rust-analyzer) command -v cargo >/dev/null 2>&1 ;;
     *) true ;;
   esac
@@ -51,7 +44,6 @@ tool_applies_here() {
 # Why tool_applies_here said no, for the two status lines that print it.
 tool_na_reason() {
   case "$1" in
-    roslyn-language-server) echo "no dotnet on this machine" ;;
     rust-analyzer) echo "no Rust toolchain on this machine" ;;
     *) echo "not applicable here" ;;
   esac

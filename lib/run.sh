@@ -53,8 +53,7 @@ _run_ensure_tool_paths() {
     "$HOME/.local/bin" \
     "$HOME/.local/share/mise/shims" \
     "$HOME/.cargo/bin" \
-    "$HOME/.bun/bin" \
-    "$HOME/.dotnet/tools"; do
+    "$HOME/.bun/bin"; do
     case ":$PATH:" in
       *":$d:"*) ;;
       *) PATH="$d:$PATH" ;;

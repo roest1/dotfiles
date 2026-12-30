@@ -4,7 +4,7 @@ Guidance for Claude Code (claude.ai/code) when working in this repository.
 
 ## Overview
 
-A modular Neovim configuration, forked from kickstart-modular.nvim. Plugins are managed by nvim's own **`vim.pack`**. Maintained by [@roest1](https://github.com/roest1). Requires Neovim 0.12+: `altfont.lua` needs 0.12's `blink` highlight attribute, `vim.pack` arrived in 0.12, and roslyn.nvim (off, see below) refuses to load below it.
+A modular Neovim configuration, forked from kickstart-modular.nvim. Plugins are managed by nvim's own **`vim.pack`**. Maintained by [@roest1](https://github.com/roest1). Requires Neovim 0.12+: `altfont.lua` needs 0.12's `blink` highlight attribute and `vim.pack` arrived in 0.12.
 
 ## Bootstrap & Dependencies
 
@@ -30,7 +30,7 @@ with a real LSP handshake.
 
 **Entry point:** `init.lua` loads in order: leader key (`<space>`) → `options` → `keymaps` → `external.plugins` (`setup()`) → custom modules (`findreplace`, `copy`, `pasteimg`, `altfont`, `wezterm`, `idk`, `usage`). `oilgit` is the exception: `plugins/oil.lua`'s `setup` loads it, because it has nothing to do until oil does.
 
-**Plugin loading:** `lua/external/plugins/init.lua` holds a hardcoded `modules` list. Each name is a file in `lua/external/plugins/` returning `{ add, setup, build }`: the repositories for `vim.pack.add`, a function that configures them, and optional build steps. `setup()` collects every `add` into one `vim.pack.add` call, then runs each `setup` in list order (theme first). A plugin is turned off by commenting its line; `roslyn` (C#) is off that way, with its file and its install step in `deps.sh` kept.
+**Plugin loading:** `lua/external/plugins/init.lua` holds a hardcoded `modules` list. Each name is a file in `lua/external/plugins/` returning `{ add, setup, build }`: the repositories for `vim.pack.add`, a function that configures them, and optional build steps. `setup()` collects every `add` into one `vim.pack.add` call, then runs each `setup` in list order (theme first). A plugin is turned off by commenting its line, and removed by deleting its file and its line (see Pruning below).
 
 **Custom modules** (not plugins — loaded directly in `init.lua`):
 - `lua/external/copy.lua` — `:Copy` command, copies file contents to clipboard for LLM sharing

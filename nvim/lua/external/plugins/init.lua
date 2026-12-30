@@ -28,10 +28,6 @@ M.modules = {
   'formatter',
   'gitsigns',
   'oil',
-  -- C#. Off since 2026-11 because it is rarely edited now. The file and the
-  -- server's install step in deps.sh are both still here: uncomment this
-  -- line, start nvim, and commit the lockfile entry it adds.
-  -- 'roslyn',
   'telescope',
   'markdown',
 }
