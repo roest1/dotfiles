@@ -183,6 +183,13 @@ stub wezterm 'if [ -n "${WEZTERM_CONFIG_FILE:-}" ]; then echo "JetBrains Mono"; 
 echo "Science Gothic Mono -- $HOME/.config/wezterm/fonts/x.ttf"'
 has "a pane's inherited wezterm config is not the one checked" \
   "$(run 'export WEZTERM_CONFIG_FILE=/elsewhere/other.lua WEZTERM_CONFIG_DIR=/elsewhere; status_fonts; echo "drift=$STATUS_DRIFT"')" "drift=0"
+fonts_note() { run "status_ui_init; STATUS_SEC=wezterm; $1; status_fonts; echo \"drift=\$STATUS_DRIFT\"; cut -f1,4 \"\$DOTFILES_STATUS_DIR/findings.tsv\"; status_ui_cleanup"; }
+has "and a note names the config that was skipped" \
+  "$(fonts_note 'export WEZTERM_CONFIG_FILE=/elsewhere/other.lua')" "drift=0" $'note\tWEZTERM_CONFIG_FILE names another config' "/elsewhere/other.lua"
+touch "$D/home/.config/wezterm/wezterm.lua"
+hasnt "no note when the variable names the linked config" \
+  "$(fonts_note 'export WEZTERM_CONFIG_FILE="$HOME/.config/wezterm/wezterm.lua"')" "names another config"
+hasnt "nor when it is not set" "$(fonts_note 'unset WEZTERM_CONFIG_FILE')" "names another config"
 stub wezterm 'echo "JetBrains Mono"'
 has "this machine's config without the family is drift" \
   "$(run 'unset WEZTERM_CONFIG_FILE WEZTERM_CONFIG_DIR; status_fonts; echo "drift=$STATUS_DRIFT"')" "drift=1"

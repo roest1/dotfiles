@@ -601,6 +601,16 @@ status_fonts_resolution() {
   # pane of a mux server with a config of its own reported "never mention
   # Science Gothic Mono" on a machine that was fine. WEZTERM_CONFIG_DIR is
   # exported with it and goes with it; alone it changes nothing.
+  #
+  # The variable may instead be the owner's own choice of everyday config, and
+  # nothing here can tell the two apart. So the config this skips is named in a
+  # note: without it, a machine running other fonts would read as a plain pass.
+  local other="${WEZTERM_CONFIG_FILE:-}"
+  if [[ -n "$other" && ! "$other" -ef "${dir%/fonts}/wezterm.lua" ]]; then
+    other="WEZTERM_CONFIG_FILE names another config here, and its fonts were not checked: ${other/#$HOME/\~}"
+    _st_line "$MARK_NA" "$other"
+    _st_note "$other"
+  fi
   out="$(env -u WEZTERM_CONFIG_FILE -u WEZTERM_CONFIG_DIR wezterm ls-fonts 2>/dev/null)"
   if [[ -z "$out" ]]; then
     _st_line "$MARK_NA" "font resolution not checked — 'wezterm ls-fonts' said nothing"
