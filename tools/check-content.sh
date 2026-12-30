@@ -27,10 +27,13 @@ set -euo pipefail
 #   tools/check-content.sh            every tracked file (the CI sweep)
 #   tools/check-content.sh FILE...    just these (the pre-commit hook)
 #
-# Like tools/lint.sh, this reads the WORKTREE rather than the staged
-# blob. The difference only shows if you stage a file and then edit it
-# (or a tool such as Claude Code rewrites it before commit): a secret
-# staged and then deleted on disk would pass the hook and wait for CI.
+# The credential half reads the STAGED copy, because that is what gets
+# published: a secret staged and then deleted on disk is still in the
+# commit, and CI only sees it after the push. So an edit that is not
+# staged is not checked. The home-path half reads the file on disk, like
+# tools/lint.sh: that one is a portability bug, and CI is soon enough.
+#
+# Tests: tools/test-check-content.sh
 #####################################################################
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -75,12 +78,19 @@ if (( rc > 1 )); then
   exit 1
 fi
 
-# Files to scan. No arguments means the full sweep.
+# Files to scan. No arguments means the full sweep. -z because git quotes a
+# name with an accent in it otherwise, and the quoted name matches no file.
 files=()
 if (( $# )); then
   files=("$@")
+  # The search below finds nothing in a file git does not have, which would
+  # read as "ok".
+  if ! git -C "$ROOT" --literal-pathspecs ls-files --error-unmatch -- "${files[@]}" >/dev/null; then
+    echo "check-content: not tracked or staged, so not checked. git add it first." >&2
+    exit 1
+  fi
 else
-  while IFS= read -r f; do files+=("$f"); done < <(git -C "$ROOT" ls-files)
+  while IFS= read -r -d '' f; do files+=("$f"); done < <(git -C "$ROOT" ls-files -z)
 fi
 (( ${#files[@]} )) || exit 0
 
@@ -90,11 +100,18 @@ fail=0
 #
 # -I skips binaries, which is how the committed .ttf files stay out of
 # this without being named.
+#
+# The flags after -E undo git settings that would change the search or its
+# output. install.sh sets submodule.recurse, which would search the submodules,
+# and those are other repos with their own checks.
+#
+# One thread, because each search is one file: by default git starts a thread per
+# core every time, which makes the sweep several times slower.
 for f in "${files[@]}"; do
-  [[ -f "$ROOT/$f" ]] || continue
   [[ "$f" =~ $SELF ]] && continue
   rc=0
-  hits=$(grep -nIE "$patterns" "$ROOT/$f") || rc=$?
+  hits=$(git -C "$ROOT" --literal-pathspecs grep --cached -hnIE --no-color --no-column \
+           --no-recurse-submodules --threads 1 -e "$patterns" -- "$f") || rc=$?
   if (( rc == 0 )); then
     # LINE NUMBERS ONLY, never the matching text. CI logs on a public repo
     # are public, so a guard that printed the secret it caught would publish
@@ -107,7 +124,7 @@ for f in "${files[@]}"; do
     echo "  (not echoed — open the file)"
     fail=1
   elif (( rc > 1 )); then
-    echo "check-content: grep failed on $f (exit $rc) — refusing to skip." >&2
+    echo "check-content: git grep failed on $f (exit $rc) — refusing to skip." >&2
     fail=1
   fi
 done
