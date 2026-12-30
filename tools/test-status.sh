@@ -176,6 +176,17 @@ has "a filled one is not" "$(run 'status_fonts; echo "drift=$STATUS_DRIFT"')" "d
 stub theme 'exit 1'
 has "a lane naming a missing family is" "$(run 'status_fonts; echo "drift=$STATUS_DRIFT"')" "drift=1"
 
+# A wezterm started with another config hands that config's path to every pane.
+# This stub answers the way wezterm does: by the variable when it is set.
+stub theme 'exit 0'
+stub wezterm 'if [ -n "${WEZTERM_CONFIG_FILE:-}" ]; then echo "JetBrains Mono"; exit 0; fi
+echo "Science Gothic Mono -- $HOME/.config/wezterm/fonts/x.ttf"'
+has "a pane's inherited wezterm config is not the one checked" \
+  "$(run 'export WEZTERM_CONFIG_FILE=/elsewhere/other.lua WEZTERM_CONFIG_DIR=/elsewhere; status_fonts; echo "drift=$STATUS_DRIFT"')" "drift=0"
+stub wezterm 'echo "JetBrains Mono"'
+has "this machine's config without the family is drift" \
+  "$(run 'unset WEZTERM_CONFIG_FILE WEZTERM_CONFIG_DIR; status_fonts; echo "drift=$STATUS_DRIFT"')" "drift=1"
+
 # ── nvim plugins: the commit and the source, against the lockfile ────────────
 new_env plugins
 : >"$D/repo/deps.conf"

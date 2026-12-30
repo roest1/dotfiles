@@ -594,7 +594,14 @@ status_fonts_resolution() {
   # path in a comment. There is no --rules flag -- the flags are --list-system,
   # --text, --codepoints and --rasterize-ascii -- and asking for one would make
   # this exit non-zero and report "said nothing" on every machine.
-  out="$(wezterm ls-fonts 2>/dev/null)"
+  #
+  # Without WEZTERM_CONFIG_FILE, so wezterm looks its config up the way a fresh
+  # start does. A wezterm started with --config-file exports that path to every
+  # pane, and `ls-fonts` there would answer for that config: status run in a
+  # pane of a mux server with a config of its own reported "never mention
+  # Science Gothic Mono" on a machine that was fine. WEZTERM_CONFIG_DIR is
+  # exported with it and goes with it; alone it changes nothing.
+  out="$(env -u WEZTERM_CONFIG_FILE -u WEZTERM_CONFIG_DIR wezterm ls-fonts 2>/dev/null)"
   if [[ -z "$out" ]]; then
     _st_line "$MARK_NA" "font resolution not checked — 'wezterm ls-fonts' said nothing"
   elif [[ "$out" != *"Science Gothic Mono"* ]]; then
