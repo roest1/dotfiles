@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Shell, editor and terminal as one versioned unit, for Fedora Workstation (GNOME) and RHEL.
 Bash. **This repo is public:** no employer, client, host or personal detail goes in the
@@ -19,13 +19,13 @@ installs. Docs for a pillar live next to its code; this file holds only what cro
 | `[bash]` | `~/.bashrc`, colors, commands (`h`), git and `gh` helpers, `~/.gitconfig`, the prompt | `ps1/` is [roest1/PS1](https://github.com/roest1/PS1) |
 | `[uv]` | Astral's self-updating uv and its config | "Providers" below |
 | `[node]` | Node.js for the JS projects on a machine, pinned through mise; no other section may need it | [`docs/decisions/bun.md`](docs/decisions/bun.md) |
-| `[nvim]` | the editor, its plugins and language servers | [`nvim/CLAUDE.md`](nvim/CLAUDE.md) |
-| `[wezterm]` | the terminal, Science Gothic Mono, the `mux` domain, what nvim needs to draw pictures in it | [`wezterm/CLAUDE.md`](wezterm/CLAUDE.md) |
-| `[theme]` | `theme`, a Rust TUI: roest1/theme-tui at `theme/tui` | [`theme/CLAUDE.md`](theme/CLAUDE.md) |
+| `[nvim]` | the editor, its plugins and language servers | [`nvim/AGENTS.md`](nvim/AGENTS.md) |
+| `[wezterm]` | the terminal, Science Gothic Mono, the `mux` domain, what nvim needs to draw pictures in it | [`wezterm/AGENTS.md`](wezterm/AGENTS.md) |
+| `[theme]` | `theme`, a Rust TUI: roest1/theme-tui at `theme/tui` | [`theme/AGENTS.md`](theme/AGENTS.md) |
 | `[git-autofetch]` | a timer that fetches and prunes (never pulls) this clone, its plugins and `~/github`, and says when a machine is behind; `make install` is the pull | the `[git-autofetch]` comment block in `deps.conf` |
 | `[tailscale]` | a check that Tailscale is its own package, running and connected; it prints commands and runs none | the `[tailscale]` comment block in `deps.conf` |
 
-Under them all is the engine: `Makefile`, `install.sh`, `bootstrap.sh`, [`lib/`](lib/CLAUDE.md).
+Under them all is the engine: `Makefile`, `install.sh`, `bootstrap.sh`, [`lib/`](lib/AGENTS.md).
 
 ## `deps.conf` is the source of truth
 
@@ -93,7 +93,7 @@ manifest says": link targets, per-tool provenance, and the font lanes. Prefer `s
 when the question is whether the repo still tells the truth. It only reads, and it looks
 like `make install`: a row per section, then each finding with its fix. `✗` is drift and the
 only thing that counts; `⚠` needs you but is not drift; `·` is a note. How to add a check,
-and why the font check counts only what a program can prove: [`lib/CLAUDE.md`](lib/CLAUDE.md).
+and why the font check counts only what a program can prove: [`lib/AGENTS.md`](lib/AGENTS.md).
 
 - It does **not** report "installed but not declared". Nothing distinguishes a dotfiles
   dependency from a project-scoped tool, and suppressing the noise meant naming unrelated
@@ -148,7 +148,7 @@ Python upgrade broke.
   `~/.bash_local`.
 - **Nothing outside `[node]` may need node. No npm or pip, and never a `node` shim**: aliasing
   node to bun makes incompatibilities surface as errors blaming the wrong tool. JS tools run
-  under bun ([`nvim/CLAUDE.md`](nvim/CLAUDE.md)). CI rejects node declared in any other
+  under bun ([`nvim/AGENTS.md`](nvim/AGENTS.md)). CI rejects node declared in any other
   section, npm and pip in the manifest, and any shim. `[node]` is for the projects on a
   machine (Astro, Vite, wrangler), which run on node, with bun as their package manager.
   Here it is `bun`, never `bunx`, because what `bunx` fetches is in no lockfile
@@ -156,14 +156,14 @@ Python upgrade broke.
 - **Terminal escapes go through `lib/sgr.sh` or `lib/tty.sh`, never raw.** SGR 6 and SGR 5
   are font carriers only inside WezTerm running this config; everywhere else they blink.
   Both blink attributes are taken; there is no third carrier.
-  [`lib/CLAUDE.md`](lib/CLAUDE.md), [`wezterm/CLAUDE.md`](wezterm/CLAUDE.md).
+  [`lib/AGENTS.md`](lib/AGENTS.md), [`wezterm/AGENTS.md`](wezterm/AGENTS.md).
 - **`wezterm/wezterm.lua` declares the `mux` domain other tools connect to**; don't replace
   it with a stock config. Debug wezterm by suspecting a stale process first
-  ([`wezterm/CLAUDE.md`](wezterm/CLAUDE.md)).
+  ([`wezterm/AGENTS.md`](wezterm/AGENTS.md)).
 - **The fonts in `wezterm/fonts/` are read via `font_dirs`**, never installed system-wide.
   They are the `roest1/fonts` submodule, which generates them and carries their OFL. Every
   other font is installed by that submodule's `install.sh` from its catalogue; don't add a
-  download to `wezterm/deps.sh` ([`wezterm/CLAUDE.md`](wezterm/CLAUDE.md)).
+  download to `wezterm/deps.sh` ([`wezterm/AGENTS.md`](wezterm/AGENTS.md)).
 - **`~/.gitconfig` is a symlink into the repo, so `git config --global` is a tracked edit.**
   So is `gh auth setup-git`: answer **no** to gh's *"Authenticate Git with your GitHub
   credentials?"*. GitHub auth is SSH. `git/gitconfig` declares no credential helper and
@@ -209,4 +209,7 @@ Python upgrade broke.
   the tree git cannot see it at all. Secrets had their own `~/.bash_password_commands` until
   2026-12-15; `bashrc` still reads one and `make status` says how to merge it.
 - **The README is concise**: install, pillars, layout, machine-local config. Explanations
-  belong in a `CLAUDE.md` next to the code or in `docs/decisions/`.
+  belong in an `AGENTS.md` next to the code or in `docs/decisions/`.
+- **A folder's `AGENTS.md` has a `CLAUDE.md` beside it that only imports it**, and the root's does
+  not. Without it, Claude Code misses the folder's file when it runs `cat` there or writes a new
+  file (2.1.358, 2026-12-30). A submodule's root is such a folder too.

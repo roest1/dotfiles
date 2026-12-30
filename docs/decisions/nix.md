@@ -57,4 +57,4 @@ a genuine instance of that gap rather than a hypothetical one.
 
 Dependencies are *data*, so adopting Nix means writing a `nix` provider in
 `lib/providers.sh`, not a rewrite. That is the one line of this document that affects how
-you write code today; it is repeated in `CLAUDE.md` for that reason.
+you write code today; it is repeated in `AGENTS.md` for that reason.

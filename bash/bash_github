@@ -257,7 +257,7 @@ gha() { # gha: workflow status for HEAD, as a table
 # Every star, and the Lists you filed them in. No cache, deliberately: a
 # full fetch is 2 REST requests and 1 GraphQL point, each of 5000/hour, and
 # about three seconds, and stars change whenever you click one, so a stored
-# copy could only ever be the wrong answer sooner. theme/CLAUDE.md's rule agrees — only what cannot
+# copy could only ever be the wrong answer sooner. theme/AGENTS.md's rule agrees — only what cannot
 # change is kept across sessions.
 #
 # Two APIs, on purpose. Stars come from REST: it returns every repo's

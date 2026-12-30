@@ -4,7 +4,7 @@
 # Publishes this Claude session's state to wezterm's tab as the `agent_state`
 # user var (OSC 1337 SetUserVar), which wezterm/wezterm.lua turns into the tab
 # glyph. Hooks in Claude Code's settings call it, with the hook's JSON on
-# stdin (wezterm/CLAUDE.md says which). It never fails: a hook that errors would print into the session.
+# stdin (wezterm/AGENTS.md says which). It never fails: a hook that errors would print into the session.
 #
 # Claude Code has no hook for an interrupt. Esc skips `Stop`, so a claim made
 # before it (asking, waiting) would stay up until the next turn ended. What

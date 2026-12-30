@@ -32,7 +32,7 @@ placed by the rule rather than by analogy with a neighbor.
 
 **"I'd like the same version everywhere" is not "a caller needs this version".** The
 first draft of this policy moved `fzf` and `tree-sitter` to mise for uniformity, and both
-moves were wrong. `fzf` has no caller with a version need (`CLAUDE.md`, the fzf
+moves were wrong. `fzf` has no caller with a version need (`AGENTS.md`, the fzf
 convention), and tree-sitter's `pkg||cargo||mise` order is the RHEL glibc case. Uniformity
 is tier 2's *side effect*, not its entry criterion.
 

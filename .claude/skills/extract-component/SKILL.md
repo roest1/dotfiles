@@ -41,8 +41,10 @@ hold what was removed since.
 - `LICENSE` (copy this repo's MIT; fonts carry their OFL), `.github/CODEOWNERS` (`* @roest1`),
   `.gitignore` (`target/` for Rust).
 - README: what it is, and an install that needs nothing from here.
-- `CLAUDE.md`: the entries that leave with the code, moved as they are (trim later, there).
-  Move whole entries by their `- **` starts; `<dir>/CLAUDE.md` here keeps a pointer.
+- `AGENTS.md`: the entries that leave with the code, moved as they are (trim later, there).
+  Move whole entries by their `- **` starts; `<dir>/AGENTS.md` here keeps a pointer.
+  Beside it, a `CLAUDE.md` holding only `@AGENTS.md`: here the new repo's root is a subfolder,
+  where Claude Code can miss `AGENTS.md`.
 - `.github/dependabot.yml`: copy roest1/github-tui's (cargo and actions, monthly, cooldown
   7, tui-core excluded from the cooldown).
 - `.github/workflows/ci.yml`: copy roest1/github-tui's. It must keep a job named exactly
@@ -102,7 +104,7 @@ Then rewire:
   lose coverage silently instead of failing.
 - `.github/dependabot.yml`: name it in the `gitsubmodule` entry's comment. The entry
   already covers every submodule.
-- Docs: `CLAUDE.md`'s submodule bullet and pillar row, the README components table,
+- Docs: `AGENTS.md`'s submodule bullet and pillar row, the README components table,
   links to docs that moved (point them at the new repo), `h` if a command changed.
 
 ## 5. Verify
