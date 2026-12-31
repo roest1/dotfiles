@@ -29,9 +29,12 @@ local SIDE_BY_SIDE = 160
 --- already on its way (a yank) would otherwise allow it unread.
 M.guard = 500
 
---- The answer shown in each tab: tabpage -> window.
----@type table<integer, integer>
-local windows = {}
+--- The answer shown in each tab, and the number of the question it answers.
+---@type table<integer, { win: integer, number: integer }>
+local shown = {}
+
+--- Questions asked so far. A higher number was asked later, whichever answer comes first.
+local count = 0
 
 local function notify(msg, level)
   vim.notify(TITLE .. ': ' .. msg, level or vim.log.levels.INFO, { title = TITLE })
@@ -71,17 +74,31 @@ local function fenced(lines, lang)
   return fence .. lang .. '\n' .. table.concat(lines, '\n') .. '\n' .. fence
 end
 
---- The question with where I am.
----@param question string
+---@class idk.Place
+---@field parts string[] what the question is about, for Claude
+---@field cwd string where Claude runs, so the project's own rules load
+---@field session string? the answer I am in, which makes the question a follow-up
+---@field win integer
+---@field tab integer
+
+--- Where I am. Taken when I start asking: an answer that arrives while I type
+--- can replace the one I am asking about.
 ---@param range { [1]: integer, [2]: integer }? selected lines, 1-based, inclusive
----@return string prompt
----@return string cwd where Claude runs, so the project's own rules load
-function M.compose(question, range)
+---@return idk.Place
+local function here(range)
   local buf = vim.api.nvim_get_current_buf()
   local name = vim.api.nvim_buf_get_name(buf)
+  local place = {
+    parts = {},
+    cwd = vim.fn.getcwd(),
+    session = vim.b[buf].idk_session,
+    win = vim.api.nvim_get_current_win(),
+    tab = vim.api.nvim_get_current_tabpage(),
+  }
   local oil_dir = name:match '^oil://(.*)'
   if oil_dir then
-    local parts = { question, 'I am in a file browser, in ' .. oil_dir }
+    place.cwd = oil_dir
+    table.insert(place.parts, 'I am in a file browser, in ' .. oil_dir)
     if range then
       local oil = require 'oil'
       local names = {}
@@ -89,29 +106,27 @@ function M.compose(question, range)
         local entry = oil.get_entry_on_line(buf, line)
         table.insert(names, entry and entry.name)
       end
-      table.insert(parts, 'Selected entries:\n\n' .. fenced(names, ''))
+      table.insert(place.parts, 'Selected entries:\n\n' .. fenced(names, ''))
     end
-    return table.concat(parts, '\n\n'), oil_dir
+    return place
   end
 
   local is_file = vim.bo[buf].buftype == '' and name ~= ''
-  local cwd = is_file and (vim.fs.root(buf, '.git') or vim.fs.dirname(name)) or vim.fn.getcwd()
-  if vim.fn.isdirectory(cwd) == 0 then
-    cwd = vim.fn.getcwd()
-  end
-
-  local parts = { question }
-  if vim.b[buf].idk_session then
+  if place.session then
     -- A session belongs to the folder it started in.
-    cwd = vim.b[buf].idk_cwd
+    place.cwd = vim.b[buf].idk_cwd
     if not range then
-      return question, cwd
+      return place
     end
-    table.insert(parts, 'This is about part of your answer.')
+    table.insert(place.parts, 'This is about part of your answer.')
   elseif is_file then
-    table.insert(parts, ('I am in %s, line %d.'):format(name, vim.api.nvim_win_get_cursor(0)[1]))
+    local root = vim.fs.root(buf, '.git') or vim.fs.dirname(name)
+    if vim.fn.isdirectory(root) == 1 then
+      place.cwd = root
+    end
+    table.insert(place.parts, ('I am in %s, line %d.'):format(name, vim.api.nvim_win_get_cursor(0)[1]))
     if vim.bo[buf].modified then
-      table.insert(parts, 'It has changes that are not saved to disk yet.')
+      table.insert(place.parts, 'It has changes that are not saved to disk yet.')
     end
   end
 
@@ -123,15 +138,42 @@ function M.compose(question, range)
   end
   if range then
     local lines = vim.api.nvim_buf_get_lines(buf, range[1] - 1, range[2], false)
-    table.insert(parts, ('%s %d-%d:\n\n%s'):format(what, range[1], range[2], fenced(lines, vim.bo[buf].filetype)))
+    table.insert(place.parts, ('%s %d-%d:\n\n%s'):format(what, range[1], range[2], fenced(lines, vim.bo[buf].filetype)))
   end
-  return table.concat(parts, '\n\n'), cwd
+  return place
+end
+
+--- The question with where I am.
+---@param question string
+---@param range { [1]: integer, [2]: integer }? selected lines, 1-based, inclusive
+---@param place idk.Place? where the question was asked from, if not from here
+---@return string prompt
+---@return string cwd
+function M.compose(question, range, place)
+  place = place or here(range)
+  return table.concat({ question, unpack(place.parts) }, '\n\n'), place.cwd
 end
 
 -- ─── What comes back ──────────────────────────────────────────────────────────
 
---- Opens the answer in the tab's answer window, without moving the cursor.
-local function show(answer, tab, cwd)
+--- A window an answer can open beside. A permission request may have the cursor,
+--- and nvim cannot split a float.
+local function beside(tab, asked_from)
+  for _, win in ipairs { vim.api.nvim_tabpage_get_win(tab), asked_from, unpack(vim.api.nvim_tabpage_list_wins(tab)) } do
+    if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_tabpage(win) == tab and vim.api.nvim_win_get_config(win).relative == '' then
+      return win
+    end
+  end
+end
+
+--- Opens the answer in the tab's answer window, without moving the cursor. A
+--- newer question's answer stays, and this one is only named.
+---@param answer { file: string, session: string }
+---@param place idk.Place
+---@param question string
+---@param number integer
+local function show(answer, place, question, number)
+  local tab = place.tab
   if not vim.api.nvim_tabpage_is_valid(tab) then
     tab = vim.api.nvim_get_current_tabpage()
   end
@@ -141,21 +183,25 @@ local function show(answer, tab, cwd)
   vim.bo[buf].modifiable = false
   vim.bo[buf].filetype = 'markdown'
   vim.b[buf].idk_session = answer.session
-  vim.b[buf].idk_cwd = cwd
+  vim.b[buf].idk_cwd = place.cwd
   vim.keymap.set('n', 'q', '<cmd>close<CR>', { buffer = buf, desc = 'Close the answer' })
 
-  local win = windows[tab]
-  if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_tabpage(win) == tab then
-    vim.api.nvim_win_set_buf(win, buf)
+  local last = shown[tab]
+  if last and vim.api.nvim_win_is_valid(last.win) and vim.api.nvim_win_get_tabpage(last.win) == tab then
+    if last.number > number then
+      notify(('"%s" is answered, after a newer question. To read it: :split %s'):format(question, answer.file))
+      return
+    end
+    vim.api.nvim_win_set_buf(last.win, buf)
   else
     local right = vim.o.columns >= SIDE_BY_SIDE
-    win = vim.api.nvim_open_win(buf, false, {
+    last = { win = vim.api.nvim_open_win(buf, false, {
       split = right and 'right' or 'below',
-      win = vim.api.nvim_tabpage_get_win(tab),
-    })
-    windows[tab] = win
+      win = beside(tab, place.win),
+    }) }
   end
-  vim.api.nvim_win_call(win, function()
+  shown[tab] = { win = last.win, number = number }
+  vim.api.nvim_win_call(last.win, function()
     vim.cmd 'normal! gg'
     if vim.fn.exists ':Render' == 2 then
       vim.cmd 'Render'
@@ -268,7 +314,8 @@ end
 
 ---@param question string
 ---@param range { [1]: integer, [2]: integer }? selected lines, 1-based, inclusive
-function M.run(question, range)
+---@param place idk.Place? where the question was asked from, if not from here
+function M.run(question, range, place)
   if vim.trim(question) == '' then
     return
   end
@@ -276,13 +323,15 @@ function M.run(question, range)
     notify('the idk command is not installed on this machine', vim.log.levels.ERROR)
     return
   end
-  local prompt, cwd = M.compose(question, range)
+  place = place or here(range)
+  local prompt, cwd = M.compose(question, range, place)
   local cmd = { 'idk', '--editor' }
-  if vim.b.idk_session then
-    vim.list_extend(cmd, { '--resume', vim.b.idk_session })
+  if place.session then
+    vim.list_extend(cmd, { '--resume', place.session })
   end
 
-  local tab = vim.api.nvim_get_current_tabpage()
+  count = count + 1
+  local number = count
   local answered, unfinished, errors = false, '', {}
   local job = vim.fn.jobstart(cmd, {
     cwd = cwd,
@@ -296,7 +345,10 @@ function M.run(question, range)
           ask(event)
         elseif ok and event.type == 'answer' then
           answered = true
-          show(event, tab, cwd)
+          local opened, err = pcall(show, event, place, question, number)
+          if not opened then
+            notify(('could not open the answer, %s: %s'):format(event.file, err), vim.log.levels.ERROR)
+          end
         end
       end
     end,
@@ -322,9 +374,10 @@ end
 --- Asks me for the question, then asks it.
 ---@param range { [1]: integer, [2]: integer }?
 function M.prompt(range)
-  vim.ui.input({ prompt = vim.b.idk_session and 'idk, and ' or 'idk ' }, function(question)
+  local place = here(range)
+  vim.ui.input({ prompt = place.session and 'idk, and ' or 'idk ' }, function(question)
     if question then
-      M.run(question, range)
+      M.run(question, range, place)
     end
   end)
 end
