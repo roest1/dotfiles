@@ -8,16 +8,17 @@ A modular Neovim configuration, forked from kickstart-modular.nvim. Plugins are 
 
 ## Bootstrap & Dependencies
 
-The editor toolchain is declared in the parent repo's `../deps.conf` under `[nvim]` — that's the single source of truth, and `make deps` here delegates to it. `nvim/deps.sh` holds only conditional fixups (dnf's `clang-devel` for bindgen, the Wayland/X11 clipboard backends for `:PasteImage`). The tool list for `:checkhealth external` lives in `lua/external/reqs.lua`.
+The editor toolchain is declared in the parent repo's `../deps.conf` under `[nvim]` — that's the single source of truth, and `make deps` here delegates to it. `nvim/deps.sh` holds only what a manifest line cannot say: the neovim version floor, `clang-devel` when tree-sitter has to compile, the language servers no provider carries, rust-analyzer's rustup component, and the Wayland/X11 clipboard backends for `:PasteImage`. The tool list for `:checkhealth external` lives in `lua/external/reqs.lua`.
 
 Run `:checkhealth external` to verify tool availability — logic in `lua/external/health.lua`.
 
 **JavaScript tools run under bun, with no node**, except one: mermaid-cli, in
 `diagrams/package.json`, which `:Render` uses to draw Mermaid blocks where there is a
 node, and which `[wezterm]` installs, not `[nvim]`. It does not run on bun; see
-`diagrams/README.md` before changing that. The six JS language servers, `prettier` and Biome
-live in `lsp-servers/package.json`, installed by `bun` and run as `bun <path>`: servers via
-explicit `cmd` overrides in `lua/external/lsp_servers.lua`, the two formatters via
+`diagrams/README.md` before changing that. Five JS language servers, `prettier` and Biome
+live in `lsp-servers/package.json`, installed by `bun` and run as `bun <path>` (TypeScript's
+`tsc`, from the same file, is native and needs no runtime): servers via explicit `cmd`
+overrides in `lua/external/lsp_servers.lua`, the two formatters via
 `lua/external/web_formatters.lua`, which picks Biome where the project has a `biome.json` and
 runs the project's own copy of either before this repo's. Mason was removed because it installs npm packages by
 shelling out to `npm`, which only exists if node does. Prettier's `--stdin-filepath` exits
@@ -173,7 +174,7 @@ the session. `theme` (in bash) picks which family the lane maps to.
 - **A merged bump reaches a machine only through that sync.** `git pull` moves the lockfile and no plugin. Until you sync, `make status` counts each plugin off its pin as drift and every new shell names them (`lib/nvim_plugins.sh`).
 - **Updates come as a weekly pull request:** a cloud scheduled task runs the `nvim-plugin-update` skill on Mondays, reads every plugin's diff and proposes the bumps; its prompt and settings are in [`scheduled-task.md`](../.claude/skills/nvim-plugin-update/scheduled-task.md). No advisory database covers Neovim plugins, so that reading is the only screen. To bump one sooner: `:lua vim.pack.update()`, read the changes, `:write`, commit the lockfile.
 - **Removing a plugin needs sync before the commit.** `vim.pack` installs whatever the lockfile names, listed or not, so a line deleted from `modules` comes back until `sync` drops it from the lockfile.
-- **Everything loads at startup.** `vim.pack` has no lazy loading; with 15 plugins there is nothing to defer. Don't rebuild lazy.nvim's `event`/`ft` triggers on top of it.
+- **Everything loads at startup.** `vim.pack` has no lazy loading, and the list is short enough that there is nothing to defer. Don't rebuild lazy.nvim's `event`/`ft` triggers on top of it.
 - **`confirm = false` on `vim.pack.add`** departs from the default, which asks before a first install. The lockfile already says which commits will be fetched, and `make install` runs headless.
 - **Build steps** are the `build` field, run from one `PackChanged` autocmd registered before `vim.pack.add`: telescope-fzf-native's `make`, and `:TSUpdate` after a treesitter update.
 

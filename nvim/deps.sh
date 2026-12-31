@@ -19,27 +19,26 @@ ensure_local_bin_on_path
 # ── neovim version floor ─────────────────────────────────────────────────────
 #
 # This config needs 0.10+ — lua/external/lsp_servers.lua calls vim.fs.joinpath,
-# added in 0.10. Ubuntu 24.04's apt ships 0.9.5, and `pkg` legitimately succeeds
-# there, so provider_install's `command -v` short-circuit sees a working nvim and
+# added in 0.10. RHEL 9's EPEL ships 0.8.0, and on a machine that already has it
+# every provider's `command -v` short-circuit sees a working nvim and
 # stops. The result was a config that installed fine and then failed at startup
 # with "attempt to call field 'joinpath' (a nil value)", which reads as a broken
-# config rather than as too old a neovim. CI hit exactly this.
+# config rather than as too old a neovim. CI hit exactly this with Ubuntu's 0.9.5.
 #
 # deps.conf cannot express "at least 0.10": the manifest carries providers, not
 # version constraints, and adding a version column would be inventing the `if`
 # DSL that file exists to avoid. So the floor is enforced here, after the
 # section's tools have run — which is what deps.sh is for.
 #
-# deps.conf declares `pkg||mise` so a mise-provided nvim is not reported as drift
-# by `make status`.
+# deps.conf declares `mise||pkg`, so `make status` reports neither copy as drift.
 
 # 0.12, not 0.10. Two different floors got conflated: lsp_servers.lua needs
 # vim.fs.joinpath (0.10), but roslyn.nvim refuses to load below 0.12 and says so
 # on every startup. The plugin set is the real constraint, so it sets the floor.
 #
 # This is not as aggressive as it sounds — Fedora 44 ships 0.12.4 in `updates`
-# and Fedora 45 has 0.12.4 too, so `pkg` still satisfies it there. Ubuntu 24.04's
-# 0.9.5 is what actually needs the mise fallback.
+# and Fedora 45 has 0.12.4 too, so dnf's copy satisfies it there. RHEL 9's 0.8.0
+# is what needs mise's.
 NVIM_MIN_MAJOR=0
 NVIM_MIN_MINOR=12
 
@@ -74,7 +73,7 @@ elif nvim_below_floor "$_nvim_v"; then
   # Try the distro package FIRST. If it's merely out of date rather than too old
   # to exist, upgrading it satisfies the floor and leaves ONE nvim on the machine
   # — which is the whole point. Fedora 44 shipping 0.12.4 while a stale box sat
-  # on 0.11.6 is exactly this case; Ubuntu 24.04, whose newest is 0.9.5, is the
+  # on 0.11.6 is exactly this case; RHEL 9, whose newest is 0.8.0, is the
   # case where this can't help and mise has to.
   if [ -n "${PM:-}" ] && pkg_upgrade neovim; then
     _nvim_v="$(nvim_version)"

@@ -126,7 +126,7 @@ screen opens by itself on a first `make install` or `make link`, and after a `gi
 brings a new section; otherwise neither asks anything. Switching off a section that is
 installed removes nothing. The answers are lines in `~/.config/dotfiles/sections`, where a
 commented name is off, so an editor works too. Deleting a line does not skip it. The
-one-liner takes a subset too: `DOTFILES_TARGET=bash curl ... | bash`.
+one-liner takes a subset too: `curl ... | DOTFILES_TARGET=bash bash`.
 
 ### Providers
 
@@ -244,9 +244,9 @@ docs/decisions/  why things are the way they are
 
 ## Portability is tested, not claimed
 
-`.github/workflows/ci.yml` runs `make link` and full installs in Fedora 45 and RHEL 9
-(AlmaLinux) containers, plus shellcheck, manifest validation and supply-chain checks, on
-every push.
+`.github/workflows/ci.yml` runs `make link` and full installs in Fedora 45, RHEL 9 and
+RHEL 10 (AlmaLinux) containers, plus shellcheck, manifest validation and supply-chain
+checks, on every push.
 
 ## Contributing
 

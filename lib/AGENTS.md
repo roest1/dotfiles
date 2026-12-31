@@ -5,7 +5,7 @@ backups, and orphan pruning (shared by `install.sh` and `run.sh`), `providers.sh
 provider to an installer and walks `||` chains, `pkg.sh` is the only implementation of
 "install a tool", `install_ui.sh` manages `make install`'s persistent log
 (`~/.local/state/dotfiles/install.log`), output classifier (`❌`/`⚠️`/changes), and pinned
-final panels, `run.sh` runs sections (`run_install`, `run_tools`, `run_check`), `status.sh`
+final panels, `run.sh` runs sections (`run_install`, `run_check`), `status.sh`
 compares the machine with the manifest, `plugins.sh` runs other repos through the same
 engine, `update.sh` pulls this clone and its plugins forward as `make install`'s first step and names them
 for `git-autofetch`, `submodules.sh` checks out submodules that are not checked out (for `install.sh`

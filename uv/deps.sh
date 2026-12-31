@@ -24,7 +24,7 @@ ensure_local_bin_on_path
 ensure_uv || {
   echo "  ❌ uv could not be installed. By hand:"
   echo "       curl -LsSf https://astral.sh/uv/install.sh | sh"
-  exit 0   # not fatal: run_hooks only warns, and nothing else here depends on it
+  exit 0   # the ❌ above already counts as a failure (lib/install_ui.sh)
 }
 
 # ── Is the uv on this machine one that can update itself? ────────────────────

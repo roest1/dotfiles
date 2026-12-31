@@ -24,7 +24,7 @@ source "$HERE_PKG/tty.sh"
 
 # ─── Does this tool apply on this host? ──────────────────────────────────────
 
-# Is this tool ours to install on THIS host? Consulted by run_tools, run_check
+# Is this tool ours to install on THIS host? Consulted by run_install, run_check
 # and status_tools, so the three agree.
 #
 # A dotnet global tool applies exactly where dotnet does. dotnet itself is a
@@ -227,8 +227,8 @@ pkg_install() {
 #
 # rustup rather than the distro package, which is the opposite of this repo's
 # usual preference and the same exception [nvim] makes for the same reason: the
-# workspace declares a rust-version floor, distro rust lags it, and a toolchain
-# too old to build the tree fails at the END of a long install rather than at
+# TUI crates declare a rust-version floor, distro rust lags it, and a toolchain
+# too old to build one fails at the END of a long install rather than at
 # the start. rustup also keeps itself current, which `dnf install rust` cannot.
 #
 # The curl-piped installer is not a new precedent here: uv and mise both

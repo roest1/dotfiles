@@ -30,7 +30,7 @@ version: 2
 #   2. bun.lock is not read by the dependency graph at all. The supported-
 #      formats table lists package-lock.json, yarn.lock and pnpm-lock.yaml —
 #      there is no bun row. Left alone, the graph parses package.json, sees the
-#      5 direct servers below, and is blind to the ~80 packages beneath them —
+#      direct dependencies, and is blind to the ~80 packages beneath them —
 #      so no alert (vulnerability OR malware) could fire on a transitive dep.
 #
 #      WORKED AROUND. nvim/lsp-servers/yarn.lock is a generated yarn v1
@@ -71,8 +71,8 @@ version: 2
 #
 # ── Still invisible, and worth remembering ──────────────────────────────────
 #
-# deps.conf (a custom format; ~17 tools from dnf/apt/mise/cargo) and
-# nvim/nvim-pack-lock.json (15 neovim plugins — arbitrary Lua from 15 GitHub repos,
+# deps.conf (a custom format; tools from dnf, mise, uv and cargo) and
+# nvim/nvim-pack-lock.json (neovim plugins — arbitrary Lua, each from its own GitHub repo,
 # realistically the largest attack surface here, with no advisory database that
 # covers it; the mitigation is pinned commits, bumped by the nvim-plugin-update skill's
 # weekly PR, which reads every diff: .claude/skills/). Nothing here will warn that a
@@ -100,7 +100,7 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      # Five servers that all move independently would be five PRs a month for
+      # Packages that all move independently would be a PR each, every month, for
       # a config nobody is paging on. One batched PR is the reviewable unit.
       lsp-servers:
         applies-to: version-updates

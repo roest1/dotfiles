@@ -5,7 +5,7 @@
     "(uv/tools.txt, read by its pip_requirements manager), and binaries pinned by hand",
     "in a file, each under a `# renovate: datasource=... depName=...` line (custom.regex).",
     "Dependabot has no mise ecosystem, its pip ecosystem is not configured here, and it",
-    "bumps an action's ref but not a version passed to it; it covers bun, cargo",
+    "bumps an action's ref but not a version passed to it; it covers bun, submodules",
     "and Actions (.github/dependabot.yml), so every other manager is off to avoid",
     "two bots opening the same PR.",
     "A hand pin with a sha256 beside it gets the version bumped and the hash left",
