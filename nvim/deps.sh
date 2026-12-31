@@ -262,7 +262,7 @@ install_rust_analyzer
 #
 # (A macOS branch lived here until 2026-10-26, and once ran `brew install
 # pngpaste` on a RHEL box with linuxbrew because it keyed on $PM -- the same
-# class of mistake as keying a provider on $PM; see CLAUDE.md.)
+# class of mistake as keying a provider on $PM; see AGENTS.md.)
 #
 # Nothing here is load-bearing: :PasteImage degrades to an error message. So the
 # whole block is best-effort and must not decide the script's exit status.

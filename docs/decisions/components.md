@@ -73,7 +73,7 @@ In this repo, in one commit:
    already covers every submodule; no new entry.
 4. CI: `submodules: true` is already on every checkout. If the component builds (Rust),
    CI builds and tests it at the pin.
-5. Docs that left with the code are removed here. `CLAUDE.md` names the submodule in the
+5. Docs that left with the code are removed here. `AGENTS.md` names the submodule in the
    "public component" bullet, and the README's components table gets a row.
 
 ## A library shared by components is a Cargo dependency, not a submodule
