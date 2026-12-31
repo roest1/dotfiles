@@ -244,9 +244,9 @@ docs/decisions/  why things are the way they are
 
 ## Portability is tested, not claimed
 
-`.github/workflows/ci.yml` runs `make link` and full installs in Fedora 45 and RHEL 9
-(AlmaLinux) containers, plus shellcheck, manifest validation and supply-chain checks, on
-every push.
+`.github/workflows/ci.yml` runs `make link` and full installs in Fedora 45, RHEL 9 and
+RHEL 10 (AlmaLinux) containers, plus shellcheck, manifest validation and supply-chain
+checks, on every push.
 
 ## Contributing
 

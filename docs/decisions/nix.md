@@ -37,17 +37,13 @@ per-platform URLs across 11 platforms, and `tools/gen-mise.sh --check` runs in C
 `mise use -g "$tool@latest"` path this warned about is gone: `lib/pkg.sh` reads the pin
 and only falls back to `@latest` with a warning telling you to run `make mise-lock`.
 
-Two caveats keep it from being a closed question.
+`make install` enforces the pin too: `mise_install` reinstalls a tool that mise manages
+when its version is not the pinned one.
 
-`make install` does not enforce a pin it already has. `mise_install` short-circuits on
-`command -v`, so a machine holding an older version of a pinned tool keeps it — the shim
-is on PATH, the check passes, and the pin is never consulted. `make status` names this
-case (`pinned X not installed`) and the remedy is `mise install`, but the install path
-itself does not self-heal.
-
-And pinning a version does not remove the versions it replaced, or the copies other
-providers installed — see [`tool-duplication.md`](tool-duplication.md). `mise.lock` says
-which version should win; PATH order decides which one does.
+One caveat keeps it from being a closed question. Pinning a version does not remove the
+versions it replaced, or the copies other providers installed — see
+[`tool-duplication.md`](tool-duplication.md). `mise.lock` says which version should win;
+PATH order decides which one does.
 
 With the lockfile in place, the remaining delta to Nix is sandboxing and a true
 dependency closure — real, but smaller than the cost of switching. Duplicate installs are

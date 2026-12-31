@@ -26,7 +26,7 @@ A fallback after `||` must name the machine or condition that needs it, in a com
 above the line.
 
 `deps.conf` already followed this rule before this file was written. Every chain that is
-not `pkg`-first carries its own reason (`[bash]`'s header, nvim, tree-sitter, uv, qsv).
+not `pkg`-first carries its own reason (`[bash]`'s header, nvim, tree-sitter, uv).
 This file states the rule those comments were each applying, so the next tool is
 placed by the rule rather than by analogy with a neighbor.
 
@@ -158,10 +158,10 @@ same change that dropped apt (2026-11-21, [`windows-wsl.md`](windows-wsl.md)).
 
 ## Known mismatches, not fixed here
 
-- **shellcheck.** CI installs apt's (`ubuntu-latest`), while the local machine runs mise's
-  pinned 0.11.0. A script can lint clean locally and fail in CI when the two versions
-  disagree on a rule. Two ways to fix it: CI installs the mise pin, or the local machine
-  uses `pkg`. Open.
+- **shellcheck.** CI installs apt's (`ubuntu-latest`), while a machine runs the distro's, or
+  mise's pin where dnf cannot install it (`pkg||mise`). A script can lint clean locally and
+  fail in CI when the two versions disagree on a rule. One version for both would
+  mean the mise pin in CI and on the machines. Open.
 - **ruff on the Alienware** is a standalone binary in `~/.local/bin` that is neither a
   uv tool nor a package. `make status` reports it. That is machine state, not repo state.
 

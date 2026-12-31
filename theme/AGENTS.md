@@ -26,11 +26,10 @@ changed. The architecture was the problem before the language was: a persistent
 process parses once and renders from memory.
 
 Rust then buys the rest. Startup is ~1ms against 130ms, and the reticle can
-hold 60fps *while* rasterising type. `lib/tui.sh` on `feat/make-console`
-advances its animation once per `read -n1 -t 0.03`, so it moves at whatever
-rate the terminal delivers keystrokes; here the step is driven by elapsed time
-and is the same on any machine. `tui_core::tests::one_big_step_matches_several`
-pins that.
+hold 60fps *while* rasterising type. The step is driven by elapsed time, so it
+is the same on any machine; a bash loop around `read -t` moves at whatever rate
+the terminal delivers keystrokes. tui-core's test
+`one_big_step_matches_several_small_ones` pins that.
 
 ## Things not to undo
 
@@ -45,7 +44,7 @@ pins that.
   bootstrap here.
 
   rustup rather than the distro package, which inverts this repo's usual
-  preference for the same reason [nvim] does: the workspace sets a
+  preference for the same reason [nvim] does: theme-tui sets a
   rust-version floor and distro rust lags it, so a too-old toolchain fails at
   the END of a long install rather than the start.
 - **`deps.conf` says `manual`, not `cargo`.** The cargo provider installs by

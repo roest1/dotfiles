@@ -53,7 +53,8 @@ Toggling is commenting. There's no flag, no profile, no `WITHOUT=`.
 | `<section>/deps.sh` | optional escape hatch for genuinely conditional platform logic |
 
 `nvim/` came from a separate repo (merged with full history) and keeps its own
-`Makefile` and `README.md`, so it still stands alone.
+`Makefile` and `README.md`. It does not stand alone: its `make deps` runs this repo's
+install, and its `deps.sh` sources `lib/pkg.sh`.
 
 ## Adding a tool
 
