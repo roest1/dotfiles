@@ -7,9 +7,11 @@
 # post and verification per section with shared result tracking).
 #
 #   run_install [section...]    full install with unified per-section summary
-#   run_tools   [section...]    install tools (all sections if none given)
-#   run_post    [section...]    run post commands
 #   run_check   [section...]    verify tools are present; non-zero if any missing
+#
+# Those two are what the Makefile and lib/plugins.sh call. `run_tools`,
+# `run_hooks`, `run_post`, `note_failure` and `run_failures` are the install path
+# from before `run_install`, and nothing calls them.
 
 HERE_RUN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # A plugin's <section>/deps.sh sources lib/pkg.sh through this, since it lives
@@ -405,10 +407,10 @@ run_post() {
 
 # A failed hook or post step does not stop the run: the other sections still
 # install. But one ⚠️ line in four hundred is a failure nobody sees, and the
-# old binary it left behind still passes `make check`. So `make install` sets
-# DOTFILES_FAILURES to a file, every failure is also written there (plugins
-# included, since they inherit the variable), and run_failures repeats them
-# as the last thing on screen and makes the exit status non-zero.
+# old binary it left behind still passes `make check`. So with DOTFILES_FAILURES
+# set to a file, every failure is also written there, and run_failures repeats
+# them and returns non-zero. `make install` sets no such file: `run_install`
+# records failures through lib/install_ui.sh, to the same end.
 note_failure() {
   echo "  ⚠️  $1"
   [[ -n "${DOTFILES_FAILURES:-}" ]] && printf '%s\n' "$1" >>"$DOTFILES_FAILURES"
