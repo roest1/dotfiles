@@ -15,9 +15,10 @@ Run `:checkhealth external` to verify tool availability — logic in `lua/extern
 **JavaScript tools run under bun, with no node**, except one: mermaid-cli, in
 `diagrams/package.json`, which `:Render` uses to draw Mermaid blocks where there is a
 node, and which `[wezterm]` installs, not `[nvim]`. It does not run on bun; see
-`diagrams/README.md` before changing that. The six JS language servers, `prettier` and Biome
-live in `lsp-servers/package.json`, installed by `bun` and run as `bun <path>`: servers via
-explicit `cmd` overrides in `lua/external/lsp_servers.lua`, the two formatters via
+`diagrams/README.md` before changing that. Five JS language servers, `prettier` and Biome
+live in `lsp-servers/package.json`, installed by `bun` and run as `bun <path>` (TypeScript's
+`tsc`, from the same file, is native and needs no runtime): servers via explicit `cmd`
+overrides in `lua/external/lsp_servers.lua`, the two formatters via
 `lua/external/web_formatters.lua`, which picks Biome where the project has a `biome.json` and
 runs the project's own copy of either before this repo's. Mason was removed because it installs npm packages by
 shelling out to `npm`, which only exists if node does. Prettier's `--stdin-filepath` exits

@@ -12,5 +12,5 @@ return {
   'rg', -- ripgrep
   'fd', -- fast file search
   'stylua', -- Lua formatter (mise||cargo)
-  'bun', -- runs the JS language servers; without it six of them don't start
+  'bun', -- runs the five JS language servers; without it none of them starts
 }

@@ -23,7 +23,7 @@ source of truth for the toolchain) then `make sync` (plugins at the commits in
 `nvim-pack-lock.json`, plus tree-sitter parsers, headless). Both are idempotent. Verify with
 `:checkhealth external` inside nvim.
 
-**Installs:** neovim, git, make, unzip, ripgrep, fd, stylua, tree-sitter, ruff, plus the language servers — clangd, lua-language-server and lemminx as native binaries, and six JavaScript-based servers from `lsp-servers/package.json` installed with `bun`. `prettier` and `biome` come from that same manifest and are run the same way, behind a project's own copies.
+**Installs:** neovim, git, make, unzip, ripgrep, fd, stylua, tree-sitter, ruff, plus the language servers — clangd, lua-language-server and lemminx as native binaries, and six from npm in `lsp-servers/package.json`, installed with `bun`: five in JavaScript, run with it too, and TypeScript's native `tsc`. `prettier` and `biome` come from that same manifest and are run the same way, behind a project's own copies.
 
 There is no Mason, and nothing in the toolchain needs node, npm or pip. Every server is declared ahead of time rather than fetched at first launch — see the "Nothing outside `[node]` may need node" footgun in the parent repo's `AGENTS.md` for why.
 
@@ -94,8 +94,8 @@ in both directions. `:KeymapUsage` shows which of them you actually press.
 | `:KeymapUsage`  | Which mappings you never press       |
 
 Language servers aren't managed from inside the editor. Native ones are declared
-in `../deps.conf` (`make install nvim`); the JavaScript ones live in
-`lsp-servers/package.json` — `bun install --cwd nvim/lsp-servers` to update,
+in `../deps.conf` (`make install nvim`); the ones from npm live in
+`lsp-servers/package.json` — `make -C nvim servers` to update,
 `bun lsp-servers/verify.ts` to prove all six still complete an LSP handshake.
 
 ## License

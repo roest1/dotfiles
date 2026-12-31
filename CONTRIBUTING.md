@@ -158,11 +158,11 @@ Please don't break these. Each is load-bearing:
   needing curl cannot sit here. Don't move it back.
 - **The bootstrap must work on a bare machine.** Nothing on the critical path may
   assume a runtime that `deps.conf` hasn't installed yet.
-- **The JS language servers must keep their `bun` cmd prefix.** Six servers are
-  npm packages whose bin shims carry `#!/usr/bin/env node`. Running them as
-  `bun <path>` is the entire reason `[nvim]` needs no node. Lose that
-  prefix and they break only on machines without node — the exact machine the
-  design exists for. `nvim/tests/lsp_servers_spec.lua` asserts it, and
+- **The JS language servers must keep their `bun` cmd prefix.** Five servers are
+  JavaScript, with bin shims that carry `#!/usr/bin/env node`. Running them as
+  `bun <path>`, and TypeScript's native `tsc` directly, is the entire reason
+  `[nvim]` needs no node. Lose that prefix and they break only on machines
+  without node — the exact machine the design exists for. `nvim/tests/lsp_servers_spec.lua` asserts it, and
   `nvim/lsp-servers/verify.ts` proves it with a real LSP handshake.
 - **No `node` shim, ever.** Aliasing `node` to bun would make any
   incompatibility surface as an error blaming the wrong tool.
