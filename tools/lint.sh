@@ -54,7 +54,6 @@ PATTERNS=(
   'git-autofetch/*.bash'
   .githooks/pre-commit
   .githooks/post-merge
-  wezterm/claude-tab-state.sh
   wezterm/agy-tab-state.sh
 )
 

@@ -53,7 +53,7 @@ Each section of `deps.conf` is one pillar. Install them all, or name the ones yo
 | `[uv]` | Astral's uv, kept self-updating, for Python tools |
 | `[node]` | Node.js for JavaScript projects, pinned. Nothing else here needs it, so leave it off a machine that has none |
 | `[nvim]` | Neovim config with language servers and formatters ([nvim/README.md](nvim/README.md)) |
-| `[wezterm]` | The terminal config, the Science Gothic Mono font, and ImageMagick and ffmpeg so Neovim can draw pictures in it |
+| `[wezterm]` | The terminal config, the Science Gothic Mono font, and ImageMagick and ffmpeg so Neovim can draw pictures in it ([wezterm/README.md](wezterm/README.md), also how to install it by hand) |
 | `[theme]` | `theme`, a terminal app that picks fonts and colors per lane ([roest1/theme-tui](https://github.com/roest1/theme-tui)). The other terminal apps are [plugins](#plugins) |
 | `[git-autofetch]` | Fetches and prunes this repo, its plugins and `~/github` every 20 minutes, never pulls or deletes a local branch, and tells each new shell when you are behind |
 | `[tailscale]` | Checks that [Tailscale](https://tailscale.com) is its own current package, running and connected, and prints the command for whatever is not. Never installs it or signs in |

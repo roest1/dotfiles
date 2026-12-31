@@ -1,6 +1,6 @@
 # wezterm/ — the terminal
 
-`deps.conf` links `wezterm.lua`, `agy-tab-state.sh`, `claude-tab-state.sh`, `fonts/`, and `themes/` one by one into `~/.config/wezterm/`, so this
+`deps.conf` links `wezterm.lua`, `agy-tab-state.sh`, `fonts/`, and `themes/` one by one into `~/.config/wezterm/`, so this
 file never reaches that directory. The code comments in `wezterm.lua` are the detailed
 reference; this is what to know before changing it.
 
@@ -70,25 +70,10 @@ never padded. There Ctrl+Shift+G goes to the focused Claude pane, where a keybin
 
 ## Claude Code's tab state
 
-`claude-tab-state.sh` tells the tab bar what a Claude Code session is doing. Hooks in Claude
-Code's own settings call it, and those settings are not in this repo: a private plugin's, or
-yours in `~/.claude/settings.json`. Each hook runs
-`~/.config/wezterm/claude-tab-state.sh <argument> 2>/dev/null || true`.
-
-| Hook event | Matcher | Argument |
-| --- | --- | --- |
-| `PreToolUse` | `AskUserQuestion` | `asking` |
-| `Notification` | `permission_prompt\|elicitation_dialog\|agent_needs_input` | `waiting` |
-| `Notification` | `idle_prompt` | `idle` |
-| `Stop` | none | `stop` |
-| `UserPromptSubmit` | none | `prompt` |
-
-- **Never leave `Notification` unmatched.** `idle_prompt` fires about 60 seconds after every
-  finished turn, so each done tab would turn to "waiting" a minute later.
-- **`AskUserQuestion` needs its own hook**, because an interview fires no `Notification` and
-  no `Stop`.
-- **`stop` reads the event's own `background_tasks`** (needs `jq`). Counting `SubagentStart` and
-  `SubagentStop` drifts the first time a subagent is interrupted.
+The plugin [roest1/claude-tab-state](https://github.com/roest1/claude-tab-state) sends it, as the
+user var `agent_state`, and its README has the states and which hook each comes from. Here is
+only what they look like: `STATES` in `wezterm.lua`. A new state there shows as "complete" here
+until it has a row.
 
 ## theme.conf: one file, two readers
 
