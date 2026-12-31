@@ -174,7 +174,7 @@ the session. `theme` (in bash) picks which family the lane maps to.
 - **A merged bump reaches a machine only through that sync.** `git pull` moves the lockfile and no plugin. Until you sync, `make status` counts each plugin off its pin as drift and every new shell names them (`lib/nvim_plugins.sh`).
 - **Updates come as a weekly pull request:** a cloud scheduled task runs the `nvim-plugin-update` skill on Mondays, reads every plugin's diff and proposes the bumps; its prompt and settings are in [`scheduled-task.md`](../.claude/skills/nvim-plugin-update/scheduled-task.md). No advisory database covers Neovim plugins, so that reading is the only screen. To bump one sooner: `:lua vim.pack.update()`, read the changes, `:write`, commit the lockfile.
 - **Removing a plugin needs sync before the commit.** `vim.pack` installs whatever the lockfile names, listed or not, so a line deleted from `modules` comes back until `sync` drops it from the lockfile.
-- **Everything loads at startup.** `vim.pack` has no lazy loading; with 15 plugins there is nothing to defer. Don't rebuild lazy.nvim's `event`/`ft` triggers on top of it.
+- **Everything loads at startup.** `vim.pack` has no lazy loading, and the list is short enough that there is nothing to defer. Don't rebuild lazy.nvim's `event`/`ft` triggers on top of it.
 - **`confirm = false` on `vim.pack.add`** departs from the default, which asks before a first install. The lockfile already says which commits will be fetched, and `make install` runs headless.
 - **Build steps** are the `build` field, run from one `PackChanged` autocmd registered before `vim.pack.add`: telescope-fzf-native's `make`, and `:TSUpdate` after a treesitter update.
 
