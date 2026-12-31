@@ -49,7 +49,7 @@ enumerates them; the `Makefile` reads sections from the manifest and does not kn
   `~/.config/dotfiles/sections`**, never in `deps.conf`, where it would be a tracked diff.
   Deleting the line does not skip it: the file's `*` line decides for every section it does
   not name, on (`*`) or off (`# *`, and a file with no `*` line). Naming a section
-  (`make install claude`) always wins. An unknown name warns; an all-commented file refuses
+  (`make install nvim`) always wins. An unknown name warns; an all-commented file refuses
   rather than falling through to "all". `make status` names the sections it skipped.
 - **`lib/machine.sh` keeps the files in `~/.config/dotfiles` complete** (`make install`,
   `make link`, `make config`). It owns the lines that start with `##` and never touches
