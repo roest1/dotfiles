@@ -95,8 +95,10 @@ Respects .gitignore and skips binary files.
 :Idk {question}     Ask Claude, sending the question with the file and line,
                     and the selection or the function under the cursor. The
                     answer opens beside the code, rendered, and the cursor
-                    stays where it was; q closes it. If Claude needs
-                    permission, a window asks: y allows, n refuses.
+                    stays where it was; q closes it. An answer that comes
+                    after a newer question's does not replace it: a message
+                    says where it is. If Claude needs permission, a window
+                    asks: y allows, n refuses.
                     Needs a command named `idk`, which this repo does not
                     install.
 
