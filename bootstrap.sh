@@ -25,10 +25,11 @@ set -euo pipefail
 # terminal it installs every section.
 # The clone can also be moved later: mv it, then `make install` from it.
 #
-# Pick a scope with DOTFILES_TARGET:
-#   DOTFILES_TARGET=install ... | bash   # default — everything in deps.conf
-#   DOTFILES_TARGET=bash    ... | bash   # one section (any [name] in deps.conf)
-#   DOTFILES_TARGET=link    ... | bash   # symlinks only, no sudo/network
+# Pick a scope with DOTFILES_TARGET. It goes after the pipe: before `curl` it
+# is set for curl alone, and this script installs everything.
+#   curl ... | DOTFILES_TARGET=install bash   # default — everything in deps.conf
+#   curl ... | DOTFILES_TARGET=bash    bash   # one section (any [name] in deps.conf)
+#   curl ... | DOTFILES_TARGET=link    bash   # symlinks only, no sudo/network
 #
 # Already cloned? Just use make directly — see `make help`.
 #####################################################################

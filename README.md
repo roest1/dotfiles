@@ -126,7 +126,7 @@ screen opens by itself on a first `make install` or `make link`, and after a `gi
 brings a new section; otherwise neither asks anything. Switching off a section that is
 installed removes nothing. The answers are lines in `~/.config/dotfiles/sections`, where a
 commented name is off, so an editor works too. Deleting a line does not skip it. The
-one-liner takes a subset too: `DOTFILES_TARGET=bash curl ... | bash`.
+one-liner takes a subset too: `curl ... | DOTFILES_TARGET=bash bash`.
 
 ### Providers
 
