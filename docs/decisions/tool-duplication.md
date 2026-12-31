@@ -122,7 +122,7 @@ the open questions:
 
 ## Why this is computable, unlike "installed but not declared"
 
-`CLAUDE.md` rules out reporting "installed but not declared", and the reasoning holds:
+`AGENTS.md` rules out reporting "installed but not declared", and the reasoning holds:
 nothing distinguishes a dotfiles dependency from a project-scoped tool, so that list
 cannot be computed without an ignore list naming unrelated projects.
 
