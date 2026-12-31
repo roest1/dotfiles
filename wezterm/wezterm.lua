@@ -507,7 +507,7 @@ end
 
 -- ─── Agent session state in the tab bar ──────────────────────────────────────
 --
--- Claude Code's hooks (wezterm/claude-tab-state.sh) and Antigravity CLI's title command
+-- Claude Code's plugin (roest1/claude-tab-state) and Antigravity CLI's title command
 -- (wezterm/agy-tab-state.sh) both publish the session's state as the
 -- `agent_state` OSC 1337 user var, and this reads it.
 --
@@ -803,9 +803,9 @@ local function claude_tab_titles()
 		-- agent's state script can set, so it moves when and only when the
 		-- session's state actually moves.
 		--
-		-- The writers are wezterm/claude-tab-state.sh (called by hooks in Claude
-		-- Code's settings) and wezterm/agy-tab-state.sh (called by agy's `title`
-		-- command), both linked by [wezterm] and both emitting OSC 1337
+		-- The writers are the plugin roest1/claude-tab-state (its hooks run in
+		-- Claude Code) and wezterm/agy-tab-state.sh (called by agy's `title`
+		-- command), both emitting OSC 1337
 		-- SetUserVar to the pane's own pty. That is the whole channel: no polling
 		-- here, no file I/O per repaint, and nothing goes through `wezterm cli`.
 		-- With neither writer wired up this is simply nil and every stopped agent
