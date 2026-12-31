@@ -115,8 +115,11 @@ Respects .gitignore and skips binary files.
                     most 90 columns wide. In a wider window, empty windows on
                     each side hold long lines to that width, centered; they
                     step aside for a vertical split. The cursor's line stays
-                    rendered; insert mode shows its source. Images show as
-                    their alt text.
+                    rendered; insert mode shows its source. Local images
+                    are drawn and local videos play, in a terminal that can
+                    show pictures and with `magick` and `ffmpeg` installed;
+                    an image at a URL, or one of several on a line, shows
+                    its alt text.
 
                                                                       *:OilGit*
 :OilGit             Turn the +N -N column in oil off or on. The size
@@ -160,15 +163,16 @@ Colors come from ~/.config/dotfiles/theme.conf (per machine, optional):
     nvim.ui.transparent      = true
     nvim.editor.colors       = onedark
     nvim.editor.transparent  = false
-No file means rose-pine-moon, transparent, in both. dracula and onedark are
-installed. An editor key left out follows the ui lane.
+No file means dracula for the ui lane and onedark for the editor, both
+transparent. rose-pine-moon is installed too. An editor key left out follows
+the ui lane's, when that one is set.
 
 Pick them with `theme` in a terminal, on its Themes tab. A pick applies at
 once, in every nvim that is running.
 
-File icons are picked there too, on the Icons tab: `icons = material` in the
-same file swaps the Nerd Font glyphs in oil and telescope for Material Icon
-Theme, in color. Inside WezTerm with this repo's config only.
+File icons are picked there too, on the Icons tab. oil and telescope draw
+Material Icon Theme, in color, unless the same file says `icons = nerd`.
+Outside WezTerm with this repo's config they are always Nerd Font glyphs.
 
 The editor lane's font is picked there too, on the Fonts tab. It only works
 inside WezTerm running this repo's config; |:AltFont| reports on it.

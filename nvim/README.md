@@ -60,7 +60,7 @@ There is no Mason, and nothing in the toolchain needs node, npm or pip. Every se
 │           ├── oil.lua             File browser
 │           ├── roslyn.lua          C# language server (off; see plugins/init.lua)
 │           ├── telescope.lua       Fuzzy finder
-│           ├── theme.lua           Colorschemes on offer (default Rose Pine Moon)
+│           ├── theme.lua           Colorschemes on offer (Dracula and One Dark by default)
 │           └── treesitter.lua      Syntax highlighting
 └── doc/                     Help files (:help dotfiles)
 ```
