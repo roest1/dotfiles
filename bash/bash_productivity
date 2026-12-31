@@ -1353,7 +1353,7 @@ h() {
     gfetcho / gpullo   fetch origin / pull origin
     gprune             Fetch + delete branches with gone remotes
 
-  GitHub TUI                                                   [gh, jq]
+  GitHub TUI                                                   [gh]
     github             The repo on GitHub, live: actions · PRs · branches ·
                        secrets · environments  (hjkl everywhere)
 
@@ -1483,8 +1483,6 @@ HELP
     fzf)
       cat <<'HELP'
       fzf — (fuzzy everything)
-
-  fzf <pattern>     List files matching pattern (fd search)
 
   Transforms three built-in keybindings:
     Ctrl+R  → fuzzy search command history (instead of reverse-i-search)
@@ -1887,37 +1885,38 @@ theme — the themes, fonts and icons of the terminal and nvim
   and in every nvim that is running. `claude` has no colors of its own:
   wezterm colors a window, not a pane.
 
-  Icons is the third tab: what draws a file's icon. Nerd Font glyphs
-  are the default. Material is the set VS Code's Material Icon Theme
-  draws, in color. wezterm and nvim take the pick at once; `ls` takes
-  it in the next shell, or in this one after `reload`. In `ls` a file
-  or folder the set has no icon for keeps its Nerd Font glyph, because
-  eza cannot be told what everything else gets. Only inside WezTerm
-  with this repo's config: anywhere else the set is empty boxes, so the
-  pick is left alone there.
+  Icons is the third tab: what draws a file's icon. Material is the
+  default, the set VS Code's Material Icon Theme draws, in color. Nerd
+  Font glyphs are the other pick. wezterm and nvim take it at once;
+  `ls` takes it in the next shell, or in this one after `reload`. In
+  `ls` a file or folder the set has no icon for keeps its Nerd Font
+  glyph, because eza cannot be told what everything else gets. Only
+  inside WezTerm with this repo's config: anywhere else the set is empty
+  boxes, so the pick is left alone there.
 
   Every pick is one line in ~/.config/dotfiles/theme.conf, outside the
   work tree, so a pull cannot touch it.
 
   The lanes:
 
-    shell        The shell, and any pane that is neither nvim nor Claude.
+    shell        The shell, and any tab with neither nvim nor an agent in it.
     nvim.ui      nvim's chrome. NOT just oil — oil is the most visible
                  thing it draws, but the lane is the window's base font
-                 while nvim holds focus, so it is also telescope, the
-                 statusline, the gutter and every float.
+                 while the tab has nvim and no agent, so it is also
+                 telescope, the statusline, the gutter and every float.
     nvim.editor  The file you are editing, and nothing else on screen.
-    claude       Claude Code panes, pinned so a shell pick can't drag
-                 them along.
+    claude       Any tab with Claude Code or `agy` in it, pinned so a
+                 shell pick can't drag it along.
 
   Why "lanes" and not just "the font":
 
     A font in wezterm is a property of the WINDOW or a property of the
     CELL, and there is nothing in between — no per-pane font exists.
 
-    shell, nvim.ui and claude are the window lane, resolved from whichever
-    pane has FOCUS. So tabs are exact and splits are not: two panes side
-    by side share one font, the focused pane's.
+    shell, nvim.ui and claude are the window lane, and what the TAB holds
+    picks it: claude if any pane is an agent, else nvim.ui if any is nvim,
+    else shell. So two panes side by side share one font, and moving the
+    focus between them changes nothing.
 
     nvim.editor is the cell lane, and that is what makes "the file but not
     oil" possible at all. wezterm pins the blink rate to zero, which frees
