@@ -8,7 +8,7 @@ A modular Neovim configuration, forked from kickstart-modular.nvim. Plugins are 
 
 ## Bootstrap & Dependencies
 
-The editor toolchain is declared in the parent repo's `../deps.conf` under `[nvim]` — that's the single source of truth, and `make deps` here delegates to it. `nvim/deps.sh` holds only conditional fixups (dnf's `clang-devel` for bindgen, the Wayland/X11 clipboard backends for `:PasteImage`). The tool list for `:checkhealth external` lives in `lua/external/reqs.lua`.
+The editor toolchain is declared in the parent repo's `../deps.conf` under `[nvim]` — that's the single source of truth, and `make deps` here delegates to it. `nvim/deps.sh` holds only what a manifest line cannot say: the neovim version floor, `clang-devel` when tree-sitter has to compile, the language servers no provider carries, rust-analyzer's rustup component, and the Wayland/X11 clipboard backends for `:PasteImage`. The tool list for `:checkhealth external` lives in `lua/external/reqs.lua`.
 
 Run `:checkhealth external` to verify tool availability — logic in `lua/external/health.lua`.
 

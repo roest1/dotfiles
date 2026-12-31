@@ -98,7 +98,7 @@ fi
 
 if ! command -v shellcheck >/dev/null 2>&1; then
   echo "lint: shellcheck not found." >&2
-  echo "  Declared in deps.conf; install it with: make install bash" >&2
+  echo "  Declared in deps.conf; install it with: make install nvim" >&2
   exit 1
 fi
 
